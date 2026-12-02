@@ -67,7 +67,7 @@
     background:rgba(20,22,50,.92); border:1px solid rgba(255,209,102,.5); border-radius:99em; padding:.55em 1.1em; font-size:.9em; font-weight:700; white-space:nowrap; box-shadow:0 .3em 1.4em rgba(0,0,0,.5); }
   #toast.show { opacity:1; transform:translate(-50%,0); }
   .hud-hidden #toast { top:13.4em; }
-  #stage[data-scr="over"] #toast, #stage[data-scr="shop"] #toast, #stage[data-scr="pauseO"] #toast { top:.9em; }
+  #stage[data-scr="over"] #toast, #stage[data-scr="shop"] #toast, #stage[data-scr="pauseO"] #toast, #stage[data-scr="lvEnd"] #toast, #stage[data-scr="lvIntro"] #toast, #stage[data-scr="map"] #toast { top:.9em; }
   .top { width:100%; max-width:23em; display:flex; justify-content:space-between; align-items:center; margin-bottom:.3em; }
   .tog { display:flex; gap:.6em; margin-top:.8em; flex-wrap:wrap; justify-content:center; }
   /* ---- main menu ---- */
@@ -259,6 +259,12 @@
   .lvn.cur { background:radial-gradient(circle at 35% 30%,#ffd9a8,#ff8a5c 55%,#ee4f7a); color:#fff; animation:pulse3 2s infinite; transform:scale(1.12); }
   .lvn.lock { opacity:.45; box-shadow:none; }
   #mapStars { font-weight:800; color:#a86d12; }
+  #leColl { display:flex; align-items:center; gap:.8em; width:100%; box-sizing:border-box; margin:.7em 0 .1em; padding:.5em .8em; border-radius:1.2em; background:rgba(255,255,255,.65); text-align:left; }
+  #leColl img { width:3.6em; height:3.6em; animation:pop .7s .4s both cubic-bezier(.2,1.6,.4,1); }
+  #leColl small { display:block; color:var(--ink2); font-size:.8em; } #leColl b { font-size:1.05em; }
+  #liImg { width:8em; height:8em; margin:.4em 0; }
+  .grid div.rare { background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(220,235,255,.8)); box-shadow:0 0 0 1.5px #9ec5ff; }
+  .grid div.legend { background:linear-gradient(180deg,#fff7df,#ffe2a8); box-shadow:0 0 0 1.5px #f2b500, 0 0 .8em rgba(242,181,0,.4); }
   #toast { background:rgba(255,251,245,.96); color:var(--ink); border-color:rgba(255,170,80,.8); }
 </style>
 </head>
@@ -285,7 +291,7 @@
     <div class="nav">
       <button data-s="mis"><span class="e" data-ic="target" style="color:#ee4f7a"></span>Aufgaben<i id="nMis"></i></button>
       <button id="btnShop"><span class="e" data-ic="cart" style="color:#e08a12"></span>Shop<i id="nShop" class="hot"></i></button>
-      <button data-s="world"><span class="e" data-ic="marble" style="color:#1f9ab0"></span>Welten<i id="nWorld" class="hot"></i></button>
+      <button data-s="coll"><span class="e" data-ic="marble" style="color:#1f9ab0"></span>Vitrine<i id="nColl"></i></button>
       <button data-s="ach"><span class="e" data-ic="trophy" style="color:#7b55e8"></span>Erfolge<i id="nAch"></i></button>
     </div>
   </div>
@@ -302,11 +308,22 @@
     <div class="stars" id="leStars"></div>
     <div class="new" id="leNew"></div>
     <div class="goal"><div class="bar"><i id="leBarI"></i></div><small id="leGoal"></small></div>
+    <div id="leColl"><img id="leCollImg" alt=""><div><small>Neu in der Vitrine</small><b id="leCollN"></b></div></div>
     <div class="row"><div class="stat">Münzen<b id="leCoins">+0</b></div><div class="stat">Punkte<b id="leScore">0</b></div></div>
     <button class="play gold" id="leCont">+5 Murmeln</button>
     <button class="play" id="leNext">Weiter</button>
     <button class="ghost" id="leAgain">Nochmal</button>
     <button class="ghost" id="leMap">Karte</button>
+    </div>
+  </div>
+
+  <div class="overlay center hidden" id="lvIntro">
+    <div class="panel">
+    <p>Neu!</p>
+    <h2 id="liT"></h2>
+    <img id="liImg" alt="">
+    <p id="liTxt"></p>
+    <button class="play" id="liGo">Los geht's</button>
     </div>
   </div>
 
@@ -365,7 +382,7 @@
 <script>
 (() => {
 'use strict';
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const cv = document.getElementById('c'); let ctx = cv.getContext('2d');
 const stage = document.getElementById('stage');
 const $ = id => document.getElementById(id);
 
@@ -631,7 +648,7 @@ function drawPiece(k, x, y, r, ang, alpha) { // k: tier number or 'hole' / 'joke
   if (s.inner) { ctx.rotate(ang); ctx.drawImage(s.inner, -sz / 2, -sz / 2, sz, sz); ctx.rotate(-ang); }
   ctx.drawImage(s.shell, -sz / 2, -sz / 2, sz, sz); ctx.restore();
 }
-const colOf = b => b.sp === 'hole' ? '#8fa6bf' : b.sp ? '#ffb3e0' : TIERS[b.tier].c;
+const colOf = b => b.sp === 'stone' ? '#a49b8f' : b.sp === 'hole' ? '#8fa6bf' : b.sp ? '#ffb3e0' : TIERS[b.tier].c;
 
 let stars = [];
 function makeStars() {
@@ -811,6 +828,7 @@ function created(t, x, y) { // a planet of tier t now exists
     if (t >= 5) { const bonus = 25 * t; coins += bonus; saveCoins(); toast(`★ Neu entdeckt: ${NAMES[t]}  +${bonus} ●`); }
   }
   mission('tier', t); if (t === 9) stats.suns++;
+  if (t >= 6 && x !== undefined) texts.push({ x, y: y - 20, t: NAMES[t] + '!', a: 1.4, s: 22 + (t - 6) * 3, c: '#fff' });
   if (mode === 'level' && lvArmed && lv.goal.type === 'make' && t === lv.goal.t) lvCount++;
 }
 function merge(a, b) {
@@ -825,10 +843,13 @@ function merge(a, b) {
   else {
     const n = addBody(t + 1, x, y, o.r);
     n.vx = (a.vx + b.vx) / 2; n.vy = (a.vy + b.vy) / 2 - 40;
+    if (a.gold || b.gold) { n.gold = true; if (mode === 'level') lvCount = t + 1; } // the gold stays with the marble
     pts = (1 << (t + 1)) * Math.min(combo, CFG.comboCap); shake = Math.max(shake, 2 + t * 1.3);
     created(t + 1, x, y);
   }
   if (mode === 'level' && lvArmed && lv.goal.type === 'merge' && t === lv.goal.t) lvCount++;
+  hitNear(x, y, TIERS[Math.min(t + 1, 9)].r);
+  if (combo >= 3) { const wd = ['Super!', 'Klasse!', 'Fantastisch!', 'Unglaublich!'][Math.min(combo, 6) - 3]; texts.push({ x: W / 2, y: LINE_Y + 70, t: wd, a: 1.3, s: 30 + Math.min(combo, 6) * 2, c: '#ffd166' }); }
   score += pts; runMerges++; stats.merges++; if (combo > stats.combo) stats.combo = combo; onScore();
   mission('merge', 1, true); mission('combo', combo); mission('score', score);
   fx(x, y, col, 8 + t * 2, 160 + t * 30, o.R, TIERS[Math.min(t + 1, 9)].r * 1.9);
@@ -841,10 +862,10 @@ const HOLE_R = 105;
 function implode(h) { // black hole: swallow everything close by
   let pts = 0, n = 0;
   for (const b of bodies) {
-    if (b === h || b.dead) continue;
+    if (b === h || b.dead || b.gold) continue;
     const dx = b.x - h.x, dy = b.y - h.y, d = Math.hypot(dx, dy);
     if (d > HOLE_R + b.r * 0.25) continue;
-    b.dead = true; n++; pts += b.sp ? 2 : 1 << b.tier;
+    b.dead = true; n++; pts += b.sp ? 2 : 1 << b.tier; if (b.sp === 'stone') freed(b, 'stone'); else if (b.ice > 0) freed(b, 'ice');
     for (let i = 0; i < 6; i++) { const q = Math.random(); parts.push({ x: b.x, y: b.y, vx: -dx * (1.5 + q * 2), vy: -dy * (1.5 + q * 2) - 60, a: 0.9, r: 2 + q * 3, c: colOf(b) }); }
   }
   rings.push({ x: h.x, y: h.y, r: HOLE_R, max: 0, a: 1, c: '#5a86c8' }, { x: h.x, y: h.y, r: HOLE_R * 0.6, max: 0, a: 0.8, c: '#9fb8d8' });
@@ -898,36 +919,81 @@ store.set('stars', starGot); unlockWorlds(true); newWorld = -1;
 // ---------- level mode: 60 levels in four chapters ----------
 const LV_PER = 15, LV_N = LV_PER * 4;
 // typical number of marbles a level takes, measured with a simulated player (16 runs each)
-const LV_NEED = [3,  19,  28,  12,  16,  16,  17,  38,  17,  14,  16,  19,  43,  10,  43,  8,  17,  53,  21,  17,  10,  13,  66,  38,  16,  32,  42,  60,  24,  69,  13,  22,  78,  34,  29,  42,  22,  84,  74,  24,  57,  39,  84,  81,  58,  29,  47,  86,  71,  38,  64,  45,  103,  73,  48,  55,  52,  101,  54,  111];
+const LV_NEED = [4,  19,  31,  9,  16,  17,  18,  36,  19,  15,  17,  24,  42,  13,  38,  14,  10,  21,  4,  56,  11,  6,  25,  33,  15,  66,  30,  15,  28,  57,  35,  18,  15,  23,  22,  15,  81,  32,  13,  25,  28,  51,  56,  32,  61,  7,  28,  16,  19,  25,  14,  43,  93,  16,  34,  47,  28,  40,  36,  50];
 let mode = 'endless', lv = null, lvProg = store.get('lv', []); // stars per level (index = level - 1)
 let lvCount = 0, lvLeft = 0, lvDone = false, lvWait = 0, lvCont = false, lvArmed = false, lvWhy = '', lvStarsWon = 0;
 const lvNext = () => { let i = 0; while (i < LV_N - 1 && lvProg[i] > 0) i++; return i + 1; };
 const lvStarSum = () => lvProg.reduce((a, b) => a + (b || 0), 0);
 const menuW = () => Math.min(3, Math.floor((lvNext() - 1) / LV_PER));
+const LV_PAT = [
+  ['make', 'merge', 'score', 'make', 'merge', 'make', 'merge', 'score', 'make', 'merge', 'make', 'merge', 'score', 'make', 'boss'],
+  ['thaw', 'make', 'merge', 'thaw', 'score', 'make', 'thaw', 'merge', 'make', 'thaw', 'score', 'merge', 'thaw', 'make', 'boss'],
+  ['stone', 'make', 'stone', 'merge', 'thaw', 'stone', 'score', 'make', 'stone', 'merge', 'thaw', 'stone', 'make', 'stone', 'boss'],
+  ['gold', 'make', 'gold', 'stone', 'thaw', 'gold', 'merge', 'score', 'gold', 'stone', 'make', 'gold', 'thaw', 'gold', 'boss']];
+const LV_NEW = { 16: 'ice', 31: 'stone', 46: 'gold' }; // the level where a new idea is shown first
 function levelDef(n) { // made by a recipe, so a level always looks the same
-  const ch = Math.floor((n - 1) / LV_PER), k = (n - 1) % LV_PER, rand = rng(4711 + n * 97), type = ['make', 'merge', 'score', 'make', 'merge'][k % 5];
-  const slack = CFG.lvSlack0 + (CFG.lvSlack1 - CFG.lvSlack0) * (n - 1) / (LV_N - 1); // spare marbles, fewer as the game goes on
+  const ch = Math.floor((n - 1) / LV_PER), k = (n - 1) % LV_PER, rand = rng(4711 + n * 97), type = LV_PAT[ch][k];
   const setup = []; for (let i = 0, m = Math.min(12, Math.floor(k / 2) + ch * 2); i < m; i++) setup.push(Math.floor(rand() * 4));
   let goal;
-  if (k === LV_PER - 1) goal = { type: 'make', t: [6, 7, 7, 7][ch], c: ch === 3 ? 2 : 1 }; // the last level of a chapter is a big one
+  if (type === 'boss') goal = { type: 'make', t: [6, 7, 7, 7][ch], c: 1 }; // the last level of a chapter is a big one
   else if (type === 'make') { const t = Math.min(7, 3 + ch + Math.min(2, Math.floor((k + 2) / 5))); goal = { type, t, c: t <= 4 + Math.floor(ch / 2) && k > 4 ? 2 : 1 }; }
   else if (type === 'merge') { const t = Math.min(4, Math.floor(rand() * (2 + ch))); goal = { type, t, c: t === 0 ? 3 + Math.floor(n / 8) : Math.max(4, 4 + Math.floor(n / 6) - t * 2) }; }
-  else goal = { type, c: Math.round((200 + n * 40) / 50) * 50 };
+  else if (type === 'score') goal = { type, c: Math.round((200 + n * 40) / 50) * 50 };
+  else if (type === 'thaw') goal = { type, c: Math.min(5, 3 + Math.floor(k / 5)) };
+  else if (type === 'stone') goal = { type, c: Math.min(ch === 3 ? 3 : 4, 2 + Math.floor(k / 5)) };
+  else { const t = Math.min(6, 4 + Math.floor(k / 5)); goal = { type: 'gold', t, c: t }; }
+  const ice = type === 'thaw' ? goal.c : ch >= 1 ? Math.floor(rand() * 3) : 0;
+  const stones = type === 'stone' ? goal.c : ch >= 2 ? Math.floor(rand() * 2) + (type === 'boss' ? 1 : 0) : 0;
   // marbles you get: measured with a simulated player, then fewer spare ones the further you get
   const need = LV_NEED[n - 1] || 40, spare = CFG.lvSpare0 + (CFG.lvSpare1 - CFG.lvSpare0) * (n - 1) / (LV_N - 1), drops = need * spare;
-  return { n, ch, goal, drops: Math.max(12, Math.ceil(drops)), setup };
+  return { n, ch, goal, drops: Math.max(12, Math.ceil(drops * (LV_NEW[n] ? 1.4 : 1))), setup, ice, iceHp: ch >= 3 || (ch === 2 && k > 7) ? 2 : 1, stones, stoneHp: ch >= 3 ? 3 : 2, gold: type === 'gold', intro: LV_NEW[n] };
 }
 function lvGoalText(g) {
   if (g.type === 'make') return `Erschaffe ${g.c > 1 ? g.c + '× ' : ''}${NAMES[g.t]}`;
   if (g.type === 'merge') return `Verschmelze ${g.c}× ${NAMES[g.t]}`;
+  if (g.type === 'thaw') return `Befreie ${g.c} Eis-Murmeln`;
+  if (g.type === 'stone') return g.c === 1 ? 'Zerbrich die Steinkugel' : `Zerbrich ${g.c} Steinkugeln`;
+  if (g.type === 'gold') return `Goldmurmel bis ${NAMES[g.t]}`;
   return `Erreiche ${fmt(g.c)} Punkte`;
 }
 const lvProgress = () => lv.goal.type === 'score' ? Math.min(score, lv.goal.c) : Math.min(lvCount, lv.goal.c);
-function startLevel(n) {
-  initAudio(); mode = 'level'; lv = levelDef(n); setWorld(lv.ch); reset();
+const INTRO = {
+  ice: ['Eis-Murmeln', 'Diese Murmeln sind eingefroren und verschmelzen nicht. Verschmelze direkt daneben, dann taut das Eis.'],
+  stone: ['Steinkugeln', 'Steine verschmelzen nie und nehmen Platz weg. Verschmelze direkt daneben, bis sie zerbrechen.'],
+  gold: ['Die Goldmurmel', 'Verschmilzt die Goldmurmel, bleibt das Gold erhalten. Bring sie bis zur Zielstufe.']
+};
+function introPic(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 160; const g = c.getContext('2d'), keep = ctx;
+  ctx = g; g.scale(2, 2); time = time || 0;
+  if (kind === 'stone') drawOver(STONE[2], 40, 40, 32); else { const b = { x: 40, y: 40, r: 30 }; if (kind === 'gold') drawGold(b, true); drawPlanet(kind === 'gold' ? 3 : 2, 40, 40, 30, 0); if (kind === 'ice') drawOver(ICE[2], 40, 40, 30); else drawGold(b); }
+  ctx = keep; return c.toDataURL();
+}
+function startLevel(n, skipIntro) {
+  const d = levelDef(n);
+  if (d.intro && !skipIntro && !store.get('intro_' + d.intro, false)) { // show a new idea before the level
+    $('liT').textContent = INTRO[d.intro][0]; $('liTxt').textContent = INTRO[d.intro][1]; $('liImg').src = introPic(d.intro);
+    $('liGo').onclick = () => { store.set('intro_' + d.intro, true); startLevel(n, true); };
+    state = 'menu'; show('lvIntro'); return;
+  }
+  initAudio(); mode = 'level'; lv = d; setWorld(lv.ch); reset();
   lvCount = 0; lvLeft = CFG.lvFree ? 9999 : lv.drops; lvDone = false; lvWait = 0; lvCont = false; lvArmed = false; lvWhy = '';
-  const rand = rng(99 + n * 13);
-  lv.setup.forEach((t, i) => { const r = TIERS[t].r; addBody(t, WALL + r + rand() * (W - 2 * WALL - 2 * r), FLOOR - r - Math.floor(i / 5) * 44 - rand() * 16); }); // marbles already in the box
+  const rand = rng(99 + n * 13), pieces = lv.setup.map(t => ({ t }));
+  for (let i = 0; i < lv.stones; i++) pieces.push({ stone: 26 + Math.floor(rand() * 9) });
+  for (let i = pieces.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [pieces[i], pieces[j]] = [pieces[j], pieces[i]]; }
+  for (let i = 0; i < lv.ice; i++) pieces.push({ t: Math.floor(rand() * 4), ice: lv.iceHp }); // ice sits on top, so it can be reached
+  pieces.forEach((p, i) => { // marbles already in the box
+    const r = p.stone || TIERS[p.t].r, x = WALL + r + rand() * (W - 2 * WALL - 2 * r), y = FLOOR - r - Math.floor(i / 5) * 46 - rand() * 14;
+    const b = addBody(p.stone ? 'stone' : p.t, x, y);
+    if (p.stone) { b.r = b.R = p.stone; b.m = p.stone * p.stone; b.hp = lv.stoneHp; }
+    if (p.ice) b.ice = p.ice;
+  });
+  { // let the marbles settle quietly before the player sees them
+    const keepM = muted, keepV = vib; muted = true; vib = false;
+    for (let i = 0; i < 540; i++) physics(1 / 180);
+    muted = keepM; vib = keepV; score = shown = combo = shake = 0; comboT = -9; parts = []; rings = []; texts = [];
+    for (const b of bodies) { b.vx = b.vy = 0; b.age = 0; }
+  }
+  if (lv.gold) { const b = addBody(0, W / 2, LINE_Y + 50); b.gold = true; lvCount = 0; } // the golden marble drops in last
   state = 'play'; show(null); renderBar();
   texts.push({ x: W / 2, y: LINE_Y + 84, t: 'Level ' + n, a: 2, s: 36, c: '#fff' }, { x: W / 2, y: LINE_Y + 120, t: lvGoalText(lv.goal), a: 2, s: 19, c: '#ffd27a' });
   tone(440, 0.15, 'triangle', 0.12, 1.5);
@@ -955,7 +1021,7 @@ function levelEnd(win) {
   if (win) {
     earned = Math.round((10 + lvStarsWon * 10 + Math.max(0, lvStarsWon - old) * 20) * (1 + 0.2 * upg.magnet));
     if (lvStarsWon > old) { lvProg[n - 1] = lvStarsWon; store.set('lv', lvProg); }
-    coins += earned; saveCoins(); newWorld = -1; lvUnlock();
+    coins += earned; saveCoins(); newWorld = -1; lvUnlock(); checkShelves();
   }
   store.set('stats', stats); checkAch(); store.set('mis', mis);
   const g = lv.goal, p = lvProgress(), last = n >= LV_N;
@@ -964,6 +1030,8 @@ function levelEnd(win) {
   $('leBarI').style.width = Math.round(Math.max(0.03, p / g.c) * 100) + '%';
   $('leGoal').textContent = win ? lvGoalText(g) + ' ✓' : (p / g.c >= 0.75 ? 'Ganz knapp! ' : '') + `${lvGoalText(g)}: ${fmt(p)} von ${fmt(g.c)}`;
   $('leNew').textContent = win && newWorld > 0 ? `Neue Welt frei: ${WORLDS[newWorld].name}!` : win && lvStarsWon > old && old ? 'Neuer Bestwert!' : '';
+  $('leColl').style.display = win && !old ? '' : 'none';
+  if (win && !old) { $('leCollImg').src = collImg(n - 1); $('leCollN').textContent = COLL_NAMES[n - 1] + (collRare(n - 1) === 2 ? ' · legendär' : collRare(n - 1) ? ' · selten' : ''); }
   $('leCoins').textContent = '+' + earned; $('leScore').textContent = fmt(score);
   const cost = lvWhy === 'drops' ? 100 : CONT_COST;
   $('leCont').style.display = !win && !lvCont && coins >= cost ? '' : 'none';
@@ -987,6 +1055,104 @@ function lvUnlock() { // finishing a chapter opens the next world, for endless p
   }
 }
 lvUnlock(); newWorld = -1;
+
+// ---------- obstacles: ice, stones and the golden marble ----------
+const OB_R = 40; // obstacle pictures are made for this radius and scaled
+function makeIce(hp) {
+  const L = newLayer(OB_R * 1.1), g = L.g, r = OB_R * 1.06, rand = rng(hp * 7 + 3);
+  g.save(); g.beginPath(); g.arc(0, 0, r, 0, 7); g.clip();
+  const q = g.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r * 1.05);
+  q.addColorStop(0, 'rgba(255,255,255,.78)'); q.addColorStop(0.6, 'rgba(205,236,255,.5)'); q.addColorStop(1, 'rgba(140,200,240,.75)');
+  g.fillStyle = q; g.fillRect(-r, -r, r * 2, r * 2);
+  g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.4; g.lineCap = 'round';
+  for (let k = 0; k < (hp > 1 ? 18 : 9); k++) { // frost growing in from the edge
+    let a = rand() * 7, x = Math.cos(a) * r, y = Math.sin(a) * r; g.beginPath(); g.moveTo(x, y);
+    for (let s = 0; s < 4; s++) { a += (rand() - 0.5) * 1.2; x -= Math.cos(a) * r * 0.17; y -= Math.sin(a) * r * 0.17; g.lineTo(x, y); }
+    g.stroke();
+  }
+  if (hp === 1) { // cracked: one more hit frees it
+    g.strokeStyle = 'rgba(40,110,170,.65)'; g.lineWidth = 1.6;
+    for (let k = 0; k < 5; k++) { let a = k * 1.26 + rand() * 0.4, d = 0; g.beginPath(); g.moveTo(0, 0); while (d < r) { d += r * 0.22; a += (rand() - 0.5) * 0.6; g.lineTo(Math.cos(a) * d, Math.sin(a) * d); } g.stroke(); }
+  }
+  g.restore();
+  g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 2.6; g.beginPath(); g.arc(0, 0, r - 1.3, 0, 7); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.ellipse(-r * 0.42, -r * 0.48, r * 0.16, r * 0.07, -0.7, 0, 7); g.fill();
+  return L;
+}
+function makeStone(hp) {
+  const L = newLayer(OB_R), g = L.g, r = OB_R, rand = rng(11 + hp);
+  g.save(); g.beginPath(); g.arc(0, 0, r, 0, 7); g.clip();
+  let q = g.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r * 1.05); q.addColorStop(0, '#d8d1c6'); q.addColorStop(0.55, '#a49b8f'); q.addColorStop(1, '#5f5850');
+  g.fillStyle = q; g.fillRect(-r, -r, r * 2, r * 2);
+  for (let k = 0; k < 140; k++) { const a = rand() * 7, d = Math.sqrt(rand()) * r; g.fillStyle = rand() < 0.5 ? 'rgba(40,35,30,.35)' : 'rgba(255,250,240,.35)'; g.fillRect(Math.cos(a) * d, Math.sin(a) * d, 1 + rand() * 1.6, 1 + rand() * 1.6); }
+  if (hp < 3) { // cracks show how close it is to breaking
+    g.strokeStyle = 'rgba(35,28,22,.7)'; g.lineWidth = hp === 1 ? 2.2 : 1.6;
+    for (let k = 0; k < (hp === 1 ? 5 : 2); k++) { let a = rand() * 7, d = r * 0.1; g.beginPath(); g.moveTo(Math.cos(a) * d, Math.sin(a) * d); while (d < r) { d += r * 0.2; a += (rand() - 0.5) * 0.8; g.lineTo(Math.cos(a) * d, Math.sin(a) * d); } g.stroke(); }
+  }
+  q = g.createRadialGradient(-r * 0.2, -r * 0.25, r * 0.4, 0, 0, r * 1.05); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(1, 'rgba(20,15,10,.45)');
+  g.fillStyle = q; g.fillRect(-r, -r, r * 2, r * 2); g.restore();
+  g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(-r * 0.38, -r * 0.45, r * 0.22, r * 0.1, -0.7, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(40,30,20,.35)'; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, r - 0.5, 0, 7); g.stroke();
+  return L;
+}
+const ICE = [null, makeIce(1), makeIce(2)], STONE = [null, makeStone(1), makeStone(2), makeStone(3)];
+function drawOver(L, x, y, r, sc) { const sz = L.size * r / OB_R * (sc || 1); ctx.drawImage(L.c, x - sz / 2, y - sz / 2, sz, sz); }
+function drawGold(b, before) { // golden marble: warm halo below, gold ring above
+  if (before) { drawGlow(b.x, b.y, b.r * 1.7, '#ffd34d', 0.55 + 0.15 * Math.sin(time * 3)); ctx.globalAlpha = 1; return; }
+  ctx.strokeStyle = '#f2b500'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1.5, 0, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,245,200,.9)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1.5, time * 2, time * 2 + 1.2); ctx.stroke();
+}
+const mergeable = (a, b) => {
+  if (a.ice > 0 || b.ice > 0 || a.sp === 'stone' || b.sp === 'stone') return false;
+  if (a.sp || b.sp) return !(a.sp && b.sp) && (a.sp ? b.tier : a.tier) <= CFG.jokerMax;
+  return a.tier === b.tier;
+};
+function freed(b, kind) { // an ice marble thawed or a stone broke
+  if (mode === 'level' && lv && lv.goal.type === (kind === 'ice' ? 'thaw' : 'stone')) lvCount++;
+  texts.push({ x: b.x, y: b.y - b.r, t: kind === 'ice' ? 'Befreit!' : 'Zerbrochen!', a: 1.2, s: 18, c: kind === 'ice' ? '#d4f1ff' : '#e9dfd2' });
+}
+function hitNear(x, y, R) { // a merge knocks on the ice and stones right next to it
+  if (mode !== 'level' || !lvArmed) return;
+  for (const b of bodies) {
+    if (b.dead || !(b.ice > 0 || b.sp === 'stone') || Math.hypot(b.x - x, b.y - y) > R + b.r + 10) continue;
+    if (b.ice > 0) { b.ice--; fx(b.x, b.y, '#bfe8ff', 12, 220, b.r * 0.6, b.r * 1.6); tone(1500, 0.12, 'triangle', 0.08, 1.4); if (!b.ice) freed(b, 'ice'); }
+    else { b.hp--; fx(b.x, b.y, '#b8afa3', 12, 240, b.r * 0.6, b.r * 1.6); noise(0.2, 0.22, 2600); if (b.hp <= 0) { b.dead = true; freed(b, 'stone'); for (let i = 0; i < 18; i++) spark(b.x, b.y, '#9c9387', 300); } }
+  }
+}
+
+// ---------- the showcase: one collector's marble for every level ----------
+const COLL_NAMES = [
+  'Bernstein', 'Zimtstern', 'Kastanie', 'Honigtau', 'Abendrot', 'Karamell', 'Herbstlaub', 'Kupferglanz', 'Walnuss', 'Sonnenblume', 'Ahornsirup', 'Kerzenschein', 'Lebkuchen', 'Feuerkiesel', 'Goldener Herbst',
+  'Mondstein', 'Nebelhauch', 'Perlgrau', 'Alabaster', 'Rauchquarz', 'Silberfaden', 'Wolkenspiel', 'Schneeflocke', 'Porzellan', 'Kreidefels', 'Morgentau', 'Opal', 'Milchglas', 'Eisblume', 'Marmorkrone',
+  'Smaragd', 'Moos', 'Waldsee', 'Jade', 'Tannenduft', 'Malachit', 'Efeu', 'Seegras', 'Minzblatt', 'Farn', 'Olive', 'Lindgrün', 'Waldmeister', 'Flaschengrün', 'Smaragdkrone',
+  'Perle', 'Muschel', 'Rosenblüte', 'Lavendelfeld', 'Polarlicht', 'Seifenblase', 'Regenbogen', 'Zuckerwatte', 'Kirschblüte', 'Flieder', 'Meeresschaum', 'Morgenröte', 'Feenstaub', 'Himmelstor', 'Perlmuttkrone'
+];
+const COLL_PAL = [
+  ['#e8833a', '#c0392b', '#f2c14e', '#a0522d', '#ffb347', '#d35400', '#fff1d6'],
+  ['#dfe6ee', '#8d99a8', '#c9d6e3', '#ffffff', '#b8c4d0', '#d4af37', '#6d7a89'],
+  ['#2ecc71', '#1e8449', '#76d7c4', '#0e6655', '#a9dfbf', '#c9b037', '#e8fff1'],
+  ['#ffb3d1', '#b39ddb', '#81d4fa', '#ffe0b2', '#c5e1a5', '#f8bbd0', '#ffffff']];
+const collCache = [];
+const collRare = i => (i % LV_PER === LV_PER - 1) ? 2 : (i % 5 === 4) ? 1 : 0; // 2 legendary, 1 rare
+function collImg(i) {
+  if (collCache[i]) return collCache[i];
+  const rand = rng(900 + i * 31), ch = Math.floor(i / LV_PER), pal = COLL_PAL[ch], L = pal.length, k = i % LV_PER, rare = collRare(i);
+  const ACC = ['#2b9fb3', '#8a5cf6', '#ee4f7a', '#f2b500', '#1e8449', '#ffffff'], pats = ['eye', 'spiral', 'swirl', 'flakes', 'waves', 'clear'];
+  const t = { r: 40, c: pal[(k * 3) % L], d: '#000000', pat: rare === 2 ? 'king' : pats[(k * 5 + ch) % pats.length], v: [pal[(k * 3 + 2) % L], rand() < 0.5 ? '#ffffff' : ACC[(k + ch) % ACC.length], pal[(k * 3 + 4) % L]] };
+  t.d = mix(t.c, 0.55, '#000000').replace(/rgb\((\d+),(\d+),(\d+)\)/, (m, a, b, c) => '#' + [a, b, c].map(v => (+v).toString(16).padStart(2, '0')).join(''));
+  t.op = t.pat === 'swirl' || (t.pat === 'eye' && k % 2 === 0);
+  const s = makeSprite(t, 500 + i), c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'), sz = s.size * 80 / 80;
+  if (rare) { const q = g.createRadialGradient(48, 48, 30, 48, 48, 48); q.addColorStop(0, rare === 2 ? 'rgba(255,200,80,.8)' : 'rgba(255,255,255,.7)'); q.addColorStop(1, 'rgba(255,200,80,0)'); g.fillStyle = q; g.fillRect(0, 0, 96, 96); }
+  g.drawImage(s.inner, 48 - sz / 2, 48 - sz / 2, sz, sz); g.drawImage(s.shell, 48 - sz / 2, 48 - sz / 2, sz, sz);
+  return collCache[i] = c.toDataURL();
+}
+const collHave = i => (lvProg[i] || 0) > 0, collCount = () => lvProg.filter(x => x > 0).length;
+let shelves = store.get('shelves', [0, 0, 0, 0]);
+function checkShelves() { // a full shelf of 15 is worth a bonus
+  for (let c = 0; c < 4; c++) if (!shelves[c] && lvProg.slice(c * LV_PER, c * LV_PER + LV_PER).filter(x => x > 0).length === LV_PER) {
+    shelves[c] = 1; store.set('shelves', shelves); coins += 500; saveCoins(); toast(`Regal ${c + 1} voll!  +500 ●`);
+  }
+}
 function renderMap() {
   const nx = lvNext(); let h = '';
   for (let c = 0; c < 4; c++) {
@@ -1007,13 +1173,20 @@ function openMap() {
 function levelHud() {
   const g = lv.goal, p = lvProgress(), f = p / g.c, showCombo = combo > 1 && time - comboT < comboWin();
   ctx.textAlign = 'center'; ctx.font = `700 11px ${FONT}`; ctx.fillStyle = INK2; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.5px';
-  ctx.fillText(`LEVEL ${lv.n} · ${g.type === 'make' ? 'ERSCHAFFEN' : g.type === 'merge' ? 'VERSCHMELZEN' : 'PUNKTE'}`, W / 2, 27);
+  ctx.fillText(`LEVEL ${lv.n} · ${{ make: 'ERSCHAFFEN', merge: 'VERSCHMELZEN', score: 'PUNKTE', thaw: 'EIS', stone: 'STEINE', gold: 'GOLDMURMEL' }[g.type]}`, W / 2, 27);
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   ctx.font = `800 30px ${FONT}`; ctx.fillStyle = INK;
   if (g.type === 'score') ctx.fillText(`${fmt(Math.round(Math.min(shown, g.c)))} / ${fmt(g.c)}`, W / 2, 58);
-  else {
+  else if (g.type === 'gold') { // golden marble now -> target
+    const gb = bodies.find(b => b.gold), ct = gb ? gb.tier : lvCount;
+    drawGlow(W / 2 - 38, 46, 22, '#ffd34d', 0.6); ctx.globalAlpha = 1; drawPlanet(Math.min(ct, 9), W / 2 - 38, 46, 14, 0); drawGold({ x: W / 2 - 38, y: 46, r: 14 });
+    ctx.fillStyle = INK2; ctx.font = `800 22px ${FONT}`; ctx.fillText('→', W / 2, 54);
+    ctx.globalAlpha = ct >= g.t ? 1 : 0.55; drawPlanet(g.t, W / 2 + 38, 46, 16, 0); ctx.globalAlpha = 1;
+  } else {
     const txt = `${p} / ${g.c}`, tw = ctx.measureText(txt).width, x0 = W / 2 - (tw + 34) / 2;
-    drawShadow(x0 + 13, 47, 13); drawPlanet(g.t, x0 + 13, 47, 13, 0); ctx.textAlign = 'left'; ctx.fillText(txt, x0 + 34, 58); ctx.textAlign = 'center';
+    if (g.type === 'stone') drawOver(STONE[2], x0 + 13, 47, 13);
+    else { drawShadow(x0 + 13, 47, 13); drawPlanet(g.type === 'thaw' ? 2 : g.t, x0 + 13, 47, 13, 0); if (g.type === 'thaw') drawOver(ICE[2], x0 + 13, 47, 13); }
+    ctx.textAlign = 'left'; ctx.fillText(txt, x0 + 34, 58); ctx.textAlign = 'center';
   }
   const bx = W / 2 - 88, bw = 176, by = 66;
   rr(bx, by, bw, 7, 3.5); ctx.fillStyle = 'rgba(59,38,22,.12)'; ctx.fill();
@@ -1022,9 +1195,11 @@ function levelHud() {
   if (showCombo) {
     const k = 1 + comboFlash * 0.4; ctx.save(); ctx.translate(W / 2, 93); ctx.scale(k, k); ctx.font = `800 19px ${FONT}`; outlined('COMBO ×' + combo, 0, 0, '#ffb13b', 3.5); ctx.restore();
   } else {
-    const low = lvLeft <= 5; ctx.font = `700 12px ${FONT}`;
-    ctx.fillStyle = low ? `rgba(225,50,50,${0.7 + 0.3 * Math.sin(time * 8)})` : INK2;
-    ctx.fillText(lvLeft === 1 ? 'NOCH 1 MURMEL' : `NOCH ${lvLeft} MURMELN`, W / 2, 92);
+    const low = lvLeft <= 5, fl = lvLeft / lv.drops, pot = fl >= CFG.lv3 ? 3 : fl >= CFG.lv2 ? 2 : 1; ctx.font = `700 12px ${FONT}`;
+    const txt = lvLeft === 1 ? 'NOCH 1 MURMEL' : `NOCH ${lvLeft} MURMELN`, tw = ctx.measureText(txt).width, x0 = W / 2 - (tw + 46) / 2;
+    ctx.textAlign = 'left'; ctx.fillStyle = low ? `rgba(225,50,50,${0.7 + 0.3 * Math.sin(time * 8)})` : INK2; ctx.fillText(txt, x0, 92);
+    ctx.font = `700 13px ${FONT}`; for (let i = 0; i < 3; i++) { ctx.fillStyle = i < pot ? '#f2a516' : 'rgba(59,38,22,.2)'; ctx.fillText('★', x0 + tw + 6 + i * 14, 93); } // stars still possible
+    ctx.textAlign = 'center';
   }
 }
 
@@ -1082,6 +1257,8 @@ function applyTarget(x, y) {
   const id = target; target = null;
   if (!hit) { renderBar(); return; }
   if (id === 'bomb') {
+    if (hit.gold) { toast('Die Goldmurmel ist geschützt'); renderBar(); return; }
+    if (hit.sp === 'stone') freed(hit, 'stone'); else if (hit.ice > 0) freed(hit, 'ice');
     hit.dead = true; bodies = bodies.filter(b => !b.dead);
     fx(hit.x, hit.y, '#ffb36b', 26, 380, hit.r * .5, hit.r * 2.4);
     for (const b of bodies) { const dx = b.x - hit.x, dy = b.y - hit.y, d = Math.hypot(dx, dy) || 1; if (d < hit.r + 120) { b.vx += dx / d * 260; b.vy += dy / d * 260; } }
@@ -1118,7 +1295,7 @@ function physics(h) {
         if (dx > min || dx < -min || dy > min || dy < -min) continue;
         let d2 = dx * dx + dy * dy; if (d2 >= min * min) continue;
         if (a.sp === 'hole' || b.sp === 'hole') { const hl = a.sp === 'hole' ? a : b; hl.dead = true; holes.push(hl); if (hl === a) break; continue; }
-        if (a.sp || b.sp ? !(a.sp && b.sp) && (a.sp ? b.tier : a.tier) <= CFG.jokerMax : a.tier === b.tier) { a.dead = b.dead = true; merges.push([a, b]); break; }
+        if (mergeable(a, b)) { a.dead = b.dead = true; merges.push([a, b]); break; }
         let d = Math.sqrt(d2); if (d < 0.001) { dx = 0.01; dy = -1; d = 1; }
         const nx = dx / d, ny = dy / d, ov = min - d, tm = a.m + b.m;
         const ka = b.m / tm, kb = a.m / tm;
@@ -1194,7 +1371,7 @@ function loadRun() {
 }
 
 // ---------- flow ----------
-const screens = ['home', 'shop', 'pauseO', 'over', 'map', 'lvEnd'];
+const screens = ['home', 'shop', 'pauseO', 'over', 'map', 'lvEnd', 'lvIntro'];
 function show(id) { closeSheet(); stage.dataset.scr = id || 'game'; for (const s of screens) $(s).classList.toggle('hidden', s !== id); stage.classList.toggle('hud-hidden', id !== null && id !== 'pauseO'); }
 function startNew() { initAudio(); mode = 'endless'; store.del('run'); setWorld(selWorld); reset(); state = 'play'; show(null); renderBar(); tone(440, 0.15, 'triangle', 0.12, 1.5); }
 function resume() { initAudio(); mode = 'endless'; if (!bodies.length && !score && !loadRun()) return startNew(); grace(); state = 'play'; show(null); renderBar(); }
@@ -1266,11 +1443,11 @@ function renderHome() {
   stage.style.setProperty('--acc', WORLDS[menuW()].acc);
   const run = store.get('run', null), has = !!run;
   const nl = lvNext(); $('hPlayT').textContent = 'Level ' + nl; $('hPlayS').textContent = lvGoalText(levelDef(nl).goal);
-  $('btnNew').textContent = has ? `Endlos fortsetzen · ${fmt(run.score | 0)}` : `Endlos spielen · ${WORLDS[selWorld].name}`;
+  $('btnNew').textContent = has ? `Endlos fortsetzen · ${fmt(run.score | 0)}` : 'Endlos spielen';
   $('btnNew').style.display = veteran() ? '' : 'none';
   const done = mis.list.filter(m => m.done).length;
   $('nMis').textContent = done + '/3'; $('nAch').textContent = achDone() + '/' + ACH_TOTAL;
-  $('nWorld').textContent = WORLDS.some((w, i) => !owned.includes(i) && coins >= w.cost) ? '!' : '';
+  $('nColl').textContent = collCount() + '/' + LV_N;
   $('nShop').textContent = UPG.some(u => upg[u.id] < u.cost.length && coins >= u.cost[upg[u.id]]) ? '!' : '';
   requestAnimationFrame(measureMenu);
 }
@@ -1294,13 +1471,23 @@ function openSheet(id) {
       `<h3 style="font-size:.75em;letter-spacing:.1em;text-transform:uppercase;color:rgba(59,38,22,.6);margin:1.4em 0 .5em">Tägliche Belohnung · Tag ${st}</h3><div class="streak">` +
       [1, 2, 3, 4, 5, 6, 7].map(n => `<div class="${n <= Math.min(st, 7) ? 'on' : ''}">Tag ${n}<b>${50 * n}</b></div>`).join('') + '</div>';
   } else if (id === 'world') {
-    $('shT').textContent = 'Welten';
+    $('shT').textContent = 'Endlos spielen';
     $('shB').innerHTML = WORLDS.map((w, i) => {
       const has = owned.includes(i), sel = i === selWorld;
-      const btn = sel ? '<span class="buy max">Gewählt</span>' : has ? `<button class="buy pick" data-w="${i}">Wählen</button>` : `<button class="buy${coins < w.cost ? ' no' : ''}" data-w="${i}">${fmt(w.cost)} ●</button>`;
+      const run = store.get('run', null), btn = has ? `<button class="buy pick" data-w="${i}">${run && run.world === i ? 'Weiter' : 'Spielen'}</button>` : `<button class="buy${coins < w.cost ? ' no' : ''}" data-w="${i}">${fmt(w.cost)} ●</button>`;
       return `<div class="wcard${sel ? ' sel' : ''}"><img class="sw" src="${worldThumb(i)}" alt="">` +
-        `<div class="t">${w.name} <span class="stars sm">${has ? starStr(starGot[i]) : ''}</span><small>${w.desc}${w.bonus ? ` · <b>+${Math.round(w.bonus * 100)}% Münzen</b>` : ''}<br>${has ? `Rekord: ${fmt(bestW[i] || 0)}` : `Frei mit 2 Sternen in ${WORLDS[i - 1].name}`}</small></div>${btn}</div>`;
-    }).join('') + '<p class="note">Zwei Sterne in einer Welt öffnen die nächste. Mit Münzen geht es auch sofort.</p>';
+        `<div class="t">${w.name} <span class="stars sm">${has ? starStr(starGot[i]) : ''}</span><small>${w.desc}${w.bonus ? ` · <b>+${Math.round(w.bonus * 100)}% Münzen</b>` : ''}<br>${has ? `Rekord: ${fmt(bestW[i] || 0)}` : `Frei nach Kapitel ${i} oder mit Münzen`}</small></div>${btn}</div>`;
+    }).join('') + '<p class="note">Endlos spielen: so lange, wie du durchhältst. Jede Welt hat ihren eigenen Rekord.</p>';
+  } else if (id === 'coll') {
+    $('shT').textContent = `Vitrine ${collCount()}/${LV_N}`;
+    let h = '';
+    for (let c = 0; c < 4; c++) {
+      const got = lvProg.slice(c * LV_PER, c * LV_PER + LV_PER).filter(x => x > 0).length;
+      h += `<div class="sub">Regal ${c + 1} · ${WORLDS[c].name} · ${got}/${LV_PER}${shelves[c] ? ' ✓' : ''}</div><div class="grid">`;
+      for (let i = c * LV_PER; i < c * LV_PER + LV_PER; i++) h += collHave(i) ? `<div class="${['', 'rare', 'legend'][collRare(i)]}"><img src="${collImg(i)}" alt="">${COLL_NAMES[i]}</div>` : `<div class="lock"><img src="${collImg(i)}" alt="">Level ${i + 1}</div>`;
+      h += '</div>';
+    }
+    $('shB').innerHTML = h + '<p class="note">Jedes geschaffte Level schenkt dir eine Murmel. Ein volles Regal bringt 500 ●.</p>';
   } else if (id === 'ach') {
     $('shT').textContent = `Erfolge ${achDone()}/${ACH_TOTAL}`;
     $('shB').innerHTML = ACH.map(a => {
@@ -1326,7 +1513,7 @@ $('sheet').addEventListener('click', e => {
   if (wb) { // choose or buy a world
     const i = +wb.dataset.w, w = WORLDS[i];
     if (!owned.includes(i)) { if (coins < w.cost) return toast('Zu wenig Münzen'); coins -= w.cost; saveCoins(); owned.push(i); store.set('worlds', owned); checkAch(); tone(600, 0.3, 'triangle', 0.14, 2); }
-    selWorld = i; store.set('world', i); renderHome(); return openSheet('world');
+    selWorld = i; store.set('world', i); closeSheet(); const run = store.get('run', null); reset(); return run && run.world === i ? resume() : startNew();
   }
   const b = e.target.closest('[data-a]'); if (!b) return;
   if (b.dataset.a === 'mus') setMusic(!musicOn);
@@ -1533,8 +1720,14 @@ function render() {
     drawPiece(cur, x, SPAWN_Y + Math.sin(time * 3) * 1.5, radOf(cur) * (0.4 + 0.6 * k), 0, 0.35 + 0.65 * k);
   }
 
-  for (const b of bodies) drawShadow(b.x, b.y, b.r, b.sp || TIERS[b.tier].op ? null : TIERS[b.tier].c);
-  for (const b of bodies) drawPiece(b.sp || b.tier, b.x, b.y, b.r, b.ang);
+  for (const b of bodies) drawShadow(b.x, b.y, b.r, b.sp || b.ice || TIERS[b.tier].op ? null : TIERS[b.tier].c);
+  for (const b of bodies) if (b.gold) drawGold(b, true);
+  for (const b of bodies) {
+    if (b.sp === 'stone') { drawOver(STONE[Math.max(1, Math.min(3, b.hp))], b.x, b.y, b.r); continue; }
+    drawPiece(b.sp || b.tier, b.x, b.y, b.r, b.ang);
+    if (b.ice > 0) drawOver(ICE[Math.min(2, b.ice)], b.x, b.y, b.r);
+    if (b.gold) drawGold(b);
+  }
   if (target) { // tappable marbles
     ctx.strokeStyle = `rgba(255,120,40,${0.55 + 0.45 * pulse})`; ctx.lineWidth = 3;
     for (const b of bodies) { if (target === 'up' && (b.sp || b.tier >= 9)) continue; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, 7); ctx.stroke(); }
@@ -1646,7 +1839,7 @@ cv.addEventListener('pointerup', e => {
 });
 cv.addEventListener('pointercancel', () => { aiming = false; });
 $('btnStart').onclick = () => startLevel(lvNext());
-$('btnNew').onclick = () => { reset(); store.get('run', null) ? resume() : startNew(); };
+$('btnNew').onclick = () => openSheet('world');
 $('mapBack').onclick = () => { renderHome(); show('home'); };
 $('mapList').addEventListener('click', e => { const b = e.target.closest('.lvn'); if (b && !b.disabled) startLevel(+b.dataset.l); });
 $('leNext').onclick = () => startLevel(Math.min(LV_N, lv.n + 1));
@@ -1681,7 +1874,7 @@ document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ic(el.data
 $('pause').innerHTML = ic('pause'); $('btnSet').innerHTML = ic('gear');
 resize(); renderHome(); renderBar(); checkDaily(); checkAch(); requestAnimationFrame(frame);
 window.__pf = { get state() { return state; }, get score() { return score; }, get n() { return bodies.length; }, get coins() { return coins; }, set coins(v) { coins = v; }, get target() { return target; }, get bodies() { return bodies; }, scale: () => scale,
-  CFG, TIERS, resize, render, WORLDS, setSel(w) { if (!owned.includes(w)) owned.push(w); selWorld = w; }, stats, update, startNew, get cur() { return cur; }, get combo() { return combo; }, get drops() { return drops; }, get cool() { return cool; }, dropAt(x) { aimX = x; drop(); }, startLevel, levelDef, get lv() { return { left: lvLeft, done: lvDone, count: lvCount, stars: lvStarsWon, def: lv }; }, geo: () => ({ W, WALL, FLOOR, LINE_Y }) };
+  CFG, TIERS, resize, render, WORLDS, setSel(w) { if (!owned.includes(w)) owned.push(w); selWorld = w; }, stats, update, startNew, get cur() { return cur; }, get combo() { return combo; }, get drops() { return drops; }, get cool() { return cool; }, dropAt(x) { aimX = x; drop(); }, startLevel: n => startLevel(n, true), levelDef, get lv() { return { left: lvLeft, done: lvDone, count: lvCount, stars: lvStarsWon, def: lv }; }, geo: () => ({ W, WALL, FLOOR, LINE_Y }) };
 })();
 </script>
 </body>
