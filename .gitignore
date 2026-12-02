@@ -3,3 +3,6 @@ node_modules/
 *.keystore
 *.jks
 entwuerfe-*.png
+www/
+# the test key may be shared: it only signs test builds
+!android/app/balino-test.keystore
