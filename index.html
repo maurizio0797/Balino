@@ -185,7 +185,7 @@
   .stars b.pop { animation:pop .6s .35s both cubic-bezier(.2,1.6,.4,1); }
   @keyframes pop { from { transform:scale(0) rotate(-40deg); opacity:0; } to { transform:none; opacity:1; } }
   .stars.sm { font-size:.85em; margin-left:.3em; }
-  #oStars { font-size:2.3em; line-height:1.2; }
+  #oStars, #leStars { font-size:2.3em; line-height:1.2; } #leStars { font-size:2.8em; } #leStars:empty { display:none; }
   .goal { width:100%; margin:.5em 0 .2em; } .goal small { display:block; margin-top:.5em; color:#dfe4ff; font-size:.9em; font-weight:600; }
   .goal .bar, #hGoal .bar { display:block; height:.42em; border-radius:1em; background:rgba(255,255,255,.14); overflow:hidden; }
   .goal .bar i, #hGoal .bar i { display:block; height:100%; border-radius:1em; background:linear-gradient(90deg,rgb(var(--acc)),#fff); box-shadow:0 0 .6em rgba(var(--acc),.8); transition:width .8s .2s cubic-bezier(.2,.8,.2,1); }
@@ -249,6 +249,16 @@
     -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
     filter:drop-shadow(0 .035em 0 rgba(255,255,255,.95)) drop-shadow(0 .09em .14em rgba(70,30,10,.35)); animation:bob 3.2s var(--d) ease-in-out infinite; }
   @keyframes bob { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-.07em); } }
+  #map { background:rgba(70,40,20,.22); padding-bottom:3em; }
+  #mapList { width:100%; max-width:23em; }
+  .chap { margin:1.2em 0 .4em; } .chap.lock { opacity:.55; filter:grayscale(.6); }
+  .path { display:flex; flex-direction:column; gap:.55em; padding:.4em 0; }
+  .lvn { width:3.8em; height:3.8em; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative;
+    background:radial-gradient(circle at 35% 30%,#fff,#fff6ea 45%,#ead8c2); border:2px solid #fff; color:var(--ink); box-shadow:0 .35em .9em rgba(70,35,15,.25), inset 0 -.2em .4em rgba(120,70,30,.15); }
+  .lvn b { font-size:1.15em; font-weight:800; line-height:1; } .lvn .stars { font-size:.62em; letter-spacing:0; margin-top:.15em; min-height:1em; }
+  .lvn.cur { background:radial-gradient(circle at 35% 30%,#ffd9a8,#ff8a5c 55%,#ee4f7a); color:#fff; animation:pulse3 2s infinite; transform:scale(1.12); }
+  .lvn.lock { opacity:.45; box-shadow:none; }
+  #mapStars { font-weight:800; color:#a86d12; }
   #toast { background:rgba(255,251,245,.96); color:var(--ink); border-color:rgba(255,170,80,.8); }
 </style>
 </head>
@@ -269,14 +279,34 @@
     <h1 class="logo"><span style="--c:#ff6b5a;--d:0.00s">B</span><span style="--c:#21a9bd;--d:0.12s">a</span><span style="--c:#f2a516;--d:0.24s">l</span><span style="--c:#8a5cf6;--d:0.36s">i</span><span style="--c:#34b27d;--d:0.48s">n</span><span style="--c:#ee4f7a;--d:0.60s">o</span></h1>
     <button class="pill" id="hWorld"></button>
     <div id="hSpace"></div>
-    <button class="hRec" id="hGoal"><span class="top"><span class="stars" id="hStars"></span><span class="rc">Rekord <b id="hBest">0</b></span></span><span class="bar"><i id="hBarI"></i></span><span class="gl" id="hNext"></span></button>
+    <button class="hRec" id="hGoal"><span class="top"><span class="rc" id="hChap">Kapitel 1</span><span class="rc"><b id="hBest">★ 0</b></span></span><span class="bar"><i id="hBarI"></i></span><span class="gl" id="hNext"></span></button>
     <button class="play" id="btnStart"><span id="hPlayT">Spielen</span><small id="hPlayS"></small></button>
-    <button class="ghost" id="btnNew" style="display:none">Neue Runde</button>
+    <button class="ghost" id="btnNew">Endlos spielen</button>
     <div class="nav">
       <button data-s="mis"><span class="e" data-ic="target" style="color:#ee4f7a"></span>Aufgaben<i id="nMis"></i></button>
       <button id="btnShop"><span class="e" data-ic="cart" style="color:#e08a12"></span>Shop<i id="nShop" class="hot"></i></button>
       <button data-s="world"><span class="e" data-ic="marble" style="color:#1f9ab0"></span>Welten<i id="nWorld" class="hot"></i></button>
       <button data-s="ach"><span class="e" data-ic="trophy" style="color:#7b55e8"></span>Erfolge<i id="nAch"></i></button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="map">
+    <div class="top"><button class="ghost" id="mapBack" style="margin:0">← Zurück</button><span class="pill" id="mapStars">★ 0</span></div>
+    <div id="mapList"></div>
+  </div>
+
+  <div class="overlay center hidden" id="lvEnd">
+    <div class="panel">
+    <p id="leSub">Level 1</p>
+    <h2 id="leT">Geschafft!</h2>
+    <div class="stars" id="leStars"></div>
+    <div class="new" id="leNew"></div>
+    <div class="goal"><div class="bar"><i id="leBarI"></i></div><small id="leGoal"></small></div>
+    <div class="row"><div class="stat">Münzen<b id="leCoins">+0</b></div><div class="stat">Punkte<b id="leScore">0</b></div></div>
+    <button class="play gold" id="leCont">+5 Murmeln</button>
+    <button class="play" id="leNext">Weiter</button>
+    <button class="ghost" id="leAgain">Nochmal</button>
+    <button class="ghost" id="leMap">Karte</button>
     </div>
   </div>
 
@@ -401,7 +431,8 @@ const CONT_COST = 200, MIS_REWARD = 100;
 const W = 420; let H = 760, scale = 1, dpr = 1;
 const WALL = 12, BAR_H = 76;
 // Balance values. The play field has a fixed size so every phone gets the same difficulty.
-const CFG = { field: 480, warm: 6, weights: [34, 30, 22, 14, 0], comboCap: 8, coinDiv: 40, spFrom: 12, pHole: 0.025, pJoker: 0.03, jokerMax: 6 };
+const CFG = { field: 480, warm: 6, weights: [34, 30, 22, 14, 0], comboCap: 8, coinDiv: 40, spFrom: 12, pHole: 0.025, pJoker: 0.03, jokerMax: 6,
+  lvSpare0: 1.6, lvSpare1: 1.15, lvFree: false, lv3: 0.3, lv2: 0.12 };
 let LINE_Y = 214, SPAWN_Y = 158;
 let FLOOR = H - BAR_H;
 function layoutField() { LINE_Y = FLOOR - (CFG.field - WORLDS[world].shrink); SPAWN_Y = LINE_Y - 56; }
@@ -760,6 +791,7 @@ function addBody(tier, x, y, r0) {
 function clampAim(x) { const r = radOf(cur); return Math.max(WALL + r + 1, Math.min(W - WALL - r - 1, x)); }
 function drop() {
   if (state !== 'play' || cool > 0) return;
+  if (mode === 'level') { if (lvLeft <= 0) return; lvLeft--; lvArmed = true; }
   const b = addBody(cur, clampAim(aimX) + (Math.random() - .5) * 0.6, SPAWN_Y);
   b.vy = 120; cur = next; next = pick(); drops++; cool = 0.42;
   if (isSp(next) && !seenSp[next]) { seenSp[next] = 1; store.set('seenSp', seenSp); toast(SP_INFO[next]); }
@@ -779,6 +811,7 @@ function created(t, x, y) { // a planet of tier t now exists
     if (t >= 5) { const bonus = 25 * t; coins += bonus; saveCoins(); toast(`★ Neu entdeckt: ${NAMES[t]}  +${bonus} ●`); }
   }
   mission('tier', t); if (t === 9) stats.suns++;
+  if (mode === 'level' && lvArmed && lv.goal.type === 'make' && t === lv.goal.t) lvCount++;
 }
 function merge(a, b) {
   a.dead = b.dead = true;
@@ -795,6 +828,7 @@ function merge(a, b) {
     pts = (1 << (t + 1)) * Math.min(combo, CFG.comboCap); shake = Math.max(shake, 2 + t * 1.3);
     created(t + 1, x, y);
   }
+  if (mode === 'level' && lvArmed && lv.goal.type === 'merge' && t === lv.goal.t) lvCount++;
   score += pts; runMerges++; stats.merges++; if (combo > stats.combo) stats.combo = combo; onScore();
   mission('merge', 1, true); mission('combo', combo); mission('score', score);
   fx(x, y, col, 8 + t * 2, 160 + t * 30, o.R, TIERS[Math.min(t + 1, 9)].r * 1.9);
@@ -844,6 +878,7 @@ function unlockWorlds(quiet) {
   }
 }
 function onScore() { // called whenever points were added
+  if (mode === 'level') return lvCheck();
   const st = WORLDS[world].stars;
   while (runStars < 3 && score >= st[runStars]) {
     runStars++;
@@ -860,6 +895,139 @@ function onScore() { // called whenever points were added
 for (let i = 0; i < 4; i++) { const n = WORLDS[i].stars.filter(v => (bestW[i] || 0) >= v).length; if (n > starGot[i]) starGot[i] = n; } // older saves
 store.set('stars', starGot); unlockWorlds(true); newWorld = -1;
 
+// ---------- level mode: 60 levels in four chapters ----------
+const LV_PER = 15, LV_N = LV_PER * 4;
+// typical number of marbles a level takes, measured with a simulated player (16 runs each)
+const LV_NEED = [3,  19,  28,  12,  16,  16,  17,  38,  17,  14,  16,  19,  43,  10,  43,  8,  17,  53,  21,  17,  10,  13,  66,  38,  16,  32,  42,  60,  24,  69,  13,  22,  78,  34,  29,  42,  22,  84,  74,  24,  57,  39,  84,  81,  58,  29,  47,  86,  71,  38,  64,  45,  103,  73,  48,  55,  52,  101,  54,  111];
+let mode = 'endless', lv = null, lvProg = store.get('lv', []); // stars per level (index = level - 1)
+let lvCount = 0, lvLeft = 0, lvDone = false, lvWait = 0, lvCont = false, lvArmed = false, lvWhy = '', lvStarsWon = 0;
+const lvNext = () => { let i = 0; while (i < LV_N - 1 && lvProg[i] > 0) i++; return i + 1; };
+const lvStarSum = () => lvProg.reduce((a, b) => a + (b || 0), 0);
+const menuW = () => Math.min(3, Math.floor((lvNext() - 1) / LV_PER));
+function levelDef(n) { // made by a recipe, so a level always looks the same
+  const ch = Math.floor((n - 1) / LV_PER), k = (n - 1) % LV_PER, rand = rng(4711 + n * 97), type = ['make', 'merge', 'score', 'make', 'merge'][k % 5];
+  const slack = CFG.lvSlack0 + (CFG.lvSlack1 - CFG.lvSlack0) * (n - 1) / (LV_N - 1); // spare marbles, fewer as the game goes on
+  const setup = []; for (let i = 0, m = Math.min(12, Math.floor(k / 2) + ch * 2); i < m; i++) setup.push(Math.floor(rand() * 4));
+  let goal;
+  if (k === LV_PER - 1) goal = { type: 'make', t: [6, 7, 7, 7][ch], c: ch === 3 ? 2 : 1 }; // the last level of a chapter is a big one
+  else if (type === 'make') { const t = Math.min(7, 3 + ch + Math.min(2, Math.floor((k + 2) / 5))); goal = { type, t, c: t <= 4 + Math.floor(ch / 2) && k > 4 ? 2 : 1 }; }
+  else if (type === 'merge') { const t = Math.min(4, Math.floor(rand() * (2 + ch))); goal = { type, t, c: t === 0 ? 3 + Math.floor(n / 8) : Math.max(4, 4 + Math.floor(n / 6) - t * 2) }; }
+  else goal = { type, c: Math.round((200 + n * 40) / 50) * 50 };
+  // marbles you get: measured with a simulated player, then fewer spare ones the further you get
+  const need = LV_NEED[n - 1] || 40, spare = CFG.lvSpare0 + (CFG.lvSpare1 - CFG.lvSpare0) * (n - 1) / (LV_N - 1), drops = need * spare;
+  return { n, ch, goal, drops: Math.max(12, Math.ceil(drops)), setup };
+}
+function lvGoalText(g) {
+  if (g.type === 'make') return `Erschaffe ${g.c > 1 ? g.c + '× ' : ''}${NAMES[g.t]}`;
+  if (g.type === 'merge') return `Verschmelze ${g.c}× ${NAMES[g.t]}`;
+  return `Erreiche ${fmt(g.c)} Punkte`;
+}
+const lvProgress = () => lv.goal.type === 'score' ? Math.min(score, lv.goal.c) : Math.min(lvCount, lv.goal.c);
+function startLevel(n) {
+  initAudio(); mode = 'level'; lv = levelDef(n); setWorld(lv.ch); reset();
+  lvCount = 0; lvLeft = CFG.lvFree ? 9999 : lv.drops; lvDone = false; lvWait = 0; lvCont = false; lvArmed = false; lvWhy = '';
+  const rand = rng(99 + n * 13);
+  lv.setup.forEach((t, i) => { const r = TIERS[t].r; addBody(t, WALL + r + rand() * (W - 2 * WALL - 2 * r), FLOOR - r - Math.floor(i / 5) * 44 - rand() * 16); }); // marbles already in the box
+  state = 'play'; show(null); renderBar();
+  texts.push({ x: W / 2, y: LINE_Y + 84, t: 'Level ' + n, a: 2, s: 36, c: '#fff' }, { x: W / 2, y: LINE_Y + 120, t: lvGoalText(lv.goal), a: 2, s: 19, c: '#ffd27a' });
+  tone(440, 0.15, 'triangle', 0.12, 1.5);
+}
+function lvCheck() {
+  if (lvDone || !lv || lvProgress() < lv.goal.c) return;
+  lvDone = true; target = null; state = 'ending';
+  const f = lvLeft / lv.drops; lvStarsWon = f >= CFG.lv3 ? 3 : f >= CFG.lv2 ? 2 : 1;
+  for (let i = 0; i < 50; i++) spark(W / 2 + (Math.random() - 0.5) * 260, LINE_Y + 120 + (Math.random() - 0.5) * 120, ['#ffd166', '#ff8fb0', '#7fe3c4', '#9ec5ff'][i % 4], 380);
+  texts.push({ x: W / 2, y: LINE_Y + 110, t: 'Geschafft!', a: 2, s: 40, c: '#ffd166' });
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => chime(f, 0.12), i * 110)); buzz(40);
+  setTimeout(() => levelEnd(true), 1500);
+}
+function levelFail(why) {
+  if (lvDone || state !== 'play') return;
+  lvWhy = why; state = 'ending'; target = null;
+  if (why === 'full') { shake = 14; buzz(120); tone(300, 0.5, 'sawtooth', 0.1, 0.3); tone(150, 0.9, 'sine', 0.16, 0.5); }
+  else tone(330, 0.5, 'sine', 0.12, 0.6);
+  setTimeout(() => { if (!lvDone) levelEnd(false); }, why === 'full' ? 1100 : 500); // a last merge may still win it
+}
+function levelEnd(win) {
+  state = 'over'; target = null;
+  const n = lv.n, old = lvProg[n - 1] || 0; let earned = 0;
+  if (!lvCont) { mission('games', 1, true); stats.games++; }
+  if (win) {
+    earned = Math.round((10 + lvStarsWon * 10 + Math.max(0, lvStarsWon - old) * 20) * (1 + 0.2 * upg.magnet));
+    if (lvStarsWon > old) { lvProg[n - 1] = lvStarsWon; store.set('lv', lvProg); }
+    coins += earned; saveCoins(); newWorld = -1; lvUnlock();
+  }
+  store.set('stats', stats); checkAch(); store.set('mis', mis);
+  const g = lv.goal, p = lvProgress(), last = n >= LV_N;
+  $('leSub').textContent = 'Level ' + n; $('leT').textContent = win ? (lvStarsWon === 3 ? 'Perfekt!' : 'Geschafft!') : 'Nicht geschafft';
+  $('leStars').innerHTML = win ? starStr(lvStarsWon, lvStarsWon) : '';
+  $('leBarI').style.width = Math.round(Math.max(0.03, p / g.c) * 100) + '%';
+  $('leGoal').textContent = win ? lvGoalText(g) + ' ✓' : (p / g.c >= 0.75 ? 'Ganz knapp! ' : '') + `${lvGoalText(g)}: ${fmt(p)} von ${fmt(g.c)}`;
+  $('leNew').textContent = win && newWorld > 0 ? `Neue Welt frei: ${WORLDS[newWorld].name}!` : win && lvStarsWon > old && old ? 'Neuer Bestwert!' : '';
+  $('leCoins').textContent = '+' + earned; $('leScore').textContent = fmt(score);
+  const cost = lvWhy === 'drops' ? 100 : CONT_COST;
+  $('leCont').style.display = !win && !lvCont && coins >= cost ? '' : 'none';
+  $('leCont').textContent = lvWhy === 'drops' ? `+5 Murmeln · ${cost} ●` : `Platz schaffen · ${cost} ●`;
+  $('leNext').style.display = win && !last ? '' : 'none';
+  $('leNext').textContent = win && n % LV_PER === 0 ? `Weiter: ${WORLDS[Math.min(3, lv.ch + 1)].name}` : `Level ${n + 1}`;
+  $('leAgain').className = win ? 'ghost' : 'play';
+  show('lvEnd');
+}
+function lvContinue() {
+  const cost = lvWhy === 'drops' ? 100 : CONT_COST;
+  if (lvCont || coins < cost || state !== 'over' || mode !== 'level') return;
+  initAudio(); coins -= cost; saveCoins(); lvCont = true;
+  if (lvWhy === 'drops') { lvLeft += 5; lvWait = 0; }
+  else { for (const b of bodies) if (b.y - b.r < LINE_Y + 170) { b.dead = true; fx(b.x, b.y, colOf(b), 10, 240, b.r * .5, b.r * 1.8); } bodies = bodies.filter(b => !b.dead); shake = 10; }
+  grace(); tone(520, 0.3, 'triangle', 0.14, 1.6); state = 'play'; show(null); renderBar();
+}
+function lvUnlock() { // finishing a chapter opens the next world, for endless play too
+  for (let w = 1; w < WORLDS.length; w++) if (!owned.includes(w) && lvNext() > w * LV_PER) {
+    owned.push(w); store.set('worlds', owned); newWorld = w; toast(`Neue Welt frei: ${WORLDS[w].name}!`);
+  }
+}
+lvUnlock(); newWorld = -1;
+function renderMap() {
+  const nx = lvNext(); let h = '';
+  for (let c = 0; c < 4; c++) {
+    const st = lvProg.slice(c * LV_PER, c * LV_PER + LV_PER).reduce((a, b) => a + (b || 0), 0), open = nx > c * LV_PER;
+    h += `<div class="wcard chap${open ? '' : ' lock'}"><img class="sw" src="${worldThumb(c)}" alt=""><div class="t">Kapitel ${c + 1}: ${WORLDS[c].name}<small>${open ? `★ ${st} von ${LV_PER * 3}` : `Frei nach Level ${c * LV_PER}`}</small></div></div><div class="path">`;
+    for (let n = c * LV_PER + 1; n <= c * LV_PER + LV_PER; n++) {
+      const s = lvProg[n - 1] || 0, cls = n === nx ? 'cur' : n < nx || s ? 'done' : 'lock', x = (Math.sin(n * 0.85) * 5.5).toFixed(2);
+      h += `<button class="lvn ${cls}" data-l="${n}" style="margin-left:calc(50% - 1.9em + ${x}em)"${cls === 'lock' ? ' disabled' : ''}><b>${n}</b><span class="stars">${s ? starStr(s) : ''}</span></button>`;
+    }
+    h += '</div>';
+  }
+  $('mapList').innerHTML = h; $('mapStars').textContent = `★ ${lvStarSum()} / ${LV_N * 3}`;
+}
+function openMap() {
+  initAudio(); state = 'menu'; renderMap(); show('map');
+  requestAnimationFrame(() => { const el = document.querySelector('.lvn.cur'); if (el) el.scrollIntoView({ block: 'center' }); });
+}
+function levelHud() {
+  const g = lv.goal, p = lvProgress(), f = p / g.c, showCombo = combo > 1 && time - comboT < comboWin();
+  ctx.textAlign = 'center'; ctx.font = `700 11px ${FONT}`; ctx.fillStyle = INK2; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.5px';
+  ctx.fillText(`LEVEL ${lv.n} · ${g.type === 'make' ? 'ERSCHAFFEN' : g.type === 'merge' ? 'VERSCHMELZEN' : 'PUNKTE'}`, W / 2, 27);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  ctx.font = `800 30px ${FONT}`; ctx.fillStyle = INK;
+  if (g.type === 'score') ctx.fillText(`${fmt(Math.round(Math.min(shown, g.c)))} / ${fmt(g.c)}`, W / 2, 58);
+  else {
+    const txt = `${p} / ${g.c}`, tw = ctx.measureText(txt).width, x0 = W / 2 - (tw + 34) / 2;
+    drawShadow(x0 + 13, 47, 13); drawPlanet(g.t, x0 + 13, 47, 13, 0); ctx.textAlign = 'left'; ctx.fillText(txt, x0 + 34, 58); ctx.textAlign = 'center';
+  }
+  const bx = W / 2 - 88, bw = 176, by = 66;
+  rr(bx, by, bw, 7, 3.5); ctx.fillStyle = 'rgba(59,38,22,.12)'; ctx.fill();
+  const q = ctx.createLinearGradient(bx, 0, bx + bw, 0); q.addColorStop(0, '#5fd3a0'); q.addColorStop(1, '#2b9fb3');
+  rr(bx, by, Math.max(7, bw * f), 7, 3.5); ctx.fillStyle = q; ctx.fill();
+  if (showCombo) {
+    const k = 1 + comboFlash * 0.4; ctx.save(); ctx.translate(W / 2, 93); ctx.scale(k, k); ctx.font = `800 19px ${FONT}`; outlined('COMBO ×' + combo, 0, 0, '#ffb13b', 3.5); ctx.restore();
+  } else {
+    const low = lvLeft <= 5; ctx.font = `700 12px ${FONT}`;
+    ctx.fillStyle = low ? `rgba(225,50,50,${0.7 + 0.3 * Math.sin(time * 8)})` : INK2;
+    ctx.fillText(lvLeft === 1 ? 'NOCH 1 MURMEL' : `NOCH ${lvLeft} MURMELN`, W / 2, 92);
+  }
+}
+
 // ---------- achievements ----------
 const bestAll = () => Math.max(score, ...bestW);
 const ACH = [
@@ -872,6 +1040,7 @@ const ACH = [
   { id: 'hole', name: 'Magnetiseur', lv: [[10, 100], [50, 300], [200, 800]], val: () => stats.holes, text: g => `Räume ${g} Murmeln mit der Magnetkugel ab` },
   { id: 'world', name: 'Entdecker', lv: [[2, 200], [3, 400], [4, 800]], val: () => owned.length, text: g => `Schalte ${g} Welten frei` },
   { id: 'stars', name: 'Sternensammler', lv: [[4, 200], [8, 500], [12, 1500]], val: () => starGot.reduce((a, b) => a + b, 0), text: g => `Hole ${g} Sterne` },
+  { id: 'lv', name: 'Levelheld', lv: [[10, 200], [30, 600], [60, 2000]], val: () => lvProg.filter(x => x > 0).length, text: g => `Schaffe ${g} Level` },
   { id: 'streak', name: 'Treue', lv: [[3, 150], [7, 400], [14, 1000]], val: () => store.get('daily', { streak: 0 }).streak, text: g => `Spiele ${g} Tage in Folge` }
 ];
 const ACH_TOTAL = ACH.reduce((n, a) => n + a.lv.length, 0);
@@ -990,7 +1159,8 @@ function update(dt) {
       b.age += dt;
       if (!target && b.age > 1.1 && b.y - b.r < LINE_Y) { b.over += dt; danger = Math.max(danger, b.over); } else if (!target) b.over = 0;
     }
-    if (danger > dangerLim()) gameOver();
+    if (danger > dangerLim()) { if (mode === 'level') levelFail('full'); else gameOver(); }
+    if (mode === 'level' && state === 'play') { if (lvLeft <= 0) { lvWait += dt; if (lvWait > 2.2) levelFail('drops'); } else lvWait = 0; }
     if (danger > peak) peak = danger;
     else if (danger === 0 && peak > 0) { // back under the line after a close call
       if (peak > dangerLim() * 0.55) { texts.push({ x: W / 2, y: LINE_Y + 70, t: 'Knapp gerettet!', a: 1.5, s: 26, c: '#7fe3a0' }); tone(520, 0.12, 'triangle', 0.12); tone(780, 0.25, 'triangle', 0.12, 1.2); buzz(20); }
@@ -1011,7 +1181,7 @@ function update(dt) {
 
 // ---------- run save / resume ----------
 function saveRun() {
-  if (state !== 'play' && state !== 'pause') return;
+  if (mode === 'level' || (state !== 'play' && state !== 'pause')) return;
   store.set('run', { world, score, paid, cur, next, drops, continued, b: bodies.map(b => [b.sp || b.tier, Math.round(b.x * 10) / 10, Math.round((FLOOR - b.y) * 10) / 10]), v: 2 });
 }
 const okPiece = k => k === 'hole' || k === 'joker' || (Number.isInteger(k) && k >= 0 && k < 10);
@@ -1024,10 +1194,10 @@ function loadRun() {
 }
 
 // ---------- flow ----------
-const screens = ['home', 'shop', 'pauseO', 'over'];
+const screens = ['home', 'shop', 'pauseO', 'over', 'map', 'lvEnd'];
 function show(id) { closeSheet(); stage.dataset.scr = id || 'game'; for (const s of screens) $(s).classList.toggle('hidden', s !== id); stage.classList.toggle('hud-hidden', id !== null && id !== 'pauseO'); }
-function startNew() { initAudio(); store.del('run'); setWorld(selWorld); reset(); state = 'play'; show(null); renderBar(); tone(440, 0.15, 'triangle', 0.12, 1.5); }
-function resume() { initAudio(); if (!bodies.length && !score && !loadRun()) return startNew(); grace(); state = 'play'; show(null); renderBar(); }
+function startNew() { initAudio(); mode = 'endless'; store.del('run'); setWorld(selWorld); reset(); state = 'play'; show(null); renderBar(); tone(440, 0.15, 'triangle', 0.12, 1.5); }
+function resume() { initAudio(); mode = 'endless'; if (!bodies.length && !score && !loadRun()) return startNew(); grace(); state = 'play'; show(null); renderBar(); }
 function pause() { if (state !== 'play') return; target = null; state = 'pause'; saveRun(); store.set('stats', stats); paintToggles(); show('pauseO'); }
 function toMenu() { if (state === 'play' || state === 'pause') saveRun(); state = 'menu'; target = null; renderHome(); show('home'); }
 let shopBack = 'home';
@@ -1085,19 +1255,19 @@ function measureMenu() {
 function renderHome() {
   $('hCoins').textContent = '● ' + fmt(coins); $('hBest').textContent = fmt(bestW[selWorld] || 0);
   $('hStreak').innerHTML = ic('flame', '#ff9f43') + ' ' + Math.max(1, store.get('daily', { streak: 1 }).streak);
-  { // next goal for the chosen world
-    const w = WORLDS[selWorld], b = bestW[selWorld] || 0, n = starGot[selWorld], nxt = selWorld + 1 < WORLDS.length && !owned.includes(selWorld + 1) ? WORLDS[selWorld + 1].name : '';
-    $('hStars').innerHTML = starStr(n);
-    $('hBarI').style.width = (n >= 3 ? 100 : Math.round(Math.min(1, b / w.stars[n]) * 100)) + '%';
-    $('hNext').textContent = n >= 3 ? 'Alle Sterne geholt. Schlag deinen Rekord!' : `Ziel: Stern ${n + 1} bei ${fmt(w.stars[n])} Punkten` + (n < 2 && nxt ? ` · Stern 2 öffnet ${nxt}` : '');
+  { // progress on the level map
+    const nx = lvNext(), c = menuW(), done = lvProg.slice(c * LV_PER, c * LV_PER + LV_PER).filter(x => x > 0).length;
+    $('hChap').textContent = `Kapitel ${c + 1} · ${WORLDS[c].name}`; $('hBest').textContent = `★ ${lvStarSum()}`;
+    $('hBarI').style.width = Math.round(done / LV_PER * 100) + '%';
+    $('hNext').textContent = `${done} von ${LV_PER} Level geschafft · Tippe für die Karte`;
   }
   document.querySelector('.nav').style.visibility = veteran() ? '' : 'hidden';
-  $('hWorld').innerHTML = `<span class="dot"></span>${WORLDS[selWorld].name}<span class="go">›</span>`;
-  stage.style.setProperty('--acc', WORLDS[selWorld].acc);
+  $('hWorld').innerHTML = `<span class="dot"></span>${WORLDS[menuW()].name}<span class="go">›</span>`;
+  stage.style.setProperty('--acc', WORLDS[menuW()].acc);
   const run = store.get('run', null), has = !!run;
-  $('hPlayT').textContent = has ? 'Fortsetzen' : 'Spielen';
-  $('hPlayS').textContent = has ? fmt(run.score | 0) + ' Punkte' : '';
-  $('btnNew').style.display = has ? '' : 'none';
+  const nl = lvNext(); $('hPlayT').textContent = 'Level ' + nl; $('hPlayS').textContent = lvGoalText(levelDef(nl).goal);
+  $('btnNew').textContent = has ? `Endlos fortsetzen · ${fmt(run.score | 0)}` : `Endlos spielen · ${WORLDS[selWorld].name}`;
+  $('btnNew').style.display = veteran() ? '' : 'none';
   const done = mis.list.filter(m => m.done).length;
   $('nMis').textContent = done + '/3'; $('nAch').textContent = achDone() + '/' + ACH_TOTAL;
   $('nWorld').textContent = WORLDS.some((w, i) => !owned.includes(i) && coins >= w.cost) ? '!' : '';
@@ -1327,7 +1497,7 @@ function coin(x, y, r) {
 }
 function outlined(t, x, y, fill, lw) { ctx.lineWidth = lw || 4; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(60,30,10,.6)'; ctx.strokeText(t, x, y); ctx.fillStyle = fill; ctx.fillText(t, x, y); }
 function render() {
-  const w = state === 'menu' ? selWorld : world;
+  const w = state === 'menu' ? menuW() : world;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   ctx.drawImage(getBg(w), 0, 0, cv.width, cv.height);
   ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
@@ -1390,6 +1560,7 @@ function render() {
   // ----- HUD -----
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
   glass(W / 2 - 108, 8, 216, 96, 24);
+  if (mode === 'level') levelHud(); else {
   ctx.font = `800 46px ${FONT}`; ctx.fillStyle = INK; ctx.fillText(fmt(Math.round(shown)), W / 2, 56);
   { // progress to the next goal
     const tg = nextTarget(score), bx = W / 2 - 88, bw = 176, by = 66, showCombo = combo > 1 && time - comboT < comboWin();
@@ -1406,7 +1577,7 @@ function render() {
       ctx.fillText(tg ? `NOCH ${fmt(tg.v - score)} BIS ${tg.star ? '★'.repeat(tg.star) : 'REKORD'}` : 'NEUER REKORD', W / 2, 92);
       if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     }
-  }
+  }}
   ctx.font = `700 17px ${FONT}`;
   const ct = fmt(coins), cwid = ctx.measureText(ct).width + 46; // coins
   glass(12, 14, cwid, 36, 18); coin(31, 32, 9);
@@ -1474,16 +1645,22 @@ cv.addEventListener('pointerup', e => {
   aimX = x; drop();
 });
 cv.addEventListener('pointercancel', () => { aiming = false; });
-$('btnStart').onclick = () => store.get('run', null) || bodies.length ? resume() : startNew();
-$('btnNew').onclick = startNew;
+$('btnStart').onclick = () => startLevel(lvNext());
+$('btnNew').onclick = () => { reset(); store.get('run', null) ? resume() : startNew(); };
+$('mapBack').onclick = () => { renderHome(); show('home'); };
+$('mapList').addEventListener('click', e => { const b = e.target.closest('.lvn'); if (b && !b.disabled) startLevel(+b.dataset.l); });
+$('leNext').onclick = () => startLevel(Math.min(LV_N, lv.n + 1));
+$('leAgain').onclick = () => startLevel(lv.n);
+$('leMap').onclick = openMap;
+$('leCont').onclick = lvContinue;
 $('btnShop').onclick = () => openShop('home');
 $('btnSet').onclick = () => openSheet('set');
-$('hWorld').onclick = () => openSheet('world');
-$('hGoal').onclick = () => openSheet('world');
+$('hWorld').onclick = openMap;
+$('hGoal').onclick = openMap;
 $('btnBack').onclick = () => { if (shopBack === 'home') { renderHome(); show('home'); } else { $('oTotal').textContent = coins; $('btnCont').style.display = (!continued && coins >= CONT_COST) ? '' : 'none'; show('over'); } };
 $('pause').onclick = pause;
 $('btnResume').onclick = () => { initAudio(); grace(); state = 'play'; show(null); };
-$('btnRestart').onclick = startNew;
+$('btnRestart').onclick = () => mode === 'level' ? startLevel(lv.n) : startNew();
 $('btnMenu').onclick = toMenu;
 $('btnMus').onclick = () => { setMusic(!musicOn); paintToggles(); };
 $('btnSnd').onclick = () => { muted = !muted; store.set('muted', muted); paintToggles(); };
@@ -1504,7 +1681,7 @@ document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ic(el.data
 $('pause').innerHTML = ic('pause'); $('btnSet').innerHTML = ic('gear');
 resize(); renderHome(); renderBar(); checkDaily(); checkAch(); requestAnimationFrame(frame);
 window.__pf = { get state() { return state; }, get score() { return score; }, get n() { return bodies.length; }, get coins() { return coins; }, set coins(v) { coins = v; }, get target() { return target; }, get bodies() { return bodies; }, scale: () => scale,
-  CFG, TIERS, resize, render, WORLDS, setSel(w) { if (!owned.includes(w)) owned.push(w); selWorld = w; }, stats, update, startNew, get cur() { return cur; }, get combo() { return combo; }, get drops() { return drops; }, get cool() { return cool; }, dropAt(x) { aimX = x; drop(); }, geo: () => ({ W, WALL, FLOOR, LINE_Y }) };
+  CFG, TIERS, resize, render, WORLDS, setSel(w) { if (!owned.includes(w)) owned.push(w); selWorld = w; }, stats, update, startNew, get cur() { return cur; }, get combo() { return combo; }, get drops() { return drops; }, get cool() { return cool; }, dropAt(x) { aimX = x; drop(); }, startLevel, levelDef, get lv() { return { left: lvLeft, done: lvDone, count: lvCount, stars: lvStarsWon, def: lv }; }, geo: () => ({ W, WALL, FLOOR, LINE_Y }) };
 })();
 </script>
 </body>
