@@ -338,6 +338,14 @@
   .lvn.lock { background:rgba(255,255,255,.2); color:rgba(255,255,255,.75); box-shadow:none; opacity:1; }
   #mapStars { color:#ffd23d; }
   #home #hGoal { min-width:0; display:inline-block; text-align:center; } #home #btnNew { margin:0; padding:.5em 1.1em; font-size:.9em; }
+  #coach { position:absolute; left:.4em; bottom:.3em; z-index:4; display:flex; align-items:flex-end; gap:.1em; transition:opacity .3s, transform .3s; cursor:pointer; }
+  #coach.hidden { opacity:0; transform:translateY(2em); pointer-events:none; } .hud-hidden #coach { display:none; }
+  #coachC { width:5.6em; height:5.6em; flex:none; }
+  #coachB { max-width:14.5em; margin-bottom:3em; background:#fff; color:var(--ink); border-radius:1.2em 1.2em 1.2em .3em; padding:.7em .9em; font-weight:700; font-size:.95em; line-height:1.3; box-shadow:0 .4em 1.2em rgba(40,10,70,.3); }
+  #coachB small { display:block; margin-top:.35em; font-size:.78em; color:var(--ink2); font-weight:600; }
+  #coachB.pop { animation:pop .45s both cubic-bezier(.2,1.6,.4,1); }
+  .pw, #pause { background:rgba(255,255,255,.86); border:1.5px solid #fff; color:var(--ink); box-shadow:0 .3em .9em rgba(40,10,70,.2); }
+  .pw .n { color:var(--ink2); }
   #toast { background:#fff; color:var(--ink); border:0; box-shadow:0 .4em 1.4em rgba(20,5,60,.35); }
   #toast { background:#fff; color:var(--ink); border-color:rgba(255,170,80,.8); }
 </style>
@@ -348,6 +356,7 @@
   <button id="pause" aria-label="Pause"></button>
   <div id="bar"></div>
   <div id="toast"></div>
+  <div id="coach" class="hidden"><canvas id="coachC" width="240" height="240"></canvas><div id="coachB"></div></div>
 
   <div class="overlay" id="home">
     <div id="hBokeh"></div>
@@ -505,10 +514,10 @@ for (const k in ICONS) ICONS[k] = ICONS[k].replace(/(\d)\.(\d)00/g, '$1.$2'); //
 const ic = (n, col) => `<svg class="gi" viewBox="0 0 24 24"${col ? ` style="color:${col}"` : ''}>${ICONS[n]}</svg>`;
 
 const WORLDS = [
-  { name: 'Eichenholz', desc: 'Der Klassiker', stars: [1500, 4000, 7000], cost: 0, bonus: 0, shrink: 0, ice: false, bg: ['#0b0d24', '#120b2e', '#070818'], n1: '120,90,255', n2: '60,190,255', acc: '214,140,70' },
-  { name: 'Marmor', desc: 'Glatt, federnd, etwas enger', stars: [1500, 4000, 6500], cost: 1500, bonus: 0.15, shrink: 40, ice: true, bg: ['#06202e', '#0a2a44', '#04121f'], n1: '90,220,255', n2: '160,255,240', acc: '196,156,92' },
-  { name: 'Samt', desc: 'Deutlich weniger Platz', stars: [1200, 3000, 5000], cost: 4000, bonus: 0.3, shrink: 70, ice: false, bg: ['#2a0a12', '#3a1010', '#140507'], n1: '255,110,60', n2: '255,60,120', acc: '70,170,130' },
-  { name: 'Perlmutt', desc: 'Sehr eng, glatt und federnd', stars: [1200, 3000, 4500], cost: 9000, bonus: 0.5, shrink: 110, ice: true, bg: ['#241a05', '#33230a', '#120c03'], n1: '255,200,80', n2: '255,150,60', acc: '205,130,190' }
+  { name: 'Sonnenglut', desc: 'Der Klassiker', stars: [1500, 4000, 7000], cost: 0, bonus: 0, shrink: 0, ice: false, bg: ['#0b0d24', '#120b2e', '#070818'], n1: '120,90,255', n2: '60,190,255', acc: '255,95,143' },
+  { name: 'Gletscher', desc: 'Glatt, federnd, etwas enger', stars: [1500, 4000, 6500], cost: 1500, bonus: 0.15, shrink: 40, ice: true, bg: ['#06202e', '#0a2a44', '#04121f'], n1: '90,220,255', n2: '160,255,240', acc: '75,141,255' },
+  { name: 'Smaragd', desc: 'Deutlich weniger Platz', stars: [1200, 3000, 5000], cost: 4000, bonus: 0.3, shrink: 70, ice: false, bg: ['#2a0a12', '#3a1010', '#140507'], n1: '255,110,60', n2: '255,60,120', acc: '23,184,151' },
+  { name: 'Perlmutt', desc: 'Sehr eng, glatt und federnd', stars: [1200, 3000, 4500], cost: 9000, bonus: 0.5, shrink: 110, ice: true, bg: ['#241a05', '#33230a', '#120c03'], n1: '255,200,80', n2: '255,150,60', acc: '201,178,255' }
 ];
 
 const NAMES = ['Tautropfen', 'Kirsche', 'Lagune', 'Honig', 'Minze', 'Lavendel', 'Koralle', 'Ozean', 'Rosenquarz', 'Königsmurmel'];
@@ -548,7 +557,7 @@ function resize() {
 // ---------- marbles ----------
 // Every marble has two layers: the glass inside (turns while it rolls) and the light on top (stays where the lamp is).
 const TIERS = [
-  { r: 17, c: '#e4f6ff', d: '#86b4d4', pat: 'clear' },
+  { r: 17, c: '#bfe9ff', d: '#4f93c4', pat: 'clear' },
   { r: 24, c: '#ff6f6f', d: '#a3172b', pat: 'eye', v: ['#ffffff', '#ffe1e1'] },
   { r: 32, c: '#53d8cf', d: '#0c7685', pat: 'spiral', v: ['#ffffff'] },
   { r: 41, c: '#ffc95c', d: '#c66d12', pat: 'flakes' },
@@ -571,7 +580,7 @@ function newLayer(r) {
 }
 function glassBody(g, r, t) { // coloured glass, brighter where the light comes out at the lower right
   const q = g.createRadialGradient(r * 0.18, r * 0.24, r * 0.05, 0, 0, r * 1.02);
-  q.addColorStop(0, mix(t.c, t.op ? 0.35 : 0.55)); q.addColorStop(t.op ? 0.7 : 0.55, t.c); q.addColorStop(1, t.d);
+  q.addColorStop(0, mix(t.c, t.op ? 0.35 : 0.45)); q.addColorStop(t.op ? 0.7 : 0.5, t.c); q.addColorStop(1, mix(t.d, 0.15, '#000000'));
   g.fillStyle = q; g.fillRect(-r, -r, r * 2, r * 2);
 }
 function bubbles(g, r, rand, n) { // tiny air bubbles caught in the glass
@@ -641,29 +650,45 @@ function pattern(g, r, t, rand) {
     for (let k = 0; k < 26; k++) { const a = rand() * 7, d = Math.sqrt(rand()) * r * 0.85; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, r * (0.012 + rand() * 0.025), 0, 7); g.fill(); }
   }
 }
-function shell(g, r, t) { // the light on the glass: darker edge, glow at the lower right, highlights at the top left
+function shell(g, r, t) { // the light on the glass: dark rim, glow where light leaves the glass, window reflection, sparkle
   g.save(); g.beginPath(); g.arc(0, 0, r, 0, 7); g.clip();
-  let q = g.createRadialGradient(-r * 0.2, -r * 0.25, r * 0.35, 0, 0, r * 1.04);
-  q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(0.72, 'rgba(0,0,0,0)'); q.addColorStop(1, `rgba(${mixRgb(t.d, 0.45, '#000000')},${t.op ? 0.5 : 0.7})`);
+  let q = g.createRadialGradient(-r * 0.15, -r * 0.2, r * 0.45, 0, 0, r * 1.02);
+  q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(0.7, 'rgba(0,0,0,0)'); q.addColorStop(0.92, `rgba(${mixRgb(t.d, 0.5, '#000000')},${t.op ? 0.35 : 0.5})`); q.addColorStop(1, `rgba(${mixRgb(t.d, 0.6, '#000000')},${t.op ? 0.6 : 0.8})`);
   g.fillStyle = q; g.fillRect(-r, -r, r * 2, r * 2);
-  q = g.createRadialGradient(r * 0.38, r * 0.45, 0, r * 0.38, r * 0.45, r * 0.62);
-  q.addColorStop(0, `rgba(${mixRgb(t.c, 0.6)},${t.op ? 0.3 : 0.75})`); q.addColorStop(1, rgba(t.c, 0));
+  q = g.createRadialGradient(r * 0.3, r * 0.42, 0, r * 0.3, r * 0.42, r * 0.7); // light that went through the ball collects at the lower right
+  q.addColorStop(0, `rgba(${mixRgb(t.c, 0.7)},${t.op ? 0.35 : 0.85})`); q.addColorStop(0.5, `rgba(${mixRgb(t.c, 0.4)},${t.op ? 0.12 : 0.3})`); q.addColorStop(1, rgba(t.c, 0));
   g.fillStyle = q; g.fillRect(-r, -r, r * 2, r * 2);
-  q = g.createLinearGradient(0, -r, 0, 0); q.addColorStop(0, 'rgba(255,255,255,.28)'); q.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = q; g.beginPath(); g.ellipse(0, -r * 0.42, r * 0.78, r * 0.5, 0, 0, 7); g.fill();
+  g.save(); g.rotate(-0.55); // a curved window reflection at the top left
+  q = g.createLinearGradient(0, -r * 0.9, 0, -r * 0.5); q.addColorStop(0, 'rgba(255,255,255,.6)'); q.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = q; g.beginPath(); g.ellipse(0, -r * 0.6, r * 0.42, r * 0.24, 0, Math.PI, 0); g.ellipse(0, -r * 0.56, r * 0.38, r * 0.08, 0, 0, Math.PI, true); g.closePath(); g.fill();
   g.restore();
-  g.save(); g.translate(-r * 0.4, -r * 0.44); g.rotate(-0.7); g.scale(1, 0.55);
-  q = g.createRadialGradient(0, 0, 0, 0, 0, r * 0.36); q.addColorStop(0, 'rgba(255,255,255,.95)'); q.addColorStop(0.5, 'rgba(255,255,255,.45)'); q.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = q; g.beginPath(); g.arc(0, 0, r * 0.36, 0, 7); g.fill(); g.restore();
-  g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-r * 0.44, -r * 0.5, r * 0.1, r * 0.06, -0.7, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = Math.max(1, r * 0.05); g.lineCap = 'round'; g.beginPath(); g.arc(0, 0, r * 0.82, 0.35, 1.25); g.stroke();
-  g.strokeStyle = 'rgba(40,20,10,.22)'; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, r - 0.5, 0, 7); g.stroke();
-  q = g.createLinearGradient(-r, -r, r, r); q.addColorStop(0, 'rgba(255,255,255,.75)'); q.addColorStop(0.5, 'rgba(255,255,255,.08)'); q.addColorStop(1, 'rgba(255,255,255,.35)');
-  g.strokeStyle = q; g.lineWidth = Math.max(1, r * 0.04); g.beginPath(); g.arc(0, 0, r * 0.97, 0, 7); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = Math.max(1, r * 0.045); g.lineCap = 'round'; // thin rim light at the bottom right
+  g.beginPath(); g.arc(0, 0, r * 0.9, 0.25, 1.45); g.stroke();
+  g.restore();
+  g.save(); g.translate(-r * 0.38, -r * 0.42); g.rotate(-0.7); g.scale(1, 0.5); // soft main highlight
+  q = g.createRadialGradient(0, 0, 0, 0, 0, r * 0.3); q.addColorStop(0, 'rgba(255,255,255,.9)'); q.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = q; g.beginPath(); g.arc(0, 0, r * 0.3, 0, 7); g.fill(); g.restore();
+  g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-r * 0.45, -r * 0.47, r * 0.085, r * 0.05, -0.75, 0, 7); g.fill(); // crisp sparkle
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(-r * 0.28, -r * 0.58, r * 0.028, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(30,10,40,.25)'; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, r - 0.5, 0, 7); g.stroke();
+}
+function lens(L, r) { // looking into a glass ball: the middle looks bigger, the edge squeezed (done once per picture)
+  const W2 = L.c.width, img = L.g.getImageData(0, 0, W2, W2), src = img.data, out = L.g.createImageData(W2, W2), dst = out.data;
+  const c = W2 / 2, R = r * SS;
+  for (let y = 0; y < W2; y++) for (let x = 0; x < W2; x++) {
+    const dx = x + 0.5 - c, dy = y + 0.5 - c, d = Math.hypot(dx, dy) / R; if (d >= 1) continue;
+    const k = 0.58 + 0.42 * d * d, sx = c + dx * k - 0.5, sy = c + dy * k - 0.5, x0 = sx | 0, y0 = sy | 0, fx = sx - x0, fy = sy - y0, o = (y * W2 + x) * 4;
+    const i00 = (y0 * W2 + x0) * 4, i10 = i00 + W2 * 4, a = (1 - fx) * (1 - fy), b = fx * (1 - fy), cc = (1 - fx) * fy, e = fx * fy;
+    for (let ch = 0; ch < 4; ch++) dst[o + ch] = src[i00 + ch] * a + src[i00 + 4 + ch] * b + src[i10 + ch] * cc + src[i10 + 4 + ch] * e; // smooth sampling
+  }
+  L.g.putImageData(out, 0, 0);
 }
 function makeSprite(t, i) {
-  const rand = rng(7 + i * 131), a = newLayer(t.r), b = newLayer(t.r);
-  a.g.save(); a.g.beginPath(); a.g.arc(0, 0, t.r, 0, 7); a.g.clip(); glassBody(a.g, t.r, t); pattern(a.g, t.r, t, rand); a.g.restore();
+  const seed = 7 + i * 131, a = newLayer(t.r), b = newLayer(t.r);
+  a.g.save(); a.g.beginPath(); a.g.arc(0, 0, t.r, 0, 7); a.g.clip(); glassBody(a.g, t.r, t);
+  if (!t.op && t.pat !== 'clear') { a.g.save(); a.g.rotate(0.9); a.g.scale(0.78, 0.78); a.g.globalAlpha = 0.3; pattern(a.g, t.r, t, rng(seed)); a.g.restore(); a.g.globalAlpha = 1; } // a deeper copy gives depth
+  pattern(a.g, t.r, t, rng(seed)); a.g.restore();
+  lens(a, t.r);
   shell(b.g, t.r, t);
   return { inner: a.c, shell: b.c, size: a.size };
 }
@@ -879,6 +904,7 @@ function reset() {
   score = paid = shown = combo = shake = drops = danger = runMerges = 0; comboT = -9;
   runStars = runNewStars = peak = 0; recBeat = false; newWorld = -1;
   continued = false; target = null; cur = next = 0; cur = pick(); next = pick(); aimX = W / 2; cool = 0;
+  if (typeof coachStop === 'function') coachStop();
 }
 function addBody(tier, x, y, r0) {
   const sp = isSp(tier) ? tier : null, R = radOf(tier); if (sp) tier = -1;
@@ -894,7 +920,7 @@ function drop() {
   if (isSp(next) && !seenSp[next]) { seenSp[next] = 1; store.set('seenSp', seenSp); toast(SP_INFO[next]); }
   comboT = -9; // a combo is a chain reaction from one drop
   if (b.tier > disc) { disc = b.tier; store.set('disc', disc); }
-  if (!tutDone && drops >= 3) { tutDone = true; store.set('tut', true); }
+  coachEvent('drop');
   mission('drops', 1, true); stats.drops++;
   tone(180, 0.09, 'sine', 0.12, 0.6);
 }
@@ -930,6 +956,7 @@ function merge(a, b) {
   if (mode === 'level' && lvArmed && lv.goal.type === 'merge' && t === lv.goal.t) lvCount++;
   hitNear(x, y, TIERS[Math.min(t + 1, 9)].r);
   if (combo >= 3) { const wd = ['Super!', 'Klasse!', 'Fantastisch!', 'Unglaublich!'][Math.min(combo, 6) - 3]; texts.push({ x: W / 2, y: LINE_Y + 70, t: wd, a: 1.3, s: 30 + Math.min(combo, 6) * 2, c: '#ffd166' }); }
+  coachEvent('merge');
   score += pts; runMerges++; stats.merges++; if (combo > stats.combo) stats.combo = combo; onScore();
   mission('merge', 1, true); mission('combo', combo); mission('score', score);
   fx(x, y, col, 8 + t * 2, 160 + t * 30, o.R, TIERS[Math.min(t + 1, 9)].r * 1.9);
@@ -1074,7 +1101,7 @@ function startLevel(n, skipIntro) {
     for (const b of bodies) { b.vx = b.vy = 0; b.age = 0; }
   }
   if (lv.gold) { const b = addBody(0, W / 2, LINE_Y + 50); b.gold = true; lvCount = 0; } // the golden marble drops in last
-  state = 'play'; show(null); renderBar();
+  state = 'play'; show(null); renderBar(); coachStart();
   texts.push({ x: W / 2, y: LINE_Y + 84, t: 'Level ' + n, a: 2, s: 36, c: '#fff' }, { x: W / 2, y: LINE_Y + 120, t: lvGoalText(lv.goal), a: 2, s: 19, c: '#ffd27a' });
   tone(440, 0.15, 'triangle', 0.12, 1.5);
 }
@@ -1095,7 +1122,7 @@ function levelFail(why) {
   setTimeout(() => { if (!lvDone) levelEnd(false); }, why === 'full' ? 1100 : 500); // a last merge may still win it
 }
 function levelEnd(win) {
-  state = 'over'; target = null;
+  state = 'over'; target = null; coachStop();
   const n = lv.n, old = lvProg[n - 1] || 0; let earned = 0;
   if (!lvCont) { mission('games', 1, true); stats.games++; }
   if (win) {
@@ -1453,14 +1480,14 @@ function loadRun() {
 // ---------- flow ----------
 const screens = ['home', 'shop', 'pauseO', 'over', 'map', 'lvEnd', 'lvIntro'];
 function show(id) { closeSheet(); stage.dataset.scr = id || 'game'; for (const s of screens) $(s).classList.toggle('hidden', s !== id); stage.classList.toggle('hud-hidden', id !== null && id !== 'pauseO'); }
-function startNew() { initAudio(); mode = 'endless'; store.del('run'); setWorld(selWorld); reset(); state = 'play'; show(null); renderBar(); tone(440, 0.15, 'triangle', 0.12, 1.5); }
+function startNew() { initAudio(); mode = 'endless'; store.del('run'); setWorld(selWorld); reset(); state = 'play'; show(null); renderBar(); coachStart(); tone(440, 0.15, 'triangle', 0.12, 1.5); }
 function resume() { initAudio(); mode = 'endless'; if (!bodies.length && !score && !loadRun()) return startNew(); grace(); state = 'play'; show(null); renderBar(); }
 function pause() { if (state !== 'play') return; target = null; state = 'pause'; saveRun(); store.set('stats', stats); paintToggles(); show('pauseO'); }
 function toMenu() { if (state === 'play' || state === 'pause') saveRun(); state = 'menu'; target = null; renderHome(); show('home'); }
 let shopBack = 'home';
 function openShop(from) { shopBack = from; renderShop(); show('shop'); }
 function gameOver() {
-  state = 'ending'; target = null; shake = 14; buzz(120); store.del('run');
+  coachStop(); state = 'ending'; target = null; shake = 14; buzz(120); store.del('run');
   tone(300, 0.5, 'sawtooth', 0.1, 0.3); tone(150, 0.9, 'sine', 0.16, 0.5); noise(0.7, 0.2, 700);
   setTimeout(() => { // planets may still merge while everything settles, so count afterwards
     state = 'over';
@@ -1646,119 +1673,55 @@ function drawGlow(x, y, r, col, a) { if (a <= 0) return; ctx.globalAlpha = Math.
 function gBlob(g, x, y, r, rgb, a) { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
 function gSky(g, stops) { const q = g.createLinearGradient(0, 0, 0, H); for (const [p, c] of stops) q.addColorStop(p, c); g.fillStyle = q; g.fillRect(0, 0, W, H); }
 
-const SCENES = [
-  // 0 · Eichenholz: honey coloured boards with grain and knots, soft window light
-  (g, rand) => {
-    gSky(g, [[0, '#d9a56b'], [1, '#b97c45']]);
-    const pw = W / 4;
-    for (let p = -1; p < 5; p++) {
-      const x0 = p * pw - 20, tone = rand();
-      g.fillStyle = `hsl(${27 + tone * 6},${50 + tone * 12}%,${51 + tone * 9}%)`; g.fillRect(x0, 0, pw, H);
-      for (let k = 0; k < 34; k++) { // grain
-        const x = x0 + rand() * pw, amp = 1 + rand() * 4, fr = 0.004 + rand() * 0.01, ph = rand() * 7;
-        g.strokeStyle = rand() < 0.75 ? `rgba(110,55,20,${0.06 + rand() * 0.16})` : `rgba(255,225,180,${0.08 + rand() * 0.12})`;
-        g.lineWidth = 0.5 + rand() * 1.8; g.beginPath();
-        for (let y = -12; y <= H + 12; y += 12) { const xx = x + Math.sin(y * fr + ph) * amp; y === -12 ? g.moveTo(xx, y) : g.lineTo(xx, y); }
-        g.stroke();
-      }
-      if (rand() < 0.8) { // a knot
-        const kx = x0 + pw * (0.3 + rand() * 0.4), ky = rand() * H;
-        for (let k = 6; k > 0; k--) { g.strokeStyle = `rgba(95,45,15,${0.1 + (6 - k) * 0.05})`; g.lineWidth = 1.2; g.beginPath(); g.ellipse(kx, ky, k * 2.2, k * 5.5, 0, 0, 7); g.stroke(); }
-        g.fillStyle = 'rgba(80,35,10,.55)'; g.beginPath(); g.ellipse(kx, ky, 2.4, 5, 0, 0, 7); g.fill();
-      }
-      g.fillStyle = 'rgba(70,35,12,.45)'; g.fillRect(x0 - 1, 0, 2, H); // seam between two boards
-      g.fillStyle = 'rgba(255,230,190,.25)'; g.fillRect(x0 + 1, 0, 1.2, H);
-    }
-    for (const [x, w] of [[W * 0.05, 90], [W * 0.42, 60]]) { // sunbeams from a window at the top left
-      g.save(); g.translate(x, -40); g.rotate(-0.42);
-      const q = g.createLinearGradient(-w / 2, 0, w / 2, 0); q.addColorStop(0, 'rgba(255,240,200,0)'); q.addColorStop(0.5, 'rgba(255,240,200,.22)'); q.addColorStop(1, 'rgba(255,240,200,0)');
-      g.fillStyle = q; g.fillRect(-w / 2, 0, w, H * 1.5); g.restore();
-    }
-    gBlob(g, W * 0.1, H * 0.05, H * 0.7, '255,235,200', 0.35);
-  },
-  // 1 · Marmor: cream stone with grey and gold veins
-  (g, rand) => {
-    gSky(g, [[0, '#f4efe8'], [1, '#e4dace']]);
-    for (let i = 0; i < 40; i++) gBlob(g, rand() * W, rand() * H, 40 + rand() * 120, rand() < 0.5 ? '150,140,130' : '210,190,160', 0.05 + rand() * 0.05);
-    const vein = (x, y, a, len, gold, depth) => {
-      const pts = [[x, y]];
-      for (let i = 0; i < len; i++) {
-        a += (rand() - 0.5) * 0.28; x += Math.cos(a) * 9; y += Math.sin(a) * 9; pts.push([x, y]);
-        if (depth < 2 && rand() < 0.025) vein(x, y, a + (rand() < 0.5 ? 0.7 : -0.7), len * 0.4 | 0, gold, depth + 1);
-      }
-      const col = gold ? '176,134,62' : '118,108,100';
-      for (const [lw, al] of [[16, 0.025], [7, 0.05], [2.6, 0.12], [1, gold ? 0.35 : 0.22]]) {
-        g.strokeStyle = `rgba(${col},${al * (depth ? 0.7 : 1)})`; g.lineWidth = lw * (depth ? 0.6 : 1); g.lineJoin = 'round';
-        g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke();
-      }
-    };
-    for (let i = 0; i < 5; i++) vein(rand() * W, rand() * H * 0.2 - 40, 0.9 + rand() * 0.9, 80 + rand() * 50 | 0, i % 2 === 0, 0);
-    gBlob(g, W * 0.15, H * 0.1, H * 0.6, '255,255,255', 0.45);
-  },
-  // 2 · Samt: deep green velvet with soft folds
-  (g, rand) => {
-    gSky(g, [[0, '#3f8b76'], [1, '#24594b']]);
-    const n = 70, sw = (W + H) / n;
-    for (let i = 0; i < n; i++) { // folds: long soft light and dark bands
-      const s = Math.sin(i * 0.37 + rand() * 0.6);
-      g.save(); g.translate(i * sw - H * 0.5, 0); g.rotate(0.35);
-      g.fillStyle = s > 0 ? `rgba(170,240,210,${s * 0.07})` : `rgba(5,30,22,${-s * 0.09})`; g.fillRect(0, -60, sw + 2, H * 1.4); g.restore();
-    }
-    for (let i = 0; i < 5000; i++) { g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.07)'; g.fillRect(rand() * W, rand() * H, 1, 1); } // the pile of the fabric
-    for (let i = 0; i < 6; i++) gBlob(g, rand() * W, rand() * H, 80 + rand() * 90, '160,235,205', 0.07);
-  },
-  // 3 · Perlmutt: mother of pearl with soft rainbow layers
-  (g, rand) => {
-    const q = g.createLinearGradient(0, 0, W, H); q.addColorStop(0, '#f7ecf4'); q.addColorStop(0.5, '#e6f3f1'); q.addColorStop(1, '#efe9fb');
-    g.fillStyle = q; g.fillRect(0, 0, W, H);
-    const cols = ['255,170,200', '160,225,210', '190,170,255', '255,205,160', '150,205,255'], cx = -W * 0.3, cy = H * 1.1;
-    for (let i = 0; i < 90; i++) { // growth layers of the shell
-      const R = 120 + i * 11 + rand() * 6; g.strokeStyle = `rgba(${cols[i % 5]},${0.08 + rand() * 0.14})`; g.lineWidth = 4 + rand() * 9; g.beginPath();
-      for (let k = 0; k <= 95; k++) { const a = -1.75 + k * 0.02, rr2 = R + Math.sin(a * 9 + i) * 4 + Math.sin(a * 23 + i * 2) * 2; const x = cx + Math.cos(a) * rr2, y = cy + Math.sin(a) * rr2; k ? g.lineTo(x, y) : g.moveTo(x, y); }
-      g.stroke();
-    }
-    for (let i = 0; i < 18; i++) gBlob(g, rand() * W, rand() * H, 80 + rand() * 130, cols[i % 5], 0.2);
-    gBlob(g, W * 0.2, H * 0.08, H * 0.5, '255,255,255', 0.5);
-  }
+// Four colour moods: a bright gradient, big soft light blobs, a fine dot pattern and a few glass rings.
+const MOODS = [
+  { a: '#ffb36b', b: '#ff5f8f', c: '#7b4dff', blobs: ['255,214,120', '255,111,168', '150,90,255', '255,160,90'] },
+  { a: '#8fe9ff', b: '#4b8dff', c: '#5a3fd6', blobs: ['200,245,255', '110,170,255', '170,140,255', '120,230,255'] },
+  { a: '#6ff5c6', b: '#17b897', c: '#0f6f9f', blobs: ['200,255,230', '50,215,170', '60,140,255', '150,255,200'] },
+  { a: '#ffd6ef', b: '#c9b2ff', c: '#7fc8ff', blobs: ['255,240,250', '255,170,220', '160,225,255', '210,190,255'] }
 ];
+const SCENES = MOODS.map(m => (g, rand) => {
+  const q = g.createLinearGradient(0, 0, W * 0.6, H); q.addColorStop(0, m.a); q.addColorStop(0.55, m.b); q.addColorStop(1, m.c);
+  g.fillStyle = q; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9; i++) gBlob(g, rand() * W, rand() * H, 140 + rand() * 220, m.blobs[i % 4], 0.35 + rand() * 0.25); // mesh-like soft colour
+  g.fillStyle = 'rgba(255,255,255,.10)'; // fine dot pattern
+  for (let y = 10; y < H; y += 22) for (let x = (y / 22 % 2) * 11 + 6; x < W; x += 22) { g.beginPath(); g.arc(x, y, 1.3, 0, 7); g.fill(); }
+  for (let i = 0; i < 6; i++) { // thin glass rings floating in the back
+    const x = rand() * W, y = rand() * H, r = 30 + rand() * 90;
+    g.strokeStyle = `rgba(255,255,255,${0.12 + rand() * 0.12})`; g.lineWidth = 1.5 + rand() * 3; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+    gBlob(g, x - r * 0.4, y - r * 0.4, r * 0.5, '255,255,255', 0.12);
+  }
+});
 let bgCache = {};
 function getBg(w) {
   if (bgCache[w]) return bgCache[w];
   const k = Math.min(dpr, 1.5) * scale, c = document.createElement('canvas'); c.width = Math.ceil(W * k); c.height = Math.ceil(H * k);
   const g = c.getContext('2d'); g.scale(k, k); SCENES[w](g, rng(1000 + w * 77));
   g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-  const v = g.createRadialGradient(W / 2, H * 0.45, H * 0.3, W / 2, H * 0.45, H * 0.85); v.addColorStop(0, 'rgba(60,30,10,0)'); v.addColorStop(1, 'rgba(60,30,10,.32)');
+  const v = g.createRadialGradient(W / 2, H * 0.45, H * 0.3, W / 2, H * 0.45, H * 0.85); v.addColorStop(0, 'rgba(40,10,70,0)'); v.addColorStop(1, 'rgba(40,10,70,.28)');
   g.fillStyle = v; g.fillRect(0, 0, W, H);
   const keys = Object.keys(bgCache); if (keys.length > 1) delete bgCache[keys[0]]; // keep memory low
   return bgCache[w] = c;
 }
 const motes = [];
 function initLive() { const r = rng(5); motes.length = 0; for (let i = 0; i < 36; i++) motes.push({ x: r() * W, y: r() * H, s: 0.6 + r() * 1.6, p: r() * 7, sp: 0.3 + r() * 0.8, v: 3 + r() * 6 }); }
-function liveBg(w) {
-  if (w === 0) { // dust drifting in the sunlight
-    for (const m of motes) {
-      m.y += m.v / 100; m.x += Math.sin(time * m.sp + m.p) * 0.15 + 0.05; if (m.y > H) { m.y = -4; m.x = Math.random() * W; } if (m.x > W) m.x = 0;
-      drawGlow(m.x, m.y, m.s * 3, '#fff4dc', 0.2 + 0.4 * Math.pow(Math.sin(time * m.sp * 2 + m.p), 2));
-    }
-  } else if (w === 1 || w === 3) { // a slow gloss sweeping over the polished surface
-    const p = (time * 0.05) % 1.6 - 0.3;
-    ctx.save(); ctx.translate(p * (W + H) - H * 0.4, 0); ctx.rotate(0.5);
-    const q = ctx.createLinearGradient(-90, 0, 90, 0); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(0.5, w === 3 ? 'rgba(255,235,250,.3)' : 'rgba(255,255,255,.24)'); q.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = q; ctx.fillRect(-90, -200, 180, H * 1.6); ctx.restore();
-    if (w === 3) { // the colours of real nacre shift when you move it
-      drawGlow(W * (0.5 + 0.4 * Math.sin(time * 0.13)), H * (0.4 + 0.3 * Math.cos(time * 0.11)), 220, '#ffc4e1', 0.22);
-      drawGlow(W * (0.5 + 0.4 * Math.cos(time * 0.09)), H * (0.6 + 0.25 * Math.sin(time * 0.12)), 200, '#c4f1e6', 0.22);
-    }
-  } else if (w === 2) drawGlow(W * (0.5 + 0.45 * Math.sin(time * 0.12)), H * (0.45 + 0.3 * Math.cos(time * 0.09)), 260, '#bff5dd', 0.12); // sheen on the velvet
+function liveBg(w) { // slow floating light: two big colour glows and some sparkles
+  const m = MOODS[w];
+  drawGlow(W * (0.5 + 0.42 * Math.sin(time * 0.11)), H * (0.32 + 0.22 * Math.cos(time * 0.09)), 230, `rgb(${m.blobs[0]})`, 0.28);
+  drawGlow(W * (0.5 + 0.42 * Math.cos(time * 0.08)), H * (0.68 + 0.2 * Math.sin(time * 0.1)), 210, `rgb(${m.blobs[2]})`, 0.25);
+  for (const t of motes) {
+    t.y -= t.v / 120; t.x += Math.sin(time * t.sp + t.p) * 0.12; if (t.y < -6) { t.y = H + 6; t.x = Math.random() * W; }
+    drawGlow(t.x, t.y, t.s * 4, '#ffffff', 0.12 + 0.45 * Math.pow(Math.max(0, Math.sin(time * t.sp * 1.5 + t.p)), 3));
+  }
   ctx.globalAlpha = 1;
 }
 
 // ---------- render ----------
-const FONT = 'Outfit, system-ui, sans-serif', INK = '#3b2616', INK2 = 'rgba(59,38,22,.62)';
+const FONT = 'Outfit, system-ui, sans-serif', INK = '#3a2a6b', INK2 = 'rgba(58,42,107,.62)';
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function glass(x, y, w, h, r) { // frosted cream panel with a soft shadow
-  rr(x, y + 3, w, h, r); ctx.fillStyle = 'rgba(70,35,15,.13)'; ctx.fill();
-  rr(x, y, w, h, r); ctx.fillStyle = 'rgba(255,251,245,.8)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1; ctx.stroke();
+  rr(x, y + 3, w, h, r); ctx.fillStyle = 'rgba(40,10,70,.16)'; ctx.fill();
+  rr(x, y, w, h, r); ctx.fillStyle = 'rgba(255,255,255,.86)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
 }
 function coin(x, y, r) {
   const q = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r); q.addColorStop(0, '#fff3c4'); q.addColorStop(0.5, '#ffd166'); q.addColorStop(1, '#e08a1a');
@@ -1777,10 +1740,10 @@ function render() {
   if (shake) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   // the box: a recessed back wall behind a glass front
   const bx0 = WALL - 4, by0 = LINE_Y - 30, bw0 = W - WALL * 2 + 8, bh0 = FLOOR - LINE_Y + 34;
-  rr(bx0, by0, bw0, bh0, 26); ctx.fillStyle = 'rgba(40,20,8,.12)'; ctx.fill();
-  ctx.save(); rr(bx0, by0, bw0, bh0, 26); ctx.clip();
-  let q = ctx.createLinearGradient(0, by0, 0, by0 + 30); q.addColorStop(0, 'rgba(40,20,8,.25)'); q.addColorStop(1, 'rgba(40,20,8,0)'); ctx.fillStyle = q; ctx.fillRect(bx0, by0, bw0, 30);
-  for (const [x0, x1] of [[bx0, bx0 + 22], [bx0 + bw0, bx0 + bw0 - 22]]) { q = ctx.createLinearGradient(x0, 0, x1, 0); q.addColorStop(0, 'rgba(40,20,8,.18)'); q.addColorStop(1, 'rgba(40,20,8,0)'); ctx.fillStyle = q; ctx.fillRect(Math.min(x0, x1), by0, 22, bh0); }
+  rr(bx0, by0 + 6, bw0, bh0, 28); ctx.fillStyle = 'rgba(40,10,70,.18)'; ctx.fill(); // the box: frosted glass panel
+  rr(bx0, by0, bw0, bh0, 28); let q = ctx.createLinearGradient(0, by0, 0, by0 + bh0); q.addColorStop(0, 'rgba(255,255,255,.30)'); q.addColorStop(1, 'rgba(255,255,255,.16)'); ctx.fillStyle = q; ctx.fill();
+  ctx.save(); rr(bx0, by0, bw0, bh0, 28); ctx.clip();
+  q = ctx.createLinearGradient(0, FLOOR - 70, 0, FLOOR + 6); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(255,255,255,.28)'); ctx.fillStyle = q; ctx.fillRect(bx0, FLOOR - 70, bw0, 76);
   ctx.restore();
 
   const dz = Math.min(1, danger / dangerLim()), pulse = 0.5 + 0.5 * Math.sin(time * 14), hot = dz > 0.1;
@@ -1815,12 +1778,11 @@ function render() {
     for (const b of bodies) { if (target === 'up' && (b.sp || b.tier >= 9)) continue; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, 7); ctx.stroke(); }
   }
   // the glass front: a long reflection and a bright edge
-  ctx.save(); rr(bx0, by0, bw0, bh0, 26); ctx.clip();
+  ctx.save(); rr(bx0, by0, bw0, bh0, 28); ctx.clip();
   ctx.translate(bx0 + bw0 * 0.18, by0); ctx.rotate(0.28);
   q = ctx.createLinearGradient(0, 0, 70, 0); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(0.3, 'rgba(255,255,255,.13)'); q.addColorStop(0.55, 'rgba(255,255,255,.04)'); q.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = q; ctx.fillRect(0, -40, 70, bh0 + 120); ctx.restore();
-  rr(bx0, by0, bw0, bh0, 26); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2; ctx.stroke();
-  rr(bx0 + 2, by0 + 2, bw0 - 4, bh0 - 4, 24); ctx.strokeStyle = 'rgba(60,30,10,.12)'; ctx.lineWidth = 1; ctx.stroke();
+  rr(bx0, by0, bw0, bh0, 28); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2.5; ctx.stroke();
 
   for (const r of rings) {
     if (r.f) { drawGlow(r.x, r.y, r.r, r.c, r.a * 0.75); continue; } // flash of light
@@ -1871,14 +1833,58 @@ function render() {
   }
   if (target) {
     ctx.font = `700 16px ${FONT}`; outlined(target === 'bomb' ? 'Tippe auf eine Murmel zum Sprengen' : 'Tippe auf eine Murmel zum Aufwerten', W / 2, LINE_Y + 34, '#ffd27a', 4);
-  } else if (state === 'play' && !tutDone) { // first-run hint
+  } else if (state === 'play' && coach && coach.i === 0) { // a finger showing how to aim
     const hx = W / 2 + Math.sin(time * 2) * 90;
     ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.beginPath(); ctx.arc(hx, LINE_Y + 150, 22, 0, 7); ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.font = `700 17px ${FONT}`; outlined('Ziehen zum Zielen – loslassen', W / 2, LINE_Y + 205, '#fff');
-    ctx.font = `600 14px ${FONT}`; outlined('Gleiche Murmeln verschmelzen', W / 2, LINE_Y + 228, '#fff', 3.5);
   }
+  coachTick(); drawCoach();
 }
+
+// ---------- Bali, the marble with a face: explains the game the first time ----------
+const COACH = [
+  { t: 'Hallo, ich bin Bali! Zieh den Finger hin und her und lass dann los.', wait: 'drop' },
+  { t: 'Super! Berühren sich zwei gleiche Murmeln, verschmelzen sie zu einer größeren.', wait: 'merge', max: 10 },
+  { t: () => mode === 'level' && lv ? `Genau so! Oben steht deine Aufgabe: ${lvGoalText(lv.goal)}.` : 'Genau so! Sammle so viele Punkte wie möglich.', max: 6 },
+  { t: 'Bleib unter der gestrichelten Linie, sonst ist die Runde vorbei. Viel Spaß!', max: 6 }
+];
+let coach = null;
+const cctx = $('coachC').getContext('2d');
+function coachStart() { if (tutDone) return; coach = { i: -1 }; coachNext(); }
+function coachStop() { if (coach && coach.i >= 1) { tutDone = true; store.set('tut', true); } coach = null; $('coach').classList.add('hidden'); } // once you have thrown, the intro counts as seen
+function coachNext() {
+  if (!coach) return;
+  coach.i++; coach.busy = false; const st = COACH[coach.i];
+  if (!st) { tutDone = true; store.set('tut', true); return coachStop(); }
+  coach.t0 = time; coach.talk = time;
+  $('coachB').innerHTML = (typeof st.t === 'function' ? st.t() : st.t) + (st.wait ? '' : '<small>Tippen für weiter</small>');
+  $('coachB').classList.remove('pop'); void $('coachB').offsetWidth; $('coachB').classList.add('pop');
+  $('coach').classList.remove('hidden'); chime(880, 0.05);
+}
+function coachEvent(ev) { if (coach && !coach.busy && COACH[coach.i].wait === ev) { coach.busy = true; setTimeout(coachNext, 600); } }
+function coachTick() { if (coach && !coach.busy && COACH[coach.i].max && time - coach.t0 > COACH[coach.i].max) { coach.busy = true; coachNext(); } }
+function drawCoach() {
+  if (!coach) return;
+  const keep = ctx; ctx = cctx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 240, 240); ctx.setTransform(2, 0, 0, 2, 0, 0);
+  const talking = time - coach.talk < 2.4, bob = Math.sin(time * (talking ? 9 : 2.5)) * (talking ? 2.4 : 1.4), x = 60, y = 62 + bob, r = 42;
+  ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(40,10,70,.25)'; ctx.beginPath(); ctx.ellipse(60, 110, 30 - bob, 5, 0, 0, 7); ctx.fill();
+  drawPlanet(2, x, y, r, Math.sin(time * 0.7) * 0.25);
+  const blink = time % 3.4 < 0.13, lx = Math.max(-2.5, Math.min(2.5, (aimX - W / 2) / 50)), ly = -1.5;
+  for (const sx of [-1, 1]) { // eyes follow the marble you aim with
+    const ex = x + sx * 14, ey = y - 7;
+    if (blink) { ctx.strokeStyle = '#2a1650'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ex - 7, ey); ctx.quadraticCurveTo(ex, ey + 4, ex + 7, ey); ctx.stroke(); continue; }
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(ex, ey, 9, 11, 0, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(42,22,80,.3)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#2a1650'; ctx.beginPath(); ctx.ellipse(ex + lx, ey + ly + 1, 5, 6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + lx - 1.8, ey + ly - 1.5, 1.9, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,110,150,.5)'; for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(x + sx * 25, y + 8, 6, 3.5, 0, 0, 7); ctx.fill(); } // cheeks
+  if (talking && Math.sin(time * 14) > 0) { // mouth open while talking
+    ctx.fillStyle = '#2a1650'; ctx.beginPath(); ctx.ellipse(x, y + 12, 6.5, 5.5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ff7a9a'; ctx.beginPath(); ctx.ellipse(x, y + 15, 4, 2.2, 0, 0, 7); ctx.fill();
+  } else { ctx.strokeStyle = '#2a1650'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x, y + 5, 9, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke(); }
+  ctx = keep;
+}
+$('coach').addEventListener('click', () => { if (coach && !coach.busy && !COACH[coach.i].wait) { coach.busy = true; coachNext(); } });
 
 // ---------- menu scene: a ring of marbles around the king marble ----------
 function drawShadowFlat(x, y, r, a) { ctx.save(); ctx.globalAlpha = 0.55 * a; ctx.translate(x, y); ctx.scale(1, 0.28); ctx.drawImage(SHADOW, -r * 1.3, -r * 1.3, r * 2.6, r * 2.6); ctx.restore(); }
