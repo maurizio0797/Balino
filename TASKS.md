@@ -56,7 +56,7 @@ Regeln: immer nur ein Task. Werte aus `SPEC.md` (Tasks 1–5) und `SPEC_V2.md` (
 - Highscore in `localStorage` (try/catch). Minimal-HUD als Text.
 **10-Sekunden-Test:** Münzen zählen hoch, Power-Up sprengt einen Zug, Tempo steigt spürbar, Highscore bleibt nach Neuladen.
 
-## [ ] Task 6 – SaveSystem, Economy, Missionen (Logik-Schicht)
+## [x] Task 6 – SaveSystem, Economy, Missionen (Logik-Schicht)
 **Ziel:** Speicherstand v2, Shop-Datenmodell und Missions-Engine stehen als reine, getestete Logik.
 **Dateien:** `src/save.ts`, `src/economy.ts`, `src/missions.ts`, `src/*.test.ts`, `src/ui.ts`, `src/main.ts`, `package.json`
 **Anforderungen:**

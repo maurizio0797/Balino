@@ -19,7 +19,10 @@ import {
   endDanger,
   smashedObstacle,
 } from './collision';
-import { initUI, setHud, setHudVisible, loadBest, saveBest } from './ui';
+import { initUI, setHud, setHudVisible, loadBest } from './ui';
+import { getSave } from './save';
+import * as economy from './economy';
+import * as missions from './missions';
 
 const frame = document.getElementById('frame') as HTMLDivElement;
 
@@ -90,6 +93,17 @@ const OVER_ANIM_T = 1.5;
 const ui = document.getElementById('ui') as HTMLDivElement;
 initUI(ui);
 best = loadBest();
+
+// Nur DEV: Save/Economy/Missionen für die Konsole
+if (import.meta.env.DEV) {
+  (window as unknown as { __bali: unknown }).__bali = {
+    get save() {
+      return getSave();
+    },
+    economy,
+    missions,
+  };
+}
 const overlay = document.createElement('div');
 overlay.style.cssText =
   'position:absolute;left:0;right:0;bottom:18%;text-align:center;white-space:pre-line;' +
@@ -149,7 +163,9 @@ function startRun(): void {
 function gameOver(): void {
   shake(CFG.SHAKE_CRASH);
   catchPlayer();
-  newBest = saveBest(score);
+  // Münzen als Blitze gutschreiben, Highscore/Statistik, run-Missionen zurücksetzen
+  newBest = economy.creditRun(coins, score, dist).newBest;
+  missions.missionsEndRun();
   best = loadBest();
   overT = 0;
   setState('GAME_OVER');
