@@ -139,7 +139,7 @@ const SIDE_OFFSET = 1.15;
 const SIDE_OFFSET_CATCH = 0.55;
 const X_DAMP = 6;
 
-type ChaseMode = 'idle' | 'chase' | 'danger' | 'caught';
+type ChaseMode = 'idle' | 'lurk' | 'chase' | 'danger' | 'caught';
 
 let rig: VisualRig | null = null;
 let mode: ChaseMode = 'idle';
@@ -153,6 +153,8 @@ let cx = 0;
 let side = 1;
 let speed01 = 0;
 let survived = 0;
+let lurkX = 0;
+let lunge = false; // Startfahrt: x läuft mit dem Abstand vom Lauer-Platz zur Seite
 
 function tweenGap(to: number, dur: number): void {
   gapFrom = gap;
@@ -170,6 +172,7 @@ export function initChaser(r: VisualRig): void {
 /** Zurück in Ruhe: unsichtbar, keine Gefahr, keine Schonzeit. */
 export function resetChaser(): void {
   mode = 'idle';
+  lunge = false;
   gap = gapFrom = gapTo = GAP_AWAY;
   gapT = 1;
   dangerT = 0;
@@ -186,10 +189,28 @@ export function resetChaser(): void {
   }
 }
 
+/** Menü (Task 10): lauert sichtbar bei `(x, z = gap)` hinter Bali (Rig-State 'lurk'). */
+export function lurkChaser(gapZ: number, x: number): void {
+  mode = 'lurk';
+  gap = gapFrom = gapTo = gapZ;
+  gapT = 1;
+  dangerT = 0;
+  side = -1; // hechtet auf die Seite, die der Kameraschwenk (über +x) nicht kreuzt
+  cx = lurkX = x;
+}
+
+/** Startfahrt (Task 10): hechtet in `dur` s aus dem Lauern auf Start-Abstand vor. */
+export function lungeChaser(dur: number): void {
+  mode = 'chase';
+  lunge = true;
+  tweenGap(GAP_START, dur);
+}
+
 /** Start-Jagd: sichtbar bei 2.2 m, fällt in 2.5 s auf 9 m zurück. */
 export function startChase(): void {
   mode = 'chase';
-  gap = GAP_START;
+  lunge = false;
+  gap = GAP_START; // nach lungeChaser bereits erreicht -> kein Sprung
   tweenGap(GAP_AWAY, START_DUR);
 }
 
@@ -258,14 +279,19 @@ export function updateChaser(dt: number, p: Player): void {
   r.visible = mode !== 'idle' && gap < VISIBLE_GAP;
 
   // Seite wählen: Richtung Fahrbahnmitte (Spur +1 -> links, sonst rechts)
-  if (p.lane > 0) side = -1;
+  if (mode === 'lurk') side = -1;
+  else if (p.lane > 0) side = -1;
   else if (p.lane < 0) side = 1;
   const off = mode === 'caught' ? SIDE_OFFSET_CATCH : SIDE_OFFSET;
-  const tx = p.x + side * off;
-  cx += (tx - cx) * (1 - Math.exp(-X_DAMP * dt));
+  const tx = mode === 'lurk' ? lurkX : p.x + side * off;
+  if (lunge) {
+    const e = gapT * gapT * (3 - 2 * gapT);
+    cx = lurkX + (tx - lurkX) * e;
+    if (gapT >= 1) lunge = false;
+  } else cx += (tx - cx) * (1 - Math.exp(-X_DAMP * dt));
   r.position.set(cx, 0, gap);
   // leicht zu Bali hindrehen
   r.rotation.y = mode === 'caught' ? side * 0.35 : side * 0.12;
 
-  if (r.visible || mode === 'caught') rig.update(dt, mode === 'caught' ? 'catch' : 'chase', speed01);
+  if (r.visible || mode === 'caught') rig.update(dt, mode === 'caught' ? 'catch' : mode === 'lurk' ? 'lurk' : 'chase', speed01);
 }

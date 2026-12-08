@@ -114,7 +114,7 @@ Regeln: immer nur ein Task. Werte aus `SPEC.md` (Tasks 1–5) und `SPEC_V2.md` (
 - Einfache Timer-Anzeige im HUD (finales HUD kommt in Task 10).
 **10-Sekunden-Test:** Magnet zieht Münzen von den Nachbarspuren; ein Schild rettet einen Frontal-Crash; Doppel-Tap zündet das Notfall-Schild und der Bestand sinkt; eine Mission meldet sich als erledigt.
 
-## [ ] Task 10 – 3D-Hauptmenü, Shop-Kamera, Comic-UI
+## [x] Task 10 – 3D-Hauptmenü, Shop-Kamera, Comic-UI
 **Ziel:** Vom Start bis Game Over ein durchgehendes Comic-Erlebnis mit Shop und Missionen.
 **Dateien:** `src/ui.ts`, `src/style.css`, `src/main.ts`, `src/fx.ts`, `src/input.ts`, `src/config.ts`, `index.html`
 **Anforderungen:**

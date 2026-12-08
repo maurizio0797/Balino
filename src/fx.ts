@@ -1,5 +1,5 @@
 // Kamera-Rig + Shake (Task 1), Hitstop (Task 4), Comic-Popups, Zonen-Banner, Speedlines (Task 8),
-// Missions-Toast + Turbo-FOV (Task 9).
+// Missions-Toast + Turbo-FOV (Task 9), Kamera-States Menü/Start/Shop/Game Over (Task 10).
 import * as THREE from 'three';
 import { CFG } from './config';
 
@@ -10,6 +10,21 @@ let camX = 0;
 let camY = 0;
 let fov: number = CFG.FOV_BASE;
 const _look = new THREE.Vector3();
+
+// Kamera-States (SPEC_V2 §8): Ziel-Pose je Modus, Übergänge als Bogen um Bali (Zylinderkoordinaten)
+export type CamMode = 'menu' | 'run' | 'shop' | 'over';
+let mode: CamMode = 'run';
+let blendT = 1;
+let blendDur = 1;
+let fromFov: number = CFG.FOV_BASE;
+let fromShift = 0;
+let shift = 0; // Bildversatz (Anteil der Höhe): Bali im Shop nach oben über die Panels
+const _from = new THREE.Vector3();
+const _fromLook = new THREE.Vector3();
+const _pos = new THREE.Vector3();
+const _curLook = new THREE.Vector3(CFG.CAM_LOOK.x, CFG.CAM_LOOK.y, CFG.CAM_LOOK.z);
+const SHOP_SHIFT = 0.24;
+const SHOP_FOV = 66;
 
 // Shake
 let shakeAmp = 0;
@@ -25,6 +40,34 @@ export function initCamera(aspect: number): THREE.PerspectiveCamera {
   return cam;
 }
 
+/** Kamera-State wechseln; `dur` = Übergangszeit (0 = harter Schnitt). Start der Fahrt = aktuelle Pose. */
+export function setCamMode(m: CamMode, dur: number): void {
+  _from.copy(cam.position);
+  _fromLook.copy(_curLook);
+  fromFov = cam.fov;
+  fromShift = shift;
+  mode = m;
+  blendDur = dur > 0 ? dur : 1;
+  blendT = dur > 0 ? 0 : 1;
+  if (m !== 'run' && m !== 'over') {
+    camX = 0;
+    camY = 0;
+  }
+}
+
+export function camMode(): CamMode {
+  return mode;
+}
+
+/** Fortschritt des laufenden Übergangs, geglättet 0..1 (1 = fertig). */
+export function camBlend(): number {
+  return ease3(blendT);
+}
+
+function ease3(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) * (-2 * t + 2) * (-2 * t + 2)) / 2;
+}
+
 /** `groundY` = Bodenhöhe unter Bali (Rampe/Dach): wird stärker verfolgt als die Sprunghöhe darüber. */
 export function updateCamera(
   dt: number,
@@ -37,32 +80,91 @@ export function updateCamera(
 ): void {
   const k = 1 - Math.exp(-CFG.CAM_DAMP * dt); // framerate-unabhaengiges Damping
 
-  camX += (targetX * CFG.CAM_X_FOLLOW - camX) * k;
-  const ty = groundY * CFG.CAM_GROUND_FOLLOW + (jumpY - groundY) * CFG.CAM_Y_FOLLOW;
-  camY += (ty - camY) * k;
-
-  const s = speed01 < 0 ? 0 : speed01 > 1 ? 1 : speed01;
-  const fovTarget = CFG.FOV_BASE + (CFG.FOV_MAX - CFG.FOV_BASE) * s + (boost ? CFG.FOV_BOOST : 0) + extraFov;
+  // Ziel-Pose des aktuellen Modus
+  let fovTarget: number;
+  let shiftTarget = 0;
+  if (mode === 'run' || mode === 'over') {
+    camX += (targetX * CFG.CAM_X_FOLLOW - camX) * k;
+    const ty = groundY * CFG.CAM_GROUND_FOLLOW + (jumpY - groundY) * CFG.CAM_Y_FOLLOW;
+    camY += (ty - camY) * k;
+    const s = speed01 < 0 ? 0 : speed01 > 1 ? 1 : speed01;
+    fovTarget = CFG.FOV_BASE + (CFG.FOV_MAX - CFG.FOV_BASE) * s + (boost ? CFG.FOV_BOOST : 0) + extraFov;
+    _pos.set(CFG.CAM_POS.x + camX, CFG.CAM_POS.y + camY, CFG.CAM_POS.z);
+    _look.set(CFG.CAM_LOOK.x + camX, CFG.CAM_LOOK.y + camY, CFG.CAM_LOOK.z);
+    if (mode === 'over') {
+      // 15 % näher an Bali
+      const n = CFG.CAM_OVER_NEAR;
+      _pos.x += (targetX - _pos.x) * n;
+      _pos.y += (groundY + 0.6 - _pos.y) * n;
+      _pos.z -= _pos.z * n;
+    }
+  } else if (mode === 'menu') {
+    fovTarget = CFG.CAM_MENU_FOV;
+    _pos.set(CFG.CAM_MENU_POS.x, CFG.CAM_MENU_POS.y, CFG.CAM_MENU_POS.z);
+    _look.set(CFG.CAM_MENU_LOOK.x, CFG.CAM_MENU_LOOK.y, CFG.CAM_MENU_LOOK.z);
+  } else {
+    // Shop: fester Blick schräg von vorn auf Radius/Höhe; Bali dreht sich per Drag (main)
+    fovTarget = SHOP_FOV;
+    shiftTarget = SHOP_SHIFT;
+    const a = CFG.CAM_SHOP_YAW;
+    _pos.set(Math.sin(a) * CFG.CAM_SHOP_R, CFG.CAM_SHOP_H, -Math.cos(a) * CFG.CAM_SHOP_R);
+    _look.set(0, 0.62, 0);
+  }
   fov += (fovTarget - fov) * k;
-  if (Math.abs(cam.fov - fov) > 0.001) {
-    cam.fov = fov;
+  if (mode !== 'run' && mode !== 'over') fov = fovTarget;
+
+  // Übergang: Bogen um Bali (Winkel/Radius/Höhe), Blickpunkt linear, Cubic-Ease-In-Out
+  let f = fov;
+  shift = shiftTarget;
+  if (blendT < 1) {
+    blendT = Math.min(1, blendT + dt / blendDur);
+    const e = ease3(blendT);
+    const a0 = Math.atan2(_from.x, _from.z);
+    let da = Math.atan2(_pos.x, _pos.z) - a0;
+    if (da > Math.PI) da -= Math.PI * 2;
+    else if (da < -Math.PI) da += Math.PI * 2;
+    const r0 = Math.sqrt(_from.x * _from.x + _from.z * _from.z);
+    const r1 = Math.sqrt(_pos.x * _pos.x + _pos.z * _pos.z);
+    const a = a0 + da * e;
+    const r = r0 + (r1 - r0) * e;
+    _pos.set(Math.sin(a) * r, _from.y + (_pos.y - _from.y) * e, Math.cos(a) * r);
+    // großer Schwenk (Menü -> Run): Blick bleibt länger auf Bali, damit er nie aus dem Bild fällt
+    const el = Math.abs(da) > 1 ? e * e * e : e;
+    _look.lerpVectors(_fromLook, _look, el);
+    f = fromFov + (fov - fromFov) * e;
+    shift = fromShift + (shiftTarget - fromShift) * e;
+  }
+  if (Math.abs(cam.fov - f) > 0.001) {
+    cam.fov = f;
     cam.updateProjectionMatrix();
   }
+  applyShift();
 
   // Shake: klingt in SHAKE_DECAY_T quadratisch ab
   let ox = 0;
   let oy = 0;
   if (shakeT > 0) {
     shakeT = Math.max(0, shakeT - dt);
-    const f = shakeT / CFG.SHAKE_DECAY_T;
-    const a = shakeAmp * f * f;
-    ox = (Math.random() * 2 - 1) * a;
-    oy = (Math.random() * 2 - 1) * a;
+    const sf = shakeT / CFG.SHAKE_DECAY_T;
+    const sa = shakeAmp * sf * sf;
+    ox = (Math.random() * 2 - 1) * sa;
+    oy = (Math.random() * 2 - 1) * sa;
   }
 
-  cam.position.set(CFG.CAM_POS.x + camX + ox, CFG.CAM_POS.y + camY + oy, CFG.CAM_POS.z);
-  _look.set(CFG.CAM_LOOK.x + camX, CFG.CAM_LOOK.y + camY, CFG.CAM_LOOK.z);
+  cam.position.set(_pos.x + ox, _pos.y + oy, _pos.z);
+  _curLook.copy(_look);
   cam.lookAt(_look);
+}
+
+let shiftApplied = 0;
+/** Bildversatz per View-Offset (kein Kippen der Kamera); nur bei Änderung neu rechnen. */
+function applyShift(): void {
+  if (Math.abs(shift - shiftApplied) < 0.0005) return;
+  shiftApplied = shift;
+  if (shift < 0.0005) {
+    shiftApplied = 0;
+    cam.clearViewOffset();
+  } else cam.setViewOffset(1, 1, 0, shift, 1, 1);
 }
 
 /** Kamera-Shake mit Amplitude in Metern; staerkerer Shake ueberschreibt schwaecheren. */

@@ -2,8 +2,17 @@
 import { CFG, type Action } from './config';
 import { createTap, resetTap, tapEnd, tapMove, tapStart } from './powerups';
 
-/** `shield` = Notfall-Schild (Doppel-Tap / E / Shift), `headstart` = Turbo-Headstart (Q). */
-export type MetaKey = 'pause' | 'restart' | 'start' | 'shield' | 'headstart';
+/**
+ * `shield` = Notfall-Schild (Doppel-Tap / E / Shift), `headstart` = Turbo-Headstart (Q),
+ * `start` = Space/Enter, `tap` = Tap/Klick auf die 3D-Fläche, `back` = Esc (Task 10).
+ */
+export type MetaKey = 'pause' | 'restart' | 'start' | 'shield' | 'headstart' | 'tap' | 'back';
+
+/** UI-Elemente (`data-ui`) bedienen sich selbst: kein Swipe, kein Tap, kein preventDefault (Klick/Scroll). */
+export function isUiTarget(t: EventTarget | null): boolean {
+  const el = t as Element | null;
+  return !!(el && el.closest && el.closest('[data-ui]'));
+}
 
 // ---- Buffer: genau eine gepufferte Aktion mit Zeitstempel ----
 let buffered: Action | null = null;
@@ -53,10 +62,9 @@ function findTouch(list: TouchList): Touch | null {
 }
 
 function onTouchStart(e: TouchEvent, onMeta: (k: MetaKey) => void): void {
+  // Buttons/Panels: Browser-Standard (Klick, Scrollen) erhalten
+  if (isUiTarget(e.target)) return;
   if (e.cancelable) e.preventDefault();
-  // HUD-Buttons (z. B. Headstart) bedienen sich selbst: kein Swipe, kein Tap
-  const tg = e.target as Element | null;
-  if (tg && tg.closest && tg.closest('[data-btn]')) return;
   if (touchId === -1) {
     const t = e.changedTouches[0];
     if (t) {
@@ -68,12 +76,12 @@ function onTouchStart(e: TouchEvent, onMeta: (k: MetaKey) => void): void {
     }
   } else resetTap(tap); // zweiter Finger: keine Tap-Folge
   // nach tapStart: startet dieser Tap den Run (clearInput), zählt er nicht als Tap
-  onMeta('start');
+  onMeta('tap');
 }
 
 function onTouchMove(e: TouchEvent): void {
+  if (touchId === -1) return; // z. B. Scrollen in einem Panel
   if (e.cancelable) e.preventDefault();
-  if (touchId === -1) return;
   const t = findTouch(e.changedTouches);
   if (!t) return;
   const x = t.clientX;
@@ -147,14 +155,18 @@ function onKey(e: KeyboardEvent, onMeta: (k: MetaKey) => void): void {
       a = 'down';
       break;
     case 'KeyP':
-    case 'Escape':
       e.preventDefault();
       onMeta('pause');
+      return;
+    case 'Escape':
+      e.preventDefault();
+      onMeta('back');
       return;
     case 'KeyR':
       onMeta('restart');
       return;
     case 'Enter':
+      e.preventDefault(); // kein Klick auf einen fokussierten Button
       onMeta('start');
       return;
     case 'KeyE':

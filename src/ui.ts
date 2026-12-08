@@ -1,85 +1,165 @@
-// Minimal-HUD + Highscore (Task 5), Multiplikator, Power-Up-Timer, Gadgets, Headstart-Button (Task 9).
-// Finales Comic-HUD folgt in Task 10.
-import { getSave } from './save';
-import { POWER_IDS, type PowerId } from './powerups';
+// HUD + Highscore (Task 5), Multiplikator, Power-Up-Timer, Gadgets, Headstart-Button (Task 9),
+// Comic-UI (Task 10): Menü, Shop (3 Tabs), Missionen, finales HUD, Pause, Game Over, Wipe-Übergang.
+// Bildschirme werden nur beim Betreten bzw. nach Käufen neu aufgebaut, das HUD schreibt nur Änderungen.
+import { getSave, UPGRADE_IDS, SUIT_IDS, GADGET_IDS, MAX_LEVEL, MAX_MULT, type SuitId, type UpgradeId, type GadgetId } from './save';
+import { POWER_IDS, EMERGENCY_T, HEADSTART_DIST, type PowerId } from './powerups';
+import type { GameState } from './config';
+import * as economy from './economy';
+import * as missions from './missions';
 
-let hud: HTMLDivElement | null = null;
-let scoreEl: HTMLDivElement | null = null;
-let distEl: HTMLSpanElement | null = null;
-let coinEl: HTMLSpanElement | null = null;
-let multEl: HTMLSpanElement | null = null;
-let gadgetEl: HTMLDivElement | null = null;
-let gadgetNum: HTMLSpanElement | null = null;
-let hsBtn: HTMLButtonElement | null = null;
-let hsNum: HTMLSpanElement | null = null;
-let hsAnim: Animation | null = null;
-// Timer-Balken je Power-Up (Reihenfolge POWER_IDS)
-const bars: HTMLDivElement[] = [];
-const fills: HTMLDivElement[] = [];
-const lastPow = new Int16Array(POWER_IDS.length).fill(-1);
-let lastEmergency = false;
+export interface UiHandlers {
+  play(): void;
+  shop(): void;
+  missions(): void;
+  /** Shop/Missionen -> Menü */
+  back(): void;
+  pause(): void;
+  resume(): void;
+  restart(): void;
+  /** Pause/Game Over -> Menü */
+  menu(): void;
+  shield(): void;
+  headstart(): void;
+  /** Anzug am Modell zeigen (null = aktiver Anzug) */
+  preview(id: SuitId | null): void;
+}
 
-// Zuletzt geschriebene Werte: DOM nur bei Änderung anfassen
-let lastScore = -1;
-let lastDist = -1;
-let lastCoins = -1;
-let lastMult = -1;
-let lastGadget = -1;
-let lastHs = -1; // -1 unbekannt, 0 aus, sonst Bestand
-let hudVisible = true;
+export interface OverInfo {
+  score: number;
+  dist: number;
+  coins: number;
+  payout: number;
+  newBest: boolean;
+  best: number;
+}
+
+// ---- Kleine DOM-Helfer (nur beim Aufbau, nie pro Frame) ----
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+/** Button mit Klick (Menüs) – `data-ui`: kein Spiel-Input, Klick/Scroll bleiben erhalten. */
+function btn(cls: string, label: string, onClick: () => void): HTMLButtonElement {
+  const b = el('button', 'btn ' + cls);
+  b.type = 'button';
+  b.dataset.ui = '1';
+  b.innerHTML = label;
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return b;
+}
+
+/** HUD-Button: reagiert sofort auf pointerdown (im Run zählt jede ms). */
+function hudBtn(cls: string, label: string, on: () => void): HTMLButtonElement {
+  const b = el('button', 'btn ' + cls);
+  b.type = 'button';
+  b.dataset.ui = '1';
+  b.innerHTML = label;
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    on();
+  });
+  return b;
+}
+
+const BOLT =
+  '<svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 1.5 4 13.5h6.5L8.5 22.5 20 9.5h-6.5z"/></svg>';
+const STAR =
+  '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z"/></svg>';
+const SND_ON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M3 9h4l5-4v14l-5-4H3z"/><path class="s" d="M16 8.5a5 5 0 0 1 0 7M18.8 5.8a9 9 0 0 1 0 12.4"/></svg>';
+const SND_OFF =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M3 9h4l5-4v14l-5-4H3z"/><path class="s" d="m16 9 6 6m0-6-6 6"/></svg>';
+const PAUSE_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+const SHIELD_ICO =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>';
 
 const POW_LABEL: Record<PowerId, string> = { boost: 'BOOST', magnet: 'MAGNET', shield: 'SCHILD', double: '2x' };
 const POW_COLOR: Record<PowerId, string> = { boost: '#ff6a1a', magnet: '#ef233c', shield: '#22d3ee', double: '#d946ef' };
 const EMERGENCY_COLOR = '#3b82f6';
 
-const TEXT_STYLE =
-  'color:#fff;font-family:system-ui,sans-serif;font-weight:900;' +
-  '-webkit-text-stroke:1px #0b0b10;text-shadow:2px 2px 0 #0b0b10,-1px -1px 0 #0b0b10,1px -1px 0 #0b0b10,-1px 1px 0 #0b0b10';
+const UPG_TEXT: Record<UpgradeId, string> = {
+  boost: 'Sprengt Hindernisse, +25 Punkte je Stufe',
+  magnet: 'Zieht Blitze aller 3 Spuren an',
+  shield: 'Fängt einen Crash ab',
+  double: 'Jeder Blitz zählt doppelt',
+};
+const SUIT_TEXT: Record<SuitId, string> = {
+  classic: 'Der Klassiker. Kein Bonus.',
+  solar: '+20 % Blitze am Run-Ende',
+  shadow: 'Danger nur 4 s, schnellere Spurwechsel',
+  nova: 'Mehr Power-Ups, Multiplikator +1',
+};
+const GADGET_TEXT: Record<GadgetId, string> = {
+  emergencyShield: EMERGENCY_T + ' s Schutzkuppel, fängt einen Crash ab.',
+  headstart: HEADSTART_DIST + ' m Turbo-Sprint, unverwundbar.',
+};
+const GADGET_KEY: Record<GadgetId, string> = {
+  emergencyShield: 'Im Run: Doppel-Tap / E / Button',
+  headstart: 'Erste 3,5 s: Button / Q',
+};
 
-export function initUI(root: HTMLElement, onHeadstart?: () => void): void {
-  hud = document.createElement('div');
-  hud.style.cssText =
-    'position:absolute;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 14px 0;' +
-    'display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;' +
-    TEXT_STYLE;
+let H: UiHandlers;
+let rootEl: HTMLElement;
 
-  const top = document.createElement('div');
-  top.style.cssText = 'display:flex;align-items:center;gap:8px';
-  scoreEl = document.createElement('div');
-  scoreEl.style.cssText = 'font-size:34px;line-height:1;letter-spacing:1px';
-  multEl = document.createElement('span');
-  multEl.style.cssText =
-    'font-size:16px;line-height:1;padding:3px 6px;background:#fde047;color:#111;-webkit-text-stroke:0;' +
-    'text-shadow:none;border:2px solid #111;box-shadow:2px 2px 0 #111;transform:rotate(-4deg)';
+// =====================================================================
+// HUD (Task 9 umgestaltet): DOM nur bei Änderung
+// =====================================================================
+let hud: HTMLDivElement | null = null;
+let scoreEl: HTMLDivElement | null = null;
+let distEl: HTMLSpanElement | null = null;
+let coinEl: HTMLSpanElement | null = null;
+let multEl: HTMLSpanElement | null = null;
+let gadgetEl: HTMLButtonElement | null = null;
+let gadgetNum: HTMLSpanElement | null = null;
+let hsBtn: HTMLButtonElement | null = null;
+let hsNum: HTMLSpanElement | null = null;
+let hsAnim: Animation | null = null;
+const bars: HTMLDivElement[] = [];
+const fills: HTMLDivElement[] = [];
+const lastPow = new Int16Array(POWER_IDS.length).fill(-1);
+let lastEmergency = false;
+
+let lastScore = -1;
+let lastDist = -1;
+let lastCoins = -1;
+let lastMult = -1;
+let lastGadget = -2; // -2 unbekannt; -1 = Schild aktiv (Button gesperrt)
+let lastHs = -1;
+let hudVisible = true;
+
+function buildHud(root: HTMLElement): void {
+  hud = el('div', 'hud');
+
+  const card = el('div', 'hud-score');
+  const top = el('div', 'hud-top');
+  scoreEl = el('div', 'hud-num');
+  multEl = el('span', 'mult-badge');
   top.append(scoreEl, multEl);
-
-  const row = document.createElement('div');
-  row.style.cssText = 'display:flex;gap:16px;font-size:17px;line-height:1.2';
-  distEl = document.createElement('span');
-  const coinWrap = document.createElement('span');
-  const dot = document.createElement('span');
-  dot.textContent = '● ';
-  dot.style.color = '#ffc93c';
-  coinEl = document.createElement('span');
-  coinWrap.append(dot, coinEl);
+  const row = el('div', 'hud-row');
+  distEl = el('span');
+  const coinWrap = el('span', 'hud-coins');
+  coinWrap.innerHTML = BOLT;
+  coinEl = el('span');
+  coinWrap.append(coinEl);
   row.append(distEl, coinWrap);
+  card.append(top, row);
 
   // Timer-Balken (nur aktive sichtbar)
-  const barBox = document.createElement('div');
-  barBox.style.cssText = 'width:52%;margin-top:6px;display:flex;flex-direction:column;gap:4px';
+  const barBox = el('div', 'hud-bars');
   for (let i = 0; i < POWER_IDS.length; i++) {
     const id = POWER_IDS[i];
-    const bar = document.createElement('div');
-    bar.style.cssText = 'display:none;align-items:center;gap:6px;font-size:11px;letter-spacing:1px';
-    const lab = document.createElement('span');
-    lab.textContent = POW_LABEL[id];
-    lab.style.cssText = 'width:62px;text-align:right;color:' + POW_COLOR[id];
-    const track = document.createElement('div');
-    track.style.cssText =
-      'flex:1;height:9px;border:2px solid #0b0b10;border-radius:6px;background:rgba(11,11,16,0.45);overflow:hidden';
-    const fill = document.createElement('div');
-    fill.style.cssText =
-      'width:100%;height:100%;transform-origin:0 50%;transform:scaleX(1);background:' + POW_COLOR[id];
+    const bar = el('div', 'pbar');
+    bar.style.setProperty('--c', POW_COLOR[id]);
+    const lab = el('span', 'pbar-l', POW_LABEL[id]);
+    const track = el('div', 'pbar-t');
+    const fill = el('div', 'pbar-f');
     track.appendChild(fill);
     bar.append(lab, track);
     barBox.appendChild(bar);
@@ -87,42 +167,23 @@ export function initUI(root: HTMLElement, onHeadstart?: () => void): void {
     fills.push(fill);
   }
 
-  hud.append(top, row, barBox);
+  const side = el('div', 'hud-side');
+  side.append(hudBtn('btn-ico', PAUSE_ICO, () => H.pause()), muteBtn(true));
+
+  // Notfall-Schild (unten links, antippbar)
+  gadgetEl = hudBtn('hud-shield', '', () => H.shield());
+  gadgetEl.innerHTML = SHIELD_ICO;
+  gadgetNum = el('span', 'hud-shield-n');
+  const hint = el('span', 'hud-shield-h', 'Doppel-Tap / E');
+  gadgetEl.append(gadgetNum, hint);
+
+  // Turbo-Headstart (erste 3.5 s eines Runs)
+  hsBtn = hudBtn('hud-hs', 'TURBO-START <small>(Q)</small>', () => H.headstart());
+  hsNum = el('span', 'hud-hs-n');
+  hsBtn.append(hsNum);
+
+  hud.append(card, barBox, side, gadgetEl, hsBtn);
   root.appendChild(hud);
-
-  // Notfall-Schild-Bestand (unten links)
-  gadgetEl = document.createElement('div');
-  gadgetEl.style.cssText =
-    'position:absolute;left:10px;bottom:max(12px,env(safe-area-inset-bottom));pointer-events:none;' +
-    'padding:4px 8px;background:' + EMERGENCY_COLOR + ';border:2px solid #111;box-shadow:3px 3px 0 #111;' +
-    'font:900 13px/1.15 system-ui,sans-serif;color:#fff;display:none';
-  gadgetNum = document.createElement('span');
-  const hint = document.createElement('div');
-  hint.textContent = 'Doppel-Tap / E';
-  hint.style.cssText = 'font-size:10px;letter-spacing:1px;opacity:0.9';
-  const gl = document.createElement('div');
-  gl.append('SCHILD x', gadgetNum);
-  gadgetEl.append(gl, hint);
-  root.appendChild(gadgetEl);
-
-  // Turbo-Headstart-Button (erste 3.5 s eines Runs)
-  hsBtn = document.createElement('button');
-  hsBtn.dataset.btn = '1';
-  hsBtn.style.cssText =
-    'position:absolute;left:50%;bottom:13%;transform:translateX(-50%);pointer-events:auto;display:none;' +
-    'padding:10px 18px;background:#ff6a1a;color:#fff;border:3px solid #111;box-shadow:4px 4px 0 #111;' +
-    'font:900 20px/1 system-ui,sans-serif;letter-spacing:1px;cursor:pointer;-webkit-text-stroke:1px #111;' +
-    'touch-action:none;white-space:nowrap';
-  hsNum = document.createElement('span');
-  hsNum.style.cssText = 'font-size:13px;margin-left:6px';
-  hsBtn.append('TURBO-START (Q)', hsNum);
-  hsBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (onHeadstart) onHeadstart();
-  });
-  root.appendChild(hsBtn);
-
   setHud(0, 0, 0, 1);
 }
 
@@ -140,17 +201,19 @@ export function setPowers(boost: number, magnet: number, shield: number, double:
   }
   if (emergency !== lastEmergency) {
     lastEmergency = emergency;
-    fills[2].style.background = emergency ? EMERGENCY_COLOR : POW_COLOR.shield;
+    bars[2].style.setProperty('--c', emergency ? EMERGENCY_COLOR : POW_COLOR.shield);
     (bars[2].firstChild as HTMLSpanElement).textContent = emergency ? 'NOTFALL' : POW_LABEL.shield;
   }
 }
 
-/** Bestand Notfall-Schild (0 = ausblenden). */
-export function setGadgets(shieldStock: number): void {
-  if (!gadgetEl || !gadgetNum || shieldStock === lastGadget) return;
-  if ((shieldStock > 0) !== (lastGadget > 0) || lastGadget < 0) gadgetEl.style.display = shieldStock > 0 ? 'block' : 'none';
-  lastGadget = shieldStock;
-  gadgetNum.textContent = String(shieldStock);
+/** Bestand Notfall-Schild; `active` = Schild läuft (Button gesperrt). */
+export function setGadgets(shieldStock: number, active = false): void {
+  if (!gadgetEl || !gadgetNum) return;
+  const v = active ? -1 : shieldStock;
+  if (v === lastGadget) return;
+  lastGadget = v;
+  gadgetEl.classList.toggle('off', shieldStock <= 0 || active);
+  gadgetNum.textContent = 'x' + shieldStock;
 }
 
 /** Headstart-Button: 0 = aus, sonst sichtbar mit Bestand (pulsiert). */
@@ -164,7 +227,7 @@ export function setHeadstart(stock: number): void {
       ? hsBtn.animate(
           [
             { transform: 'translateX(-50%) rotate(-2deg) scale(1)' },
-            { transform: 'translateX(-50%) rotate(-2deg) scale(1.12)' },
+            { transform: 'translateX(-50%) rotate(-2deg) scale(1.1)' },
           ],
           { duration: 380, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' },
         )
@@ -177,10 +240,10 @@ export function setHeadstart(stock: number): void {
 export function setHudVisible(v: boolean): void {
   if (!hud || v === hudVisible) return;
   hudVisible = v;
-  hud.style.display = v ? 'flex' : 'none';
+  hud.style.display = v ? 'block' : 'none';
 }
 
-/** Schreibt nur geänderte Werte ins DOM (keine Strings/Layout-Arbeit, wenn sich nichts ändert). */
+/** Schreibt nur geänderte Werte ins DOM. */
 export function setHud(score: number, dist: number, coins: number, mult: number): void {
   if (!hud) return;
   if (score !== lastScore && scoreEl) {
@@ -205,4 +268,491 @@ export function setHud(score: number, dist: number, coins: number, mult: number)
 /** Highscore aus dem Save (alter Key wird dort migriert). */
 export function loadBest(): number {
   return getSave().data.best;
+}
+
+// =====================================================================
+// Gemeinsame Bausteine: Mute, Blitz-Konto
+// =====================================================================
+const muteBtns: HTMLButtonElement[] = [];
+
+function muteBtn(hudStyle: boolean): HTMLButtonElement {
+  const toggle = (): void => {
+    const s = getSave();
+    s.data.settings.mute = !s.data.settings.mute; // Ton-System folgt in Task 11
+    s.save();
+    syncMute();
+  };
+  const b = hudStyle ? hudBtn('btn-ico btn-mute', '', toggle) : btn('btn-ico btn-mute', '', toggle);
+  b.setAttribute('aria-label', 'Ton an/aus');
+  muteBtns.push(b);
+  return b;
+}
+
+function syncMute(): void {
+  const m = getSave().data.settings.mute;
+  for (const b of muteBtns) {
+    b.innerHTML = m ? SND_OFF : SND_ON;
+    b.classList.toggle('muted', m);
+  }
+}
+
+const walletEls: HTMLSpanElement[] = [];
+
+function wallet(): HTMLDivElement {
+  const w = el('div', 'chip chip-blitz');
+  w.innerHTML = BOLT;
+  const n = el('span');
+  w.append(n);
+  walletEls.push(n);
+  return w;
+}
+
+function syncWallet(bump = false): void {
+  const v = String(getSave().data.blitz);
+  for (const n of walletEls) {
+    n.textContent = v;
+    if (bump && n.parentElement) pulse(n.parentElement, 'bump');
+  }
+}
+
+/** Kurze Feedback-Animation per Klasse (neu starten, wenn noch aktiv). */
+function pulse(e: HTMLElement, cls: string): void {
+  e.classList.remove(cls);
+  void e.offsetWidth;
+  e.classList.add(cls);
+}
+
+function screen(cls: string): HTMLDivElement {
+  const s = el('div', 'scr ' + cls);
+  s.style.display = 'none';
+  rootEl.appendChild(s);
+  return s;
+}
+
+/** Panel mit geschertem Comic-Hintergrund (Text bleibt gerade und scharf). */
+function panel(cls: string): HTMLDivElement {
+  const p = el('div', 'panel ' + cls);
+  p.dataset.ui = '1';
+  return p;
+}
+
+// =====================================================================
+// Menü
+// =====================================================================
+let menuScr: HTMLDivElement;
+let menuMult: HTMLSpanElement;
+let menuBest: HTMLSpanElement;
+let menuDot: HTMLSpanElement;
+
+function buildMenu(): void {
+  menuScr = screen('scr-menu');
+  const bar = el('div', 'topbar');
+  bar.dataset.ui = '1';
+  const mult = el('div', 'chip chip-mult');
+  menuMult = el('span');
+  mult.append(menuMult);
+  const best = el('div', 'chip chip-best');
+  best.innerHTML = STAR;
+  menuBest = el('span');
+  best.append(menuBest);
+  bar.append(wallet(), mult, best, el('div', 'grow'), muteBtn(false));
+
+  const logo = el('div', 'logo');
+  logo.innerHTML = '<span class="logo-burst"></span><span class="logo-a">BALI</span><span class="logo-b">RUN</span>';
+  const tag = el('div', 'logo-tag', 'Sprinte. Sammle. Entkomme!');
+  logo.append(tag);
+
+  const row = el('div', 'menu-row');
+  const shop = btn('btn-side btn-blue', '<b>SHOP</b>', () => H.shop());
+  const play = btn('btn-play', 'SPIELEN', () => H.play());
+  const mis = btn('btn-side btn-pink', '<b>MISSIONEN</b>', () => H.missions());
+  menuDot = el('span', 'dot');
+  mis.append(menuDot);
+  row.append(shop, play, mis);
+  const hint = el('div', 'menu-hint', 'Space / Enter = Spielen');
+  menuScr.append(bar, logo, row, hint);
+}
+
+function renderMenu(): void {
+  const d = getSave().data;
+  menuMult.textContent = 'x' + d.missions.multiplier;
+  menuBest.textContent = String(d.best);
+  const open = d.missions.slots.filter((s) => !s.done).length;
+  menuDot.textContent = String(open);
+  menuDot.style.display = open > 0 ? '' : 'none';
+  syncWallet();
+}
+
+// =====================================================================
+// Shop
+// =====================================================================
+type Tab = 'upg' | 'suit' | 'gad';
+let shopScr: HTMLDivElement;
+let shopList: HTMLDivElement;
+const tabBtns: Record<Tab, HTMLButtonElement> = {} as Record<Tab, HTMLButtonElement>;
+let tab: Tab = 'upg';
+let previewId: SuitId | null = null;
+
+function buildShop(): void {
+  shopScr = screen('scr-shop');
+  const bar = el('div', 'topbar');
+  bar.dataset.ui = '1';
+  bar.append(btn('btn-back', '&#8249; ZURÜCK', () => H.back()), el('div', 'title', 'SHOP'), el('div', 'grow'), wallet());
+
+  const hint = el('div', 'drag-hint');
+  hint.innerHTML = '&#8592; Ziehen zum Drehen &#8594;';
+
+  const p = panel('shop-panel');
+  const tabs = el('div', 'tabs');
+  const mk = (t: Tab, label: string): void => {
+    const b = btn('tab', label, () => setTab(t));
+    tabBtns[t] = b;
+    tabs.append(b);
+  };
+  mk('upg', 'UPGRADES');
+  mk('suit', 'ANZÜGE');
+  mk('gad', 'GADGETS');
+  shopList = el('div', 'list');
+  shopList.dataset.ui = '1';
+  p.append(tabs, shopList);
+  shopScr.append(bar, hint, p);
+}
+
+function setTab(t: Tab): void {
+  if (t !== tab) clearPreview(); // Tab-Wechsel ohne Kauf/Anlegen: aktiver Anzug zurück
+  tab = t;
+  shopList.scrollTop = 0;
+  renderShop();
+}
+
+function clearPreview(): void {
+  if (previewId !== null) {
+    previewId = null;
+    H.preview(null);
+  }
+}
+
+function priceBtn(price: number, on: () => void, label?: string): HTMLButtonElement {
+  const poor = getSave().data.blitz < price;
+  const b = btn('btn-price' + (poor ? ' poor' : ''), label ?? BOLT + '<span>' + price + '</span>', on);
+  if (poor) b.setAttribute('aria-disabled', 'true');
+  return b;
+}
+
+function stamp(card: HTMLElement, text: string): void {
+  const s = el('div', 'stamp', text);
+  card.append(s);
+  pulse(card, 'flash');
+  setTimeout(() => s.remove(), 900);
+}
+
+/** Kauf-Ergebnis anzeigen: Erfolg -> Liste neu + Aufblitzen, zu wenig Blitze -> Wackeln. */
+function afterBuy(r: economy.BuyResult, key: string, okText = 'GEKAUFT!'): void {
+  if (r.ok) {
+    renderShop();
+    syncWallet(true);
+    const card = shopList.querySelector<HTMLElement>('[data-key="' + key + '"]');
+    if (card) stamp(card, okText);
+  } else {
+    const card = shopList.querySelector<HTMLElement>('[data-key="' + key + '"]');
+    if (card) pulse(card, 'shake');
+    if (r.reason === 'funds') for (const n of walletEls) if (n.parentElement) pulse(n.parentElement, 'shake');
+  }
+}
+
+function fmtS(v: number): string {
+  return (Math.round(v * 10) / 10).toString().replace('.', ',') + ' s';
+}
+
+function renderShop(): void {
+  for (const t of ['upg', 'suit', 'gad'] as Tab[]) tabBtns[t].classList.toggle('on', t === tab);
+  shopList.textContent = '';
+  const d = getSave().data;
+  if (tab === 'upg') {
+    for (const id of UPGRADE_IDS) {
+      const lvl = d.upgrades[id];
+      const max = lvl >= MAX_LEVEL;
+      const card = el('div', 'card');
+      card.dataset.key = id;
+      card.style.setProperty('--c', POW_COLOR[id]);
+      const info = el('div', 'card-info');
+      info.append(el('div', 'card-name', economy.UPGRADES[id].name));
+      const val = el('div', 'card-val');
+      val.textContent = max
+        ? fmtS(economy.upgradeValue(id, lvl)) + ' – MAX'
+        : fmtS(economy.upgradeValue(id, lvl)) + ' → ' + fmtS(economy.upgradeValue(id, lvl + 1));
+      info.append(val, el('div', 'card-txt', UPG_TEXT[id]));
+      const lv = el('div', 'lvl');
+      for (let i = 1; i <= MAX_LEVEL; i++) lv.append(el('i', i <= lvl ? 'on' : ''));
+      info.append(lv);
+      const act = max
+        ? btn('btn-price maxed', 'MAX', () => afterBuy(economy.buyUpgrade(id), id))
+        : priceBtn(economy.upgradeCost(lvl), () => afterBuy(economy.buyUpgrade(id), id));
+      card.append(info, act);
+      shopList.append(card);
+    }
+  } else if (tab === 'suit') {
+    for (const id of SUIT_IDS) {
+      const s = economy.SUITS[id];
+      const owned = d.suits.owned.includes(id);
+      const active = d.suits.active === id;
+      const shown = (previewId ?? d.suits.active) === id;
+      const card = el('div', 'card card-suit' + (shown ? ' sel' : ''));
+      card.dataset.key = id;
+      card.dataset.ui = '1';
+      card.style.setProperty('--c', s.main);
+      const sw = el('div', 'swatch');
+      sw.innerHTML = '<i style="background:' + s.main + '"></i><i style="background:' + s.accent + '"></i>';
+      const info = el('div', 'card-info');
+      info.append(el('div', 'card-name', s.name), el('div', 'card-txt', SUIT_TEXT[id]));
+      // Karte antippen = Live-Vorschau am Modell
+      card.addEventListener('click', () => {
+        if (previewId === id || (previewId === null && active)) return;
+        previewId = active ? null : id;
+        H.preview(previewId);
+        renderShop();
+      });
+      let act: HTMLButtonElement;
+      if (active) {
+        act = btn('btn-price done', 'AKTIV', () => {
+          clearPreview();
+          renderShop();
+        });
+      } else if (owned) {
+        act = btn('btn-price equip', 'ANLEGEN', () => {
+          const r = economy.equipSuit(id);
+          if (r.ok) {
+            previewId = null;
+            H.preview(null);
+          }
+          afterBuy(r, id, 'ANGELEGT!');
+        });
+      } else {
+        act = priceBtn(s.price, () => {
+          if (previewId !== id) {
+            previewId = id;
+            H.preview(id);
+          }
+          const r = economy.buySuit(id);
+          // Gekauft = sofort angelegt (trägt ihn im nächsten Run)
+          if (r.ok && economy.equipSuit(id).ok) {
+            previewId = null;
+            H.preview(null);
+          }
+          if (!r.ok) renderShop();
+          afterBuy(r, id);
+        }, 'KAUFEN ' + BOLT + '<span>' + s.price + '</span>');
+      }
+      card.append(sw, info, act);
+      shopList.append(card);
+    }
+  } else {
+    for (const id of GADGET_IDS) {
+      const g = economy.GADGETS[id];
+      const n = d.gadgets[id];
+      const card = el('div', 'card');
+      card.dataset.key = id;
+      card.style.setProperty('--c', id === 'emergencyShield' ? EMERGENCY_COLOR : '#ff6a1a');
+      const info = el('div', 'card-info');
+      const name = el('div', 'card-name', g.name);
+      name.append(el('span', 'stock', 'x' + n));
+      info.append(name, el('div', 'card-txt', GADGET_TEXT[id]), el('div', 'card-key', GADGET_KEY[id]));
+      if (n >= g.max) info.append(el('div', 'card-val', 'Lager voll (' + g.max + ')'));
+      const act =
+        n >= g.max
+          ? btn('btn-price maxed', 'MAX', () => afterBuy(economy.buyGadget(id), id))
+          : priceBtn(g.price, () => afterBuy(economy.buyGadget(id), id, '+1!'));
+      card.append(info, act);
+      shopList.append(card);
+    }
+  }
+  syncWallet();
+}
+
+// =====================================================================
+// Missionen
+// =====================================================================
+let misScr: HTMLDivElement;
+let misBody: HTMLDivElement;
+
+function buildMissions(): void {
+  misScr = screen('scr-missions');
+  const bar = el('div', 'topbar');
+  bar.dataset.ui = '1';
+  bar.append(btn('btn-back', '&#8249; ZURÜCK', () => H.back()), el('div', 'title', 'MISSIONEN'), el('div', 'grow'), wallet());
+  const p = panel('mis-panel');
+  misBody = el('div', 'list');
+  misBody.dataset.ui = '1';
+  p.append(misBody);
+  misScr.append(bar, p);
+}
+
+function missionRows(box: HTMLElement, compact: boolean): void {
+  const list = missions.activeMissions();
+  for (const m of list) {
+    const row = el('div', 'mis' + (m.done ? ' done' : '') + (compact ? ' mis-c' : ''));
+    const chk = el('div', 'mis-chk');
+    chk.innerHTML = m.done ? '&#10003;' : '';
+    const body = el('div', 'mis-body');
+    body.append(el('div', 'mis-txt', m.text));
+    const track = el('div', 'mis-track');
+    const fill = el('div', 'mis-fill');
+    fill.style.width = Math.round((100 * Math.min(m.progress, m.target)) / Math.max(1, m.target)) + '%';
+    track.append(fill);
+    const num = el('div', 'mis-num', Math.min(m.progress, m.target) + ' / ' + m.target);
+    const prog = el('div', 'mis-prog');
+    prog.append(track, num);
+    body.append(prog);
+    const rew = el('div', 'mis-rew');
+    rew.innerHTML = '+' + missions.MISSION_REWARD + BOLT;
+    row.append(chk, body, rew);
+    box.append(row);
+  }
+}
+
+function renderMissions(): void {
+  misBody.textContent = '';
+  const mult = missions.missionMultiplier();
+  const head = el('div', 'mis-head');
+  const big = el('div', 'mult-big', 'x' + mult);
+  const txt = el('div', 'mis-hint');
+  txt.innerHTML =
+    mult >= MAX_MULT
+      ? '<b>Maximaler Multiplikator!</b><br>Neue Sets bringen weiter Blitze.'
+      : 'Dein Score-Multiplikator.<br><b>Alle 3 erledigt</b> = <b>+1</b> (max. x' + MAX_MULT + ')';
+  head.append(big, txt);
+  misBody.append(head);
+  missionRows(misBody, false);
+  syncWallet();
+}
+
+// =====================================================================
+// Pause & Game Over
+// =====================================================================
+let pauseScr: HTMLDivElement;
+let overScr: HTMLDivElement;
+let overBox: HTMLDivElement;
+
+function buildPause(): void {
+  pauseScr = screen('scr-pause');
+  const p = panel('pause-panel');
+  p.append(
+    el('div', 'big-title', 'PAUSE'),
+    btn('btn-wide btn-yellow', 'WEITER', () => H.resume()),
+    btn('btn-wide btn-blue', 'NEUSTART', () => H.restart()),
+    btn('btn-wide btn-white', 'MENÜ', () => H.menu()),
+  );
+  pauseScr.append(p);
+}
+
+function buildOver(): void {
+  overScr = screen('scr-over');
+  overBox = panel('over-panel');
+  overScr.append(overBox);
+}
+
+/** Game-Over-Panel mit Ergebnis, Bonus, Bestwert und Missions-Stand füllen. */
+export function showGameOver(r: OverInfo): void {
+  overBox.textContent = '';
+  const title = el('div', 'big-title over-title', 'GESCHNAPPT!');
+  if (r.newBest) {
+    const nb = el('div', 'new-best');
+    nb.innerHTML = STAR + 'NEW BEST!';
+    title.append(nb);
+  }
+  const score = el('div', 'over-score');
+  score.append(el('small', '', 'SCORE'), el('b', '', String(r.score)));
+  const stats = el('div', 'over-stats');
+  const dist = el('div', 'stat');
+  dist.append(el('small', '', 'DISTANZ'), el('b', '', Math.floor(r.dist) + ' m'));
+  const bl = el('div', 'stat stat-blitz');
+  const bonus = r.payout - r.coins;
+  bl.append(el('small', '', 'BLITZE'));
+  const bv = el('b');
+  bv.innerHTML = '+' + r.payout + BOLT;
+  bl.append(bv);
+  if (bonus > 0) bl.append(el('span', 'bonus', r.coins + ' + ' + bonus + ' Anzug-Bonus'));
+  const best = el('div', 'stat');
+  best.append(el('small', '', 'BEST'), el('b', '', String(r.best)));
+  stats.append(dist, bl, best);
+
+  const mis = el('div', 'over-mis');
+  mis.append(el('div', 'over-mis-h', 'MISSIONEN  x' + missions.missionMultiplier()));
+  missionRows(mis, true);
+
+  const again = btn('btn-wide btn-yellow btn-again', 'NOCHMAL <small>(R)</small>', () => H.restart());
+  const row = el('div', 'over-row');
+  row.append(btn('btn-half btn-blue', 'SHOP', () => H.shop()), btn('btn-half btn-white', 'MENÜ', () => H.menu()));
+  overBox.append(title, score, stats, mis, again, row);
+}
+
+// =====================================================================
+// Wipe-Übergang (Comic-Raster), Bildschirm-Umschaltung
+// =====================================================================
+let wipeEl: HTMLDivElement;
+let wipeBusy = false;
+
+/** Deckt kurz ab, ruft `mid` bei voller Deckung auf und gibt das Bild wieder frei. */
+export function wipe(mid: () => void): void {
+  if (wipeBusy) return;
+  wipeBusy = true;
+  wipeEl.style.display = 'block';
+  const a = wipeEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: 'ease-in', fill: 'forwards' });
+  a.onfinish = () => {
+    mid();
+    const b = wipeEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
+    b.onfinish = () => {
+      wipeEl.style.display = 'none';
+      wipeBusy = false;
+    };
+  };
+}
+
+export function wiping(): boolean {
+  return wipeBusy;
+}
+
+let shown: GameState | null = null;
+
+/** Sichtbare Ebenen für den neuen State; Inhalte werden beim Betreten frisch aufgebaut. */
+export function showScreen(s: GameState): void {
+  const prev = shown;
+  shown = s;
+  menuScr.style.display = s === 'MENU' ? '' : 'none';
+  shopScr.style.display = s === 'SHOP' ? '' : 'none';
+  misScr.style.display = s === 'MISSIONS' ? '' : 'none';
+  pauseScr.style.display = s === 'PAUSED' ? '' : 'none';
+  overScr.style.display = s === 'GAME_OVER' ? '' : 'none';
+  setHudVisible(s === 'PLAYING' || s === 'PAUSED');
+  if (s !== 'PLAYING') setHeadstart(0);
+  if (prev === 'SHOP' && s !== 'SHOP') clearPreview(); // Shop verlassen: aktiver Anzug zurück
+  if (s === 'MENU') renderMenu();
+  else if (s === 'SHOP') {
+    if (prev !== 'SHOP') tab = 'upg';
+    shopList.scrollTop = 0;
+    renderShop();
+  } else if (s === 'MISSIONS') renderMissions();
+  // Fokus nie auf einem Button lassen (Space/Enter würden ihn sonst auslösen)
+  const a = document.activeElement as HTMLElement | null;
+  if (a && a.blur) a.blur();
+}
+
+export function initUI(root: HTMLElement, handlers: UiHandlers): void {
+  H = handlers;
+  rootEl = root;
+  buildHud(root);
+  buildMenu();
+  buildShop();
+  buildMissions();
+  buildPause();
+  buildOver();
+  wipeEl = el('div', 'wipe');
+  wipeEl.style.display = 'none';
+  wipeEl.dataset.ui = '1';
+  root.appendChild(wipeEl);
+  syncMute();
+  // Klick auf Buttons nimmt keinen Fokus (Space/Enter lösen sonst den Button erneut aus)
+  root.addEventListener('mousedown', (e) => {
+    if ((e.target as Element).closest('button')) e.preventDefault();
+  });
 }
