@@ -1,6 +1,7 @@
 // Bootstrap, Renderer, Game-Loop, State-Machine (Task 1/2/4), Münzen/Boost/Score/Tempo (Task 5),
 // Toon/Krümmung, Zonen-Licht, Speedlines, Dach-Kamera (Task 8),
-// Power-Ups, Gadgets, Anzug-Vorteile, Score-Multiplikator, Missions-Tracking (Task 9)
+// Power-Ups, Gadgets, Anzug-Vorteile, Score-Multiplikator, Missions-Tracking (Task 9),
+// 3D-Menü, Startfahrt, Shop-Kamera + Drehen, Comic-UI-Anbindung (Task 10)
 import './style.css';
 import * as THREE from 'three';
 import { CFG, type GameState } from './config';
@@ -35,8 +36,10 @@ import {
   updateSpeedlines,
   toast,
   clearToasts,
+  setCamMode,
+  camBlend,
 } from './fx';
-import { initInput, clearInput, type MetaKey } from './input';
+import { initInput, clearInput, isUiTarget, type MetaKey } from './input';
 import { proceduralFactory, toonify, createPowerFx } from './rigs';
 import { createPlayer, updatePlayer, resetPlayer, stumblePlayer } from './player';
 import {
@@ -53,8 +56,21 @@ import {
   trackPasses,
   passes,
   takeDangerSurvived,
+  lurkChaser,
+  lungeChaser,
 } from './collision';
-import { initUI, setHud, setHudVisible, loadBest, setPowers, setGadgets, setHeadstart } from './ui';
+import {
+  initUI,
+  setHud,
+  loadBest,
+  setPowers,
+  setGadgets,
+  setHeadstart,
+  showScreen,
+  showGameOver,
+  wipe,
+  wiping,
+} from './ui';
 import { getSave, type SuitId, type UpgradeId, type GadgetId } from './save';
 import {
   createPowers,
@@ -83,9 +99,9 @@ import * as missions from './missions';
 
 const frame = document.getElementById('frame') as HTMLDivElement;
 
-// ---- Touch-Lock (SPEC §5) ----
+// ---- Touch-Lock (SPEC §5); UI-Elemente (data-ui) behalten Klick und Scrollen ----
 const block = (e: Event): void => {
-  if (e.cancelable) e.preventDefault();
+  if (e.cancelable && !isUiTarget(e.target)) e.preventDefault();
 };
 const nonPassive: AddEventListenerOptions = { passive: false };
 document.addEventListener('touchstart', block, nonPassive);
@@ -125,8 +141,9 @@ const bali = proceduralFactory.bali();
 scene.add(bali.root);
 const player = createPlayer(bali);
 const powerFx = createPowerFx(bali.root); // Kuppel, Schockwelle, Magnet-Feld (vor toonify -> Krümmung)
-// Aktiver Anzug aus dem Save; Wechsel (Shop/Konsole) wird pro Frame übernommen
+// Aktiver Anzug aus dem Save; Wechsel (Shop/Konsole) und Shop-Vorschau werden pro Frame übernommen
 let suit = getSave().data.suits.active;
+let preview: SuitId | null = null; // Shop: Anzug nur am Modell (auch ungekauft)
 bali.setSuit(suit);
 
 // ---- Verfolger ----
@@ -177,10 +194,39 @@ const HS_FOV = 10;
 const RESTART_LOCK_T = 0.5;
 const SWALLOW_T = 0.12;
 const OVER_ANIM_T = 1.5;
+// Task 10: Startfahrt, Shop-Drehen
+let startT = 0;
+let baliYaw = 0; // Drehung im Shop (gedämpft)
+let yawTarget = 0;
+let dragId = -1;
+let dragX = 0;
+const YAW_BACK_DAMP = 6;
+let timeScale = 1; // nur DEV: Zeitlupe für Standbilder der Startfahrt
 
-// TEMP(Task 7): minimales Text-Overlay, das volle Comic-UI kommt in ui.ts
 const ui = document.getElementById('ui') as HTMLDivElement;
-initUI(ui, () => tryHeadstart());
+initUI(ui, {
+  play: () => onMeta('start'),
+  shop: () => openShop(),
+  missions: () => {
+    if (state !== 'MENU' || wiping()) return;
+    setCamMode('shop', CFG.CAM_SHOP_IN); // Bali rückt nach oben über das Panel
+    setState('MISSIONS');
+  },
+  back: () => onMeta('back'),
+  pause: () => onMeta('pause'),
+  resume: () => {
+    if (state === 'PAUSED') resume();
+  },
+  restart: () => {
+    if (state === 'PAUSED' || state === 'GAME_OVER') restart();
+  },
+  menu: () => toMenu(),
+  shield: () => tryEmergencyShield(),
+  headstart: () => tryHeadstart(),
+  preview: (id) => {
+    preview = id;
+  },
+});
 best = loadBest();
 
 // Nur DEV: Save/Economy/Missionen für die Konsole
@@ -294,24 +340,27 @@ if (import.meta.env.DEV) {
       return suitFx;
     },
     meta: (k: MetaKey) => onMeta(k),
+    // ---- Task 10 ----
+    chaser: chaser.root,
+    bali: bali.root,
+    get startT() {
+      return startT;
+    },
+    get yaw() {
+      return baliYaw;
+    },
+    get preview() {
+      return preview;
+    },
+    /** am Modell sichtbarer Anzug */
+    get shownSuit() {
+      return suit;
+    },
+    /** Zeitlupe (z. B. 0.1) für Bildfolgen */
+    slow: (f: number) => {
+      timeScale = f;
+    },
   };
-}
-const overlay = document.createElement('div');
-overlay.style.cssText =
-  'position:absolute;left:0;right:0;bottom:18%;text-align:center;white-space:pre-line;' +
-  'font:900 30px/1.25 system-ui,sans-serif;color:#fff;text-shadow:2px 2px 0 #0b0b10;pointer-events:none';
-ui.appendChild(overlay);
-function showOverlay(s: GameState): void {
-  overlay.textContent =
-    s === 'MENU'
-      ? 'BALI RUN\nBEST ' + best + '\nTAP / SPACE'
-      : s === 'PAUSED'
-        ? 'PAUSE\nTAP / P'
-        : s === 'GAME_OVER'
-          ? 'GAME OVER\nSCORE ' + score + '\n+' + lastPayout + ' BLITZE\n' + (newBest ? 'NEW BEST!' : 'BEST ' + best) + '\nTAP / R'
-          : '';
-  setHudVisible(s !== 'MENU');
-  if (s !== 'PLAYING') setHeadstart(0);
 }
 
 // Tempo-Kurve (SPEC §4): log, gedeckelt bei MAX_SPEED ab SPEED_DIST
@@ -401,20 +450,107 @@ function showDone(done: missions.CompletedMission[]): void {
 
 function setState(s: GameState): void {
   state = s;
-  showOverlay(s);
+  showScreen(s);
 }
 
-/** Neuer Run ohne Reload: Pools/Zustände zurücksetzen, nichts neu erzeugen. */
+// ---- Menü-Szene & Übergänge (Task 10) ----
+const fog = scene.fog as THREE.Fog;
+
+/** Szene ins Menü-Bild: Bali steht auf der Mittelspur, Bösewicht lauert dahinter, Welt steht. */
+function menuScene(menuFog: boolean): void {
+  resetWorld();
+  resetPlayer(player);
+  resetChaser();
+  lurkChaser(CFG.CHASER_LURK_Z, CFG.CHASER_LURK_X);
+  resetFx();
+  resetPowers(pw);
+  powerFx.reset();
+  clearToasts();
+  clearInput();
+  updateSpeedlines(0, false);
+  baliYaw = yawTarget = 0;
+  bali.root.rotation.y = 0;
+  dist = 0;
+  fog.near = menuFog ? CFG.MENU_FOG_NEAR : CFG.FOG_NEAR;
+  fog.far = menuFog ? CFG.MENU_FOG_FAR : CFG.FOG_FAR;
+}
+
+/** Game Over / Pause -> Menü (Wipe deckt den Szenenwechsel ab). */
+function toMenu(): void {
+  if ((state !== 'PAUSED' && state !== 'GAME_OVER') || wiping()) return;
+  wipe(() => {
+    menuScene(true);
+    setCamMode('menu', 0);
+    setState('MENU');
+  });
+}
+
+function openShop(): void {
+  if (wiping()) return;
+  if (state === 'MENU') {
+    setCamMode('shop', CFG.CAM_SHOP_IN);
+    setState('SHOP');
+  } else if (state === 'GAME_OVER') {
+    wipe(() => {
+      menuScene(true);
+      setCamMode('shop', 0);
+      setState('SHOP');
+    });
+  }
+}
+
+/** Shop/Missionen -> Menü */
+function backToMenu(): void {
+  if (wiping()) return;
+  yawTarget = 0;
+  setCamMode('menu', CFG.CAM_SHOP_IN);
+  setState('MENU');
+}
+
+/** Sofort-Neustart (Game Over / Pause): Wipe, dann direkt in die Startfahrt (ohne Menü). */
+function restart(): void {
+  if (wiping()) return;
+  wipe(() => {
+    menuScene(false);
+    beginStart();
+  });
+}
+
+function resume(): void {
+  clearInput();
+  swallowT = SWALLOW_T;
+  setState('PLAYING');
+}
+
+/** Startfahrt (SPEC_V2 §8 START): Kamera 0.65 s hinter Bali, Bösewicht hechtet vor, Bali sprintet los. */
+function beginStart(): void {
+  resetRun();
+  startT = 0;
+  lungeChaser(CFG.CAM_START_T);
+  setCamMode('run', CFG.CAM_START_T);
+  setState('STARTING');
+}
+
+/** Eigentlicher Run nach der Startfahrt: Start-Jagd, Headstart-Fenster ab hier. */
 function startRun(): void {
+  runT = 0;
+  swallowT = SWALLOW_T;
+  clearInput();
+  fog.near = CFG.FOG_NEAR;
+  fog.far = CFG.FOG_FAR;
+  startChase();
+  setState('PLAYING');
+}
+
+/** Run-Zustände zurücksetzen (Szene steht bereits im Startbild, nichts neu erzeugen). */
+function resetRun(): void {
   // Anzug-Vorteile (SPEC_V2 §3.2) gelten ab Run-Start
   suitFx = economy.suitEffects(getSave().data.suits.active);
   player.laneTime = CFG.LANE_TIME * suitFx.laneTimeMult;
   setPowerupEvery(CFG.POWERUP_EVERY * suitFx.powerupSpawnMult);
   missionMult = missions.missionMultiplier();
   mult = scoreMult(missionMult, suitFx.multBonus);
-  resetWorld();
-  resetPlayer(player);
-  resetChaser();
+  preview = null;
   resetFx();
   clearInput();
   dist = 0;
@@ -438,9 +574,6 @@ function startRun(): void {
   takeDangerSurvived();
   newBest = false;
   overT = 0;
-  swallowT = SWALLOW_T;
-  startChase();
-  setState('PLAYING');
 }
 
 let lastGround = 0;
@@ -456,47 +589,68 @@ function gameOver(): void {
   missions.missionsEndRun();
   best = loadBest();
   overT = 0;
+  setCamMode('over', CFG.CAM_OVER_T);
+  showGameOver({ score, dist, coins, payout: lastPayout, newBest, best });
   setState('GAME_OVER');
 }
 
 function onMeta(k: MetaKey): void {
+  if (wiping()) return;
   if (k === 'shield') return tryEmergencyShield();
   if (k === 'headstart') return tryHeadstart();
   switch (state) {
     case 'MENU':
-      if (k === 'start') startRun();
+      if (k === 'start') beginStart(); // Tap auf die 3D-Fläche startet nicht (nur SPIELEN/Space/Enter)
+      break;
+    case 'SHOP':
+    case 'MISSIONS':
+      if (k === 'back') backToMenu();
       break;
     case 'PLAYING':
-      if (k === 'pause') {
+      if (k === 'pause' || k === 'back') {
         clearInput();
         setState('PAUSED');
       }
       break;
     case 'PAUSED':
-      if (k === 'pause' || k === 'start') {
-        clearInput();
-        swallowT = SWALLOW_T;
-        setState('PLAYING');
-      }
+      if (k === 'pause' || k === 'back' || k === 'start') resume();
       break;
     case 'GAME_OVER':
-      if ((k === 'restart' || k === 'start') && overT >= RESTART_LOCK_T) startRun();
+      if ((k === 'restart' || k === 'start' || k === 'tap') && overT >= RESTART_LOCK_T) restart();
+      else if (k === 'back') toMenu();
       break;
   }
 }
 
 initInput(frame, onMeta);
-// Maus-Klick (Desktop) zählt wie ein Tap
+// Maus-Klick (Desktop) auf die 3D-Fläche zählt wie ein Tap; Shop: Ziehen dreht Bali (Maus + Touch)
 frame.addEventListener('pointerdown', (e: PointerEvent) => {
-  if (e.pointerType === 'mouse') onMeta('start');
+  if (isUiTarget(e.target)) return;
+  if (state === 'SHOP' && dragId === -1) {
+    dragId = e.pointerId;
+    dragX = e.clientX;
+  }
+  if (e.pointerType === 'mouse') onMeta('tap');
 });
+window.addEventListener('pointermove', (e: PointerEvent) => {
+  if (e.pointerId !== dragId) return;
+  if (state === 'SHOP') yawTarget += (e.clientX - dragX) * CFG.CAM_SHOP_DRAG;
+  dragX = e.clientX;
+});
+const endDrag = (e: PointerEvent): void => {
+  if (e.pointerId === dragId) dragId = -1;
+};
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state === 'PLAYING') {
     clearInput();
     setState('PAUSED');
   }
 });
-showOverlay(state);
+menuScene(true);
+setCamMode('menu', 0);
+setState('MENU');
 
 // ---- Resize aus #frame ----
 function resize(): void {
@@ -514,17 +668,51 @@ resize();
 let last = performance.now();
 
 function loop(now: number): void {
-  const rdt = Math.min((now - last) / 1000, CFG.DT_MAX);
+  const rdt = Math.min((now - last) / 1000, CFG.DT_MAX) * timeScale;
   last = now;
 
-  const su = getSave().data.suits.active;
+  const su = preview ?? getSave().data.suits.active;
   if (su !== suit) {
     suit = su;
     bali.setSuit(su);
   }
 
-  if (state === 'MENU') {
+  if (state === 'MENU' || state === 'SHOP' || state === 'MISSIONS') {
+    // Lebendiges Menü: Bali idle, Bösewicht lauert, Welt steht; im Shop dreht Bali per Drag
+    if (state !== 'SHOP') {
+      // kürzester Weg zurück nach vorn
+      yawTarget = Math.atan2(Math.sin(yawTarget), Math.cos(yawTarget));
+      baliYaw = Math.atan2(Math.sin(baliYaw), Math.cos(baliYaw));
+      yawTarget = 0;
+    }
+    const kd = state === 'SHOP' ? CFG.CAM_SHOP_DAMP : YAW_BACK_DAMP;
+    baliYaw += (yawTarget - baliYaw) * (1 - Math.exp(-kd * rdt));
+    bali.root.rotation.y = baliYaw;
     bali.update(rdt, 'idle', 0);
+    updateChaser(rdt, player);
+    updateCamera(rdt, 0, 0, 0, false);
+  } else if (state === 'STARTING') {
+    // Startfahrt: Tempo zieht weich an (Bali sprintet los), Kamera schwenkt, Dunst lichtet sich
+    clearInput();
+    startT += rdt;
+    const f = Math.min(1, startT / CFG.CAM_START_T);
+    const speed = CFG.BASE_SPEED * f * f;
+    const dz = speed * rdt;
+    dist += dz;
+    updateWorld(rdt, speed, dist);
+    collectCoins(player, dist, dz, false, rdt); // Münzen im Weg verschwinden wie im Run
+    baliYaw += (0 - baliYaw) * (1 - Math.exp(-12 * rdt));
+    bali.root.rotation.y = baliYaw;
+    bali.update(rdt, 'run', 0);
+    updateChaser(rdt, player);
+    updateCamera(rdt, player.x, player.y, 0, false, player.groundY);
+    const e = camBlend();
+    fog.near += (CFG.FOG_NEAR - fog.near) * e;
+    fog.far += (CFG.FOG_FAR - fog.far) * e;
+    if (startT >= CFG.CAM_START_T) {
+      bali.root.rotation.y = 0;
+      startRun();
+    }
   } else if (state === 'PLAYING' && !frozen) {
     if (swallowT > 0) {
       swallowT -= rdt;
@@ -642,7 +830,7 @@ function loop(now: number): void {
     setHud(score, dist, coins, mult);
     setPowers(power01(pw, 'boost'), power01(pw, 'magnet'), power01(pw, 'shield'), power01(pw, 'double'), pw.emergency);
     const gd = getSave().data.gadgets;
-    setGadgets(gd.emergencyShield);
+    setGadgets(gd.emergencyShield, pw.t.shield > 0);
     setHeadstart(state === 'PLAYING' && headstartAvailable(runT, gd.headstart, hsUsed) ? gd.headstart : 0);
     updateSpeedlines(speed01, pw.t.boost > 0 || turbo, hs.active);
     updateCamera(dt, player.x, player.y, speed01, pw.t.boost > 0 || turbo, player.groundY, HS_FOV * he);

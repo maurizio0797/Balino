@@ -1,6 +1,7 @@
 // Alle Konstanten und Typen (SPEC §4 / §11)
 
-export type GameState = 'MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
+// SPEC_V2 §8: Menü/Shop/Missionen + Startfahrt
+export type GameState = 'MENU' | 'SHOP' | 'MISSIONS' | 'STARTING' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
 export type Action = 'left' | 'right' | 'up' | 'down';
 // Bali: idle…caught, Bösewicht: lurk/chase/catch (SPEC_V2 §5)
 export type RigState =
@@ -107,6 +108,23 @@ export const CFG = {
   FOV_BASE: 62,
   FOV_MAX: 72,
   FOV_BOOST: 8,
+  // Kamera-States (SPEC_V2 §8, Task 10)
+  CAM_MENU_POS: { x: 1.4, y: 0.95, z: -3.4 },
+  CAM_MENU_LOOK: { x: 0, y: 0.75, z: 0 },
+  CAM_MENU_FOV: 50,
+  CAM_START_T: 0.65, // Menü -> Run, Cubic-Ease-In-Out
+  CAM_SHOP_R: 3.0, // SPEC 2.6: etwas weiter, damit Bali ganz über das Shop-Panel passt
+  CAM_SHOP_H: 0.9,
+  CAM_SHOP_YAW: 0.38, // Blickwinkel schräg von vorn (rad)
+  CAM_SHOP_IN: 0.4,
+  CAM_SHOP_DRAG: 0.008, // rad/px
+  CAM_SHOP_DAMP: 8,
+  CAM_OVER_T: 0.5,
+  CAM_OVER_NEAR: 0.15, // Game Over: 15 % näher
+  CHASER_LURK_Z: 4.5, // Bösewicht im Menü
+  CHASER_LURK_X: -0.35, // neben Bali im Menübild sichtbar
+  MENU_FOG_NEAR: 14, // Menü blickt nach +z: Straßenende im Dunst verstecken
+  MENU_FOG_FAR: 38,
 
   // Horizont-Krümmung, nur Optik (SPEC_V2 §6.2)
   BEND_Y: 0.0009,
