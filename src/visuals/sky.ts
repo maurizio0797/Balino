@@ -43,6 +43,13 @@ export function createSky(): Sky {
         // schwächeres Gegenstück hinter dem Menü-Bild (Blick nach +z): rahmt den Bösewicht ein
         float s2 = max(dot(d, vec3(-uGlowDir.x, uGlowDir.y, -uGlowDir.z)), 0.0);
         c += uHor * (pow(s2, 30.0) * 0.22 + pow(s2, 6.0) * 0.08);
+        // Sonnen-/Mondscheibe knapp über dem Horizont + Comic-Strahlenkranz
+        vec3 sd = normalize(uGlowDir + vec3(0.0, 0.1, 0.0));
+        float sc = dot(d, sd);
+        float ang = atan(d.x - sd.x, d.y - sd.y);
+        float rays = 0.5 + 0.5 * sin(ang * 14.0);
+        c += uHor * smoothstep(0.9965, 0.9978, sc) * 0.9;
+        c += uHor * smoothstep(0.93, 0.9965, sc) * rays * 0.12;
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
