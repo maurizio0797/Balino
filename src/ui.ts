@@ -1,11 +1,13 @@
 // HUD + Highscore (Task 5), Multiplikator, Power-Up-Timer, Gadgets, Headstart-Button (Task 9),
 // Comic-UI (Task 10): Menü, Shop (3 Tabs), Missionen, finales HUD, Pause, Game Over, Wipe-Übergang.
+// Ton (Task 11): Klick, Kauf/Fehlkauf, Mute sofort an den Synth.
 // Bildschirme werden nur beim Betreten bzw. nach Käufen neu aufgebaut, das HUD schreibt nur Änderungen.
 import { getSave, UPGRADE_IDS, SUIT_IDS, GADGET_IDS, MAX_LEVEL, MAX_MULT, type SuitId, type UpgradeId, type GadgetId } from './save';
 import { POWER_IDS, EMERGENCY_T, HEADSTART_DIST, type PowerId } from './powerups';
 import type { GameState } from './config';
 import * as economy from './economy';
 import * as missions from './missions';
+import { sfx, setMuted } from './audio';
 
 export interface UiHandlers {
   play(): void;
@@ -41,14 +43,15 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
   return e;
 }
 
-/** Button mit Klick (Menüs) – `data-ui`: kein Spiel-Input, Klick/Scroll bleiben erhalten. */
-function btn(cls: string, label: string, onClick: () => void): HTMLButtonElement {
+/** Button mit Klick (Menüs) – `data-ui`: kein Spiel-Input, Klick/Scroll bleiben erhalten. `click` = UI-Ton. */
+function btn(cls: string, label: string, onClick: () => void, click = true): HTMLButtonElement {
   const b = el('button', 'btn ' + cls);
   b.type = 'button';
   b.dataset.ui = '1';
   b.innerHTML = label;
   b.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (click) sfx('ui');
     onClick();
   });
   return b;
@@ -168,7 +171,13 @@ function buildHud(root: HTMLElement): void {
   }
 
   const side = el('div', 'hud-side');
-  side.append(hudBtn('btn-ico', PAUSE_ICO, () => H.pause()), muteBtn(true));
+  side.append(
+    hudBtn('btn-ico', PAUSE_ICO, () => {
+      sfx('ui');
+      H.pause();
+    }),
+    muteBtn(true),
+  );
 
   // Notfall-Schild (unten links, antippbar)
   gadgetEl = hudBtn('hud-shield', '', () => H.shield());
@@ -278,11 +287,13 @@ const muteBtns: HTMLButtonElement[] = [];
 function muteBtn(hudStyle: boolean): HTMLButtonElement {
   const toggle = (): void => {
     const s = getSave();
-    s.data.settings.mute = !s.data.settings.mute; // Ton-System folgt in Task 11
+    s.data.settings.mute = !s.data.settings.mute;
     s.save();
+    setMuted(s.data.settings.mute);
     syncMute();
+    sfx('ui');
   };
-  const b = hudStyle ? hudBtn('btn-ico btn-mute', '', toggle) : btn('btn-ico btn-mute', '', toggle);
+  const b = hudStyle ? hudBtn('btn-ico btn-mute', '', toggle) : btn('btn-ico btn-mute', '', toggle, false);
   b.setAttribute('aria-label', 'Ton an/aus');
   muteBtns.push(b);
   return b;
@@ -434,7 +445,7 @@ function clearPreview(): void {
 
 function priceBtn(price: number, on: () => void, label?: string): HTMLButtonElement {
   const poor = getSave().data.blitz < price;
-  const b = btn('btn-price' + (poor ? ' poor' : ''), label ?? BOLT + '<span>' + price + '</span>', on);
+  const b = btn('btn-price' + (poor ? ' poor' : ''), label ?? BOLT + '<span>' + price + '</span>', on, false);
   if (poor) b.setAttribute('aria-disabled', 'true');
   return b;
 }
@@ -448,6 +459,7 @@ function stamp(card: HTMLElement, text: string): void {
 
 /** Kauf-Ergebnis anzeigen: Erfolg -> Liste neu + Aufblitzen, zu wenig Blitze -> Wackeln. */
 function afterBuy(r: economy.BuyResult, key: string, okText = 'GEKAUFT!'): void {
+  sfx(r.ok ? (okText === 'ANGELEGT!' ? 'ui' : 'buy') : 'deny');
   if (r.ok) {
     renderShop();
     syncWallet(true);
@@ -486,7 +498,7 @@ function renderShop(): void {
       for (let i = 1; i <= MAX_LEVEL; i++) lv.append(el('i', i <= lvl ? 'on' : ''));
       info.append(lv);
       const act = max
-        ? btn('btn-price maxed', 'MAX', () => afterBuy(economy.buyUpgrade(id), id))
+        ? btn('btn-price maxed', 'MAX', () => afterBuy(economy.buyUpgrade(id), id), false)
         : priceBtn(economy.upgradeCost(lvl), () => afterBuy(economy.buyUpgrade(id), id));
       card.append(info, act);
       shopList.append(card);
@@ -508,6 +520,7 @@ function renderShop(): void {
       // Karte antippen = Live-Vorschau am Modell
       card.addEventListener('click', () => {
         if (previewId === id || (previewId === null && active)) return;
+        sfx('ui');
         previewId = active ? null : id;
         H.preview(previewId);
         renderShop();
@@ -526,7 +539,7 @@ function renderShop(): void {
             H.preview(null);
           }
           afterBuy(r, id, 'ANGELEGT!');
-        });
+        }, false);
       } else {
         act = priceBtn(s.price, () => {
           if (previewId !== id) {
@@ -560,7 +573,7 @@ function renderShop(): void {
       if (n >= g.max) info.append(el('div', 'card-val', 'Lager voll (' + g.max + ')'));
       const act =
         n >= g.max
-          ? btn('btn-price maxed', 'MAX', () => afterBuy(economy.buyGadget(id), id))
+          ? btn('btn-price maxed', 'MAX', () => afterBuy(economy.buyGadget(id), id), false)
           : priceBtn(g.price, () => afterBuy(economy.buyGadget(id), id, '+1!'));
       card.append(info, act);
       shopList.append(card);

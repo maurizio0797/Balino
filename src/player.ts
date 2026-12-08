@@ -17,6 +17,8 @@ export interface Player {
   groundY: number;
   /** Dauer eines Spurwechsels (Anzug Shadow: LANE_TIME × 0.85) */
   laneTime: number;
+  /** In diesem Frame ausgeführte Aktion (Ton, Task 11), sonst null */
+  act: Action | null;
   box: THREE.Box3;
 }
 
@@ -69,6 +71,7 @@ export function createPlayer(rig: VisualRig): Player {
     bank: 0,
     groundY: 0,
     laneTime: CFG.LANE_TIME,
+    act: null,
     box: new THREE.Box3(),
     rig,
     vy: 0,
@@ -112,6 +115,7 @@ export function resetPlayer(pp: Player): void {
   p.sq = 0;
   p.sqV = 0;
   p.stumbleT = 0;
+  p.act = null;
   applyBox(p);
   applyRoot(p);
 }
@@ -220,6 +224,7 @@ export function updatePlayer(pp: Player, dt: number): void {
   // 2) Gepufferte Aktion
   cur = p;
   const a = consume(canDo);
+  p.act = a;
   if (a !== null) doAction(p, a);
 
   // 3) Vertikal: Boden = getGroundHeight(Zielspur, 0). Steigt er (Rampe / Stufe ≤ STEP_MAX), folgt y sofort;

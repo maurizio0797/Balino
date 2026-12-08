@@ -88,6 +88,10 @@ export const CFG = {
   BOOST_MULT: 1.6,
 
   COIN_GAP: 1.6,
+  // Münz-Budget (Task 11, per Bot gemessen): Ziel 60–90 s Run ≈ 80–150 Blitze (SPEC_V2 §3)
+  COIN_PATH_P: 0.5, // Anteil der Muster mit Münzpfad (Linie/Bogen/Diagonale/Dach)
+  COIN_FILL_P: 0.3, // Füller-Gerade in der Lücke vor einem Muster
+  COIN_FILL_MAX: 8, // höchstens so viele Füller-Münzen
   COIN_R: 0.9,
   COIN_Y: 0.4, // Mitte einer Boden-Münze (Oberkante 0.72 < Tor-Hitbox 0.75)
   COIN_POOL: 160,
