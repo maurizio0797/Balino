@@ -195,9 +195,11 @@ function buildRoad(b: PB, zi: number): void {
     const x = (s * CFG.LANE_W) / 2;
     for (let i = 0; i < 5; i++) {
       const z = -(i + 0.5) * period;
-      b.add('glow', core, U.box, x, 0.012, z, 0.11, 0.02, 3.6);
+      b.add('glow', core, U.box, x, 0.014, z, 0.13, 0.024, 3.6); // heller Puls auf der Leiste
       b.add('neon', col, U.plane, x, 0.022, z, 0.95, 1, 5.2);
     }
+    b.add('glow', mix(col, 0xffffff, 0.12), U.box, x, 0.011, zc, 0.075, 0.02, L); // durchgehende Leuchtspur (Vorlage)
+    b.add('neon', col, U.strip, x, 0.02, zc, 0.6, 1, L);
     b.add('glow', core, U.box, s * EDGE_X, 0.013, zc, 0.1, 0.025, L);
     b.add('neon', col, U.strip, s * EDGE_X, 0.024, zc, 1.1, 1, L);
   }
