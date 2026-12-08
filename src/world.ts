@@ -1415,6 +1415,8 @@ function releaseCoinAt(i: number): void {
 }
 
 function resetCoins(d0: number): void {
+  coinPathAcc = Math.random();
+  coinFillAcc = Math.random();
   for (let i = coinsActive.length - 1; i >= 0; i--) releaseCoinAt(i);
   lastCoinS = d0;
   puActive = false;
@@ -1422,6 +1424,9 @@ function resetCoins(d0: number): void {
   nextPowerS = d0 + powerEvery;
   lastPowerS = -1;
 }
+
+let coinPathAcc = 0.5; // Münz-Budget-Konten (Task 11)
+let coinFillAcc = 0.5;
 
 function addCoin(s: number, x: number, y: number): void {
   const c = coinsFree.pop();
@@ -1698,8 +1703,17 @@ function spawnPatternCoins(p: Pattern, mirror: number, v: number, base: number):
     }
   }
   // Münz-Budget (Task 11): Pfad nur in COIN_PATH_P der Muster, Füller seltener und gedeckelt
-  const path = Math.random() < CFG.COIN_PATH_P;
-  if (gB - gA >= CFG.COIN_GAP * 3 && Math.random() < CFG.COIN_FILL_P) {
+  // Anteile als Konto statt Würfel: gleichmäßig verteilt, Runs schwanken wenig
+  coinPathAcc += CFG.COIN_PATH_P;
+  const path = coinPathAcc >= 1;
+  if (path) coinPathAcc -= 1;
+  let fill = false;
+  if (gB - gA >= CFG.COIN_GAP * 3) {
+    coinFillAcc += CFG.COIN_FILL_P;
+    fill = coinFillAcc >= 1;
+    if (fill) coinFillAcc -= 1;
+  }
+  if (fill) {
     const x = pStart * LW;
     // Füller endet vor dem Muster (führt in den Pfad), höchstens COIN_FILL_MAX Münzen
     const n = Math.min(CFG.COIN_FILL_MAX, Math.floor((gB - gA) / CFG.COIN_GAP) + 1);

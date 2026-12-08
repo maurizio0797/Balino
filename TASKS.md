@@ -128,7 +128,7 @@ Regeln: immer nur ein Task. Werte aus `SPEC.md` (Tasks 1–5) und `SPEC_V2.md` (
 - Comic-Stil laut §9, gut lesbar auf 9:16.
 **10-Sekunden-Test:** Start zeigt Bali von vorn; `SPIELEN` fährt weich in den Run; im Shop Bali drehen, Anzug antippen, kaufen – er trägt ihn im nächsten Run; Game Over zeigt verdiente Blitze.
 
-## [ ] Task 11 – Audio, Balancing, Mobile-Feinschliff
+## [x] Task 11 – Audio, Balancing, Mobile-Feinschliff
 **Ziel:** Fertiges Spiel mit Ton, stimmiger Economy und stabilen 60 FPS am Handy.
 **Dateien:** `src/audio.ts`, `src/main.ts`, `src/ui.ts`, `src/config.ts`, `src/world.ts`
 **Anforderungen:**

@@ -2,13 +2,20 @@
 
 Ein 3D-Endless-Runner fürs Handy: drei Spuren, wischen zum Ausweichen, Münzen sammeln. Gebaut mit Three.js, Vite und TypeScript.
 
-- `SPEC.md` beschreibt das Spiel, `TASKS.md` den Stand der Arbeit.
+- `SPEC.md` und `SPEC_V2.md` beschreiben das Spiel, `TASKS.md` den Stand der Arbeit (Tasks 1–11 fertig).
 - Der Code liegt in `src/`.
 
 ## Starten
 - `npm install`
 - `npm run dev` startet das Spiel im Browser.
 - `npm run build` baut das Spiel in den Ordner `www/`.
+
+## Stand
+- Shop mit Upgrades, Anzügen und Gadgets, Missionen, Speicherstand.
+- Ton kommt ohne Dateien aus (Web Audio). Der Mute-Knopf merkt sich die Wahl.
+- Tab-Wechsel oder App im Hintergrund pausiert Spiel und Ton.
+- Ein normaler Run (60–90 s) bringt rund 100 Blitze. Stellschrauben: `COIN_PATH_P` und `COIN_FILL_P` in `src/config.ts`.
+- `npm test` prüft die Spiel-Logik.
 
 ## Android-App
 Bei jeder Änderung auf `main` baut GitHub automatisch die Test-App (Ordner `.github/workflows`).
