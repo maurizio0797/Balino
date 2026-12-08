@@ -192,13 +192,16 @@ function curls(g: CanvasRenderingContext2D, w: number, h: number, n: number, ton
   }
 }
 
-/** Fell: Apricot-/Kupfer-Locken als Farbkarte. */
+/**
+ * Fell: feine Lockenstruktur als helle Multiplikations-Karte. Die Apricot-/Kupfer-Töne
+ * (#C97838, #DF9753, #A85922) kommen je Locke aus den Vertex-Farben und bleiben so erhalten.
+ */
 export function furTexture(): THREE.CanvasTexture {
   return make('fur', 256, 256, true, (g, w, h) => {
-    g.fillStyle = '#D48A48';
+    g.fillStyle = '#F1E6DC';
     g.fillRect(0, 0, w, h);
-    curls(g, w, h, 520, ['#A85922', '#C97838', '#DF9753', '#EBB076', '#B96A2C'], 3.2);
-    grain(g, w, h, 5);
+    curls(g, w, h, 520, ['#C9A98C', '#E2CDBB', '#FFFFFF', '#FFF6EC', '#D4B79D'], 3.2);
+    grain(g, w, h, 4);
   });
 }
 
