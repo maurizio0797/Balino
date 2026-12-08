@@ -1426,6 +1426,7 @@ function resetCoins(d0: number): void {
 function addCoin(s: number, x: number, y: number): void {
   const c = coinsFree.pop();
   if (!c) return;
+  if (import.meta.env.DEV) coinsSpawned++;
   c.s = s;
   c.x = x;
   c.y = y;
@@ -1678,7 +1679,7 @@ function spawnPatternCoins(p: Pattern, mirror: number, v: number, base: number):
   const gA = Math.max(lastEnd + 2, lastCoinS + CFG.COIN_GAP);
   const gB = startS - CFG.COIN_GAP;
   let puHere = -1e9;
-  if (!puActive && gB - gA >= 4 && (gA + gB) / 2 >= nextPowerS) {
+  if (!puActive && !(import.meta.env.DEV && noPower) && gB - gA >= 4 && (gA + gB) / 2 >= nextPowerS) {
     const s = (gA + gB) / 2;
     for (let k = 0; k < 3; k++) {
       const l = k === 0 ? pStart : LANES[k] === pStart ? 0 : LANES[k];
@@ -1696,14 +1697,19 @@ function spawnPatternCoins(p: Pattern, mirror: number, v: number, base: number):
       break;
     }
   }
-  if (gB - gA >= CFG.COIN_GAP * 3 && Math.random() < 0.65) {
+  // Münz-Budget (Task 11): Pfad nur in COIN_PATH_P der Muster, Füller seltener und gedeckelt
+  const path = Math.random() < CFG.COIN_PATH_P;
+  if (gB - gA >= CFG.COIN_GAP * 3 && Math.random() < CFG.COIN_FILL_P) {
     const x = pStart * LW;
-    for (let s = gA; s <= gB; s += CFG.COIN_GAP) {
+    // Füller endet vor dem Muster (führt in den Pfad), höchstens COIN_FILL_MAX Münzen
+    const n = Math.min(CFG.COIN_FILL_MAX, Math.floor((gB - gA) / CFG.COIN_GAP) + 1);
+    for (let s = gB - (n - 1) * CFG.COIN_GAP; s <= gB + 1e-6; s += CFG.COIN_GAP) {
       if (Math.abs(s - puHere) < 2.2) continue;
       if (!blockedAt(s, x, CFG.COIN_Y, COIN_PHYS_R)) addCoin(s, x, CFG.COIN_Y);
     }
   }
 
+  if (!path) return;
   // Dach-Linie: Rampe hoch, übers Dach, Fall-Parabel hinunter (Höhe = Boden + COIN_Y)
   if (roofLane >= -1) {
     const x = roofLane * LW;
@@ -1853,4 +1859,23 @@ export function devCoinCount(): number {
   let n = 0;
   for (let i = 0; i < coinsActive.length; i++) if (coinsActive[i].popT <= 0) n++;
   return n;
+}
+
+// ---- Nur DEV: Balancing-Messung (Task 11) ----
+let noPower = false;
+let coinsSpawned = 0;
+
+/** Nur DEV: Power-Ups im Spawner aus/an. */
+export function devNoPower(on: boolean): void {
+  noPower = on;
+}
+
+/** Nur DEV: aktive Münzen (Bot liest Streckenposition/Spur/Höhe). */
+export function devCoinList(): readonly Coin[] {
+  return coinsActive;
+}
+
+/** Nur DEV: Zahl aller bisher gespawnten Münzen. */
+export function devCoinsSpawned(): number {
+  return coinsSpawned;
 }

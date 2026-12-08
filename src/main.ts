@@ -1,10 +1,11 @@
 // Bootstrap, Renderer, Game-Loop, State-Machine (Task 1/2/4), Münzen/Boost/Score/Tempo (Task 5),
 // Toon/Krümmung, Zonen-Licht, Speedlines, Dach-Kamera (Task 8),
 // Power-Ups, Gadgets, Anzug-Vorteile, Score-Multiplikator, Missions-Tracking (Task 9),
-// 3D-Menü, Startfahrt, Shop-Kamera + Drehen, Comic-UI-Anbindung (Task 10)
+// 3D-Menü, Startfahrt, Shop-Kamera + Drehen, Comic-UI-Anbindung (Task 10),
+// Ton, Auto-Pause, DEV-Messhelfer (Task 11)
 import './style.css';
 import * as THREE from 'three';
-import { CFG, type GameState } from './config';
+import { CFG, type GameState, type Action } from './config';
 import {
   initWorld,
   updateWorld,
@@ -24,6 +25,9 @@ import {
   devCoinCount,
   devClearCoins,
   powerGaps,
+  devNoPower,
+  devCoinList,
+  devCoinsSpawned,
 } from './world';
 import {
   initCamera,
@@ -96,8 +100,10 @@ import {
 } from './powerups';
 import * as economy from './economy';
 import * as missions from './missions';
+import { initAudio, sfx, hum, suspendAudio, resumeAudio, devAudio, devRender, type SfxId } from './audio';
 
 const frame = document.getElementById('frame') as HTMLDivElement;
+initAudio(getSave().data.settings.mute); // Kontext entsteht erst beim ersten Tap/Tastendruck
 
 // ---- Touch-Lock (SPEC §5); UI-Elemente (data-ui) behalten Klick und Scrollen ----
 const block = (e: Event): void => {
@@ -169,6 +175,7 @@ let swallowT = 0; // kurz nach Start/Resume: Eingaben verwerfen (Start-Tap löst
 let roofPopT = 0; // Sperre für WHOOSH! beim Erreichen eines Dachs
 let god = false; // nur DEV: unverwundbar
 let frozen = false; // nur DEV: Standbild ohne Overlay
+let godHits = 0; // nur DEV: im God-Mode verschluckte Treffer-Frames (Bot-Messung)
 // Task 9: Score-Multiplikator, Anzug, Gadgets, Missions-Ereignisse
 let mult = 1;
 let missionMult = 1;
@@ -189,6 +196,9 @@ let evT = 0;
 let lastDistEv = 0;
 let lastScoreEv = 0;
 const EV_T = 0.25;
+// Task 11: Ton je Spieler-Aktion, Zonenwechsel
+const ACT_SFX: Record<Action, SfxId> = { left: 'swipe', right: 'swipe', up: 'jump', down: 'slide' };
+let zoneSnd = 0;
 const HS_OUT = 0.5;
 const HS_FOV = 10;
 const RESTART_LOCK_T = 0.5;
@@ -360,6 +370,36 @@ if (import.meta.env.DEV) {
     slow: (f: number) => {
       timeScale = f;
     },
+    // ---- Task 11 ----
+    /** Ton-Zustand: Kontext, Master-Gain, lebende Nodes, Auslöse-Zähler je Sound */
+    get audio() {
+      return devAudio();
+    },
+    /** Sound offline rendern: { peak, tail, rms } */
+    render: (id: SfxId, arg = 0) => devRender(id, arg),
+    sfx: (id: SfxId) => sfx(id),
+    /** Power-Ups im Spawner aus (Balancing ohne Power-Up-Glück) */
+    noPower: (on = true) => devNoPower(on),
+    /** aktive Münzen (Bot) + Zahl gespawnter Münzen */
+    get coinList() {
+      return devCoinList();
+    },
+    /** CFG zur Laufzeit (Balancing-Versuche) */
+    cfg: CFG,
+    get godHits() {
+      return godHits;
+    },
+    get coinsSpawned() {
+      return devCoinsSpawned();
+    },
+    get info() {
+      const i = renderer.info;
+      let objs = 0;
+      scene.traverse(() => {
+        objs++;
+      });
+      return { calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, objs };
+    },
   };
 }
 
@@ -380,10 +420,12 @@ function startBoost(dur: number): void {
 /** Pickup eingesammelt: Dauer aus dem Upgrade-Level im Save, Timer (neu) setzen. */
 function onPickup(k: PowerId): void {
   const dur = economy.upgradeValue(k, getSave().data.upgrades[k]);
-  if (k === 'boost') startBoost(dur);
+  sfx('pickup');
+  if (k === 'boost') startBoost(dur); // Brummen folgt aus dem Boost-Timer
   else {
     activatePower(pw, k, dur);
     popup(k === 'magnet' ? 'MAGNET!' : k === 'double' ? '2X!' : 'SHIELD!');
+    sfx(k === 'magnet' ? 'magnet' : k === 'double' ? 'double' : 'shieldOn');
   }
   evPowerup++;
 }
@@ -393,6 +435,7 @@ function tryEmergencyShield(): void {
   if (state !== 'PLAYING' || isActive(pw, 'shield')) return;
   if (!economy.useGadget('emergencyShield')) return;
   activateEmergency(pw);
+  sfx('shieldOn');
   evPowerup++;
 }
 
@@ -407,6 +450,7 @@ function tryHeadstart(): void {
   hsEnv = 1;
   endDanger();
   evPowerup++;
+  sfx('start');
   shake(CFG.SHAKE_SMASH * 2);
   popup('BOOST!');
 }
@@ -439,6 +483,7 @@ function reportMissions(force: boolean): void {
 
 function showDone(done: missions.CompletedMission[]): void {
   if (done.length === 0) return;
+  sfx('mission');
   for (let i = 0; i < done.length; i++) toast('MISSION!', done[i].text, '+' + done[i].reward);
   const m = missions.missionMultiplier();
   if (m !== missionMult) {
@@ -525,6 +570,7 @@ function resume(): void {
 /** Startfahrt (SPEC_V2 §8 START): Kamera 0.65 s hinter Bali, Bösewicht hechtet vor, Bali sprintet los. */
 function beginStart(): void {
   resetRun();
+  sfx('start');
   startT = 0;
   lungeChaser(CFG.CAM_START_T);
   setCamMode('run', CFG.CAM_START_T);
@@ -570,6 +616,7 @@ function resetRun(): void {
   evCoin = evPowerup = evSmash = 0;
   evT = 0;
   lastDistEv = lastScoreEv = 0;
+  zoneSnd = 0;
   passes.dodge = passes.barrierJump = passes.gateRoll = 0;
   takeDangerSurvived();
   newBest = false;
@@ -579,6 +626,8 @@ function resetRun(): void {
 let lastGround = 0;
 
 function gameOver(): void {
+  sfx('crash');
+  hum(false);
   shake(CFG.SHAKE_CRASH);
   catchPlayer();
   // letzte Missions-Ereignisse, dann Münzen als Blitze gutschreiben (Solar ×1.2), run-Missionen zurücksetzen
@@ -642,11 +691,28 @@ const endDrag = (e: PointerEvent): void => {
 };
 window.addEventListener('pointerup', endDrag);
 window.addEventListener('pointercancel', endDrag);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && state === 'PLAYING') {
+/** Auto-Pause (Tab weg, Fenster ohne Fokus, App im Hintergrund): Spiel und Ton anhalten. */
+function autoPause(): void {
+  if (state === 'STARTING') {
+    // Startfahrt abschließen, damit der Run beim Zurückkommen nicht ungesehen losläuft
+    bali.root.rotation.y = 0;
+    startRun();
+  }
+  if (state === 'PLAYING') {
     clearInput();
     setState('PAUSED');
   }
+  hum(false);
+  suspendAudio();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) autoPause();
+  else resumeAudio(); // Spiel bleibt in PAUSED, bis der Spieler fortsetzt
+});
+window.addEventListener('blur', autoPause);
+window.addEventListener('pagehide', autoPause);
+window.addEventListener('focus', () => {
+  if (!document.hidden) resumeAudio();
 });
 menuScene(true);
 setCamMode('menu', 0);
@@ -759,14 +825,19 @@ function loop(now: number): void {
         }
       }
       updatePlayer(player, dt);
+      if (player.act !== null) sfx(ACT_SFX[player.act]);
 
       const turbo = hs.active || hsEnv > 0;
       const shielded = pw.invulnT > 0 || turbo || hsInvT > 0;
       let hit = checkCollision(player, boosting || boostGraceT > 0 || shielded, isDanger());
-      if (import.meta.env.DEV && god && hit !== 'smash') hit = 'none';
+      if (import.meta.env.DEV && god && hit !== 'smash') {
+        if (hit !== 'none') godHits++;
+        hit = 'none';
+      }
       if (hit === 'smash') {
         const o = smashedObstacle();
         if (o) smashObstacle(o);
+        sfx('smash');
         shake(CFG.SHAKE_SMASH);
         popup('ZAP!');
         // Bonus nur für echtes Boost-Sprengen (inkl. Nachlauf), nicht für Schild-/Turbo-Schutz
@@ -779,11 +850,13 @@ function loop(now: number): void {
         const o = smashedObstacle();
         if (o) smashObstacle(o);
         powerFx.shock();
+        sfx('shieldBreak');
         hitstop(CFG.HITSTOP_T);
         shake(CFG.SHAKE_STUMBLE);
         popup('SHIELD!');
       } else if (hit === 'stumble') {
         stumblePlayer(player);
+        sfx('stumble');
         triggerDanger(suitFx.dangerT);
         hitstop(CFG.HITSTOP_T);
         shake(CFG.SHAKE_STUMBLE);
@@ -797,6 +870,7 @@ function loop(now: number): void {
         trackPasses(player);
         const n = collectCoins(player, dist, dz, pw.t.magnet > 0, dt);
         if (n > 0) {
+          sfx('coin'); // Combo-Tonhöhe + Drosselung in audio.ts
           const v = n * coinValue(pw); // 2x: doppelt (Blitze + Münz-Score)
           coins += v;
           evCoin += v;
@@ -804,6 +878,11 @@ function loop(now: number): void {
         const k = collectPowerup(player, dist, dz);
         if (k) onPickup(k);
         score = calcScore(dist, coins, mult, smashBonus);
+        const zn = zoneAt(dist);
+        if (zn !== zoneSnd) {
+          if (dist > 1) sfx('zone');
+          zoneSnd = zn;
+        }
         evT += dt;
         if (evT >= EV_T) {
           evT = 0;
@@ -845,6 +924,9 @@ function loop(now: number): void {
     updateSpeedlines(0, false);
     powerFx.update(rdt, 0, false, false);
   }
+
+  // Boost-/Turbo-Brummen nur im laufenden Run (Pause, Game Over, Menü: Fade-out)
+  hum(state === 'PLAYING' && !frozen && (pw.t.boost > 0 || hs.active || hsEnv > 0));
 
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
