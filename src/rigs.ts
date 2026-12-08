@@ -1,13 +1,12 @@
 // VisualRig + AssetFactory, prozedurale Modelle (SPEC §11, SPEC_V2 §5), Toon-Gradient + Horizont-Krümmung (Task 8).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CFG, type RigState } from './config';
 import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
 import { CURVE, RIM, applyComic, applyCurve, comicGradient, pushBack } from './visuals/comicMaterial';
-import { armorTexture, furBumpTexture, furTexture, glowTexture, shadowTexture } from './visuals/textures';
+import { armorTexture, facadeTexture, furBumpTexture, furTexture, glowTexture, shadowTexture } from './visuals/textures';
 
 export { CURVE, applyCurve };
 
@@ -1210,7 +1209,7 @@ function buildBali(): VisualRig {
 // Alle Teile tragen Vertex-Farben und werden je Material-Art zu EINER Geometrie verschmolzen
 // (Toon, Leuchten, Glas, Laser + eine Outline-Hülle) -> wenige Draw-Calls pro Hindernis.
 
-type PartKind = 'toon' | 'glow' | 'glass' | 'laser';
+type PartKind = 'toon' | 'glow' | 'glass' | 'laser' | 'facade' | 'neon';
 
 interface MergedPart {
   geo: THREE.BufferGeometry;
@@ -1223,7 +1222,14 @@ export interface PartMats {
   glow: THREE.MeshBasicMaterial;
   glass: THREE.MeshBasicMaterial;
   laser: THREE.MeshBasicMaterial;
+  /** Gebäude-Fassade: Fenster-Textur, UVs aus der Weltposition (Kachel 12 × 12.8 m) */
+  facade: THREE.MeshToonMaterial;
+  /** Weicher Neon-Schein (additiv, Glow-Textur): Spurleisten, Scheinwerfer, Hover-Licht */
+  neon: THREE.MeshBasicMaterial;
 }
+/** Fassaden-Kachel in Metern: 4 Fenster breit, 4 Etagen hoch. */
+const FACADE_U = 12;
+const FACADE_V = 12.8;
 let PM: PartMats | null = null;
 
 export function partMats(): PartMats {
@@ -1248,6 +1254,18 @@ export function partMats(): PartMats {
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
+    facade: applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: facadeTexture() }), { halftone: 0.1 }),
+    neon: new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: glowTexture(),
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    }),
   };
   return PM;
 }
@@ -1264,9 +1282,35 @@ function paint(g: THREE.BufferGeometry, color: number): void {
   g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
 }
 
+/** UVs einer Fassade aus Position + Normale (Box-Mapping in Weltmaßen): Fenster bleiben überall gleich groß. */
+function facadeUv(g: THREE.BufferGeometry): void {
+  const p = g.getAttribute('position');
+  const n = g.getAttribute('normal');
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const side = Math.abs(n.getX(i)) > Math.abs(n.getZ(i));
+    if (Math.abs(n.getY(i)) > 0.7) {
+      uv[i * 2] = 0.03; // Dachflächen: einfarbige Platte (Fugen-Ecke der Kachel)
+      uv[i * 2 + 1] = 0.99;
+    } else {
+      uv[i * 2] = (side ? p.getZ(i) : p.getX(i)) / FACADE_U;
+      uv[i * 2 + 1] = p.getY(i) / FACADE_V;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+/** Fläche (XZ) für Neon-Leisten: Verlauf nur quer (u), längs konstant -> durchgehender Lichtstreifen. */
+export function stripGeometry(): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const uv = g.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 0.5);
+  return g;
+}
+
 /** Sammelt eingefärbte Teile je Material-Art + Outline-Hülle (Inverted Hull, absolute Dicke `ow`). */
 export class PartBuilder {
-  private readonly lists: Record<PartKind, THREE.BufferGeometry[]> = { toon: [], glow: [], glass: [], laser: [] };
+  private readonly lists: Record<PartKind, THREE.BufferGeometry[]> = { toon: [], glow: [], glass: [], laser: [], facade: [], neon: [] };
   private readonly hull: THREE.BufferGeometry[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -1275,14 +1319,15 @@ export class PartBuilder {
   private readonly s = new THREE.Vector3();
   constructor(private readonly ow = 0) {}
 
-  private place(geo: THREE.BufferGeometry, grow: number, xf: number[]): THREE.BufferGeometry {
+  private place(geo: THREE.BufferGeometry, grow: number, xf: number[], keepUv = false): THREE.BufferGeometry {
     const h = halfOf(geo);
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    g.deleteAttribute('uv');
+    if (!keepUv) g.deleteAttribute('uv');
     this.e.set(xf[6], xf[7], xf[8]);
     this.q.setFromEuler(this.e);
     this.p.set(xf[0], xf[1], xf[2]);
-    this.s.set(xf[3] + grow / h.x, xf[4] + grow / h.y, xf[5] + grow / h.z);
+    if (grow > 0) this.s.set(xf[3] + grow / h.x, xf[4] + grow / h.y, xf[5] + grow / h.z);
+    else this.s.set(xf[3], xf[4], xf[5]); // flache Geometrien (Halbmaß 0) nicht durch 0 teilen
     g.applyMatrix4(this.m.compose(this.p, this.q, this.s));
     return g;
   }
@@ -1304,7 +1349,8 @@ export class PartBuilder {
     outline = false,
   ): this {
     const xf = [x, y, z, sx, sy, sz, rx, ry, rz];
-    const g = this.place(geo, 0, xf);
+    const g = this.place(geo, 0, xf, kind === 'neon');
+    if (kind === 'facade') facadeUv(g);
     paint(g, color);
     this.lists[kind].push(g);
     if (outline && this.ow > 0) this.hull.push(this.place(geo, this.ow, xf));
@@ -1458,48 +1504,87 @@ function obstacleShared(): ObstacleShared {
   const TV = CFG.TRAIN.vis;
   const hover = 0.36;
   const bodyH = CFG.ROOF_H - hover;
-  const cy = hover + bodyH / 2;
   const half = TV.d / 2;
-  const bodyGeo = new RoundedBoxGeometry(TV.w, bodyH, TV.d, 2, 0.4);
+  // Wagenkasten aus dem Grundriss extrudiert: Heck gerundet, Bug läuft vorn (+z) keilförmig zu.
+  // Das Dach bleibt in Spurmitte bis zur Spitze begehbar.
+  const BV2 = 0.1; // Kantenrundung
+  const NOSE_Z = 4.3; // ab hier verjüngt sich der Bug
+  const TIP = 0.4; // halbe Breite der Bugspitze
+  const hw = TV.w / 2 - BV2;
+  const hl = half - BV2;
+  const plan = new THREE.Shape(); // Grundriss: Shape-y = -Welt-z
+  plan.moveTo(-hw, -NOSE_Z);
+  plan.lineTo(-(TIP - BV2), -hl);
+  plan.lineTo(TIP - BV2, -hl);
+  plan.lineTo(hw, -NOSE_Z);
+  plan.lineTo(hw, hl - 0.5);
+  plan.quadraticCurveTo(hw, hl, hw - 0.5, hl);
+  plan.lineTo(-hw + 0.5, hl);
+  plan.quadraticCurveTo(-hw, hl, -hw, hl - 0.5);
+  plan.lineTo(-hw, -NOSE_Z);
+  const bodyGeo = new THREE.ExtrudeGeometry(plan, { depth: bodyH - 2 * BV2, bevelEnabled: true, bevelSize: BV2, bevelThickness: BV2, bevelSegments: 2, curveSegments: 5 })
+    .rotateX(-Math.PI / 2)
+    .translate(0, BV2, 0);
+  const strip = stripGeometry();
   const t = new PartBuilder(0.045);
-  t.add('toon', C.trainWhite, bodyGeo, 0, cy, 0, 1, 1, 1, 0, 0, 0, true);
-  // Schürze + blaue Zierlinie
-  t.add('toon', 0xdde5ee, sh.box, 0, hover + 0.3, 0, TV.w + 0.02, 0.36, TV.d - 0.9);
-  t.add('glow', HB, sh.box, 0, hover + 0.52, 0, TV.w + 0.04, 0.07, TV.d - 0.8);
-  // Abgesetzte Fenster mit Rahmen (je Seite 5) + Frontscheiben
+  t.add('toon', C.trainWhite, bodyGeo, 0, hover, 0, 1, 1, 1, 0, 0, 0, true);
+  // Bug-Flanken: Mitte, Außen-Normale und Drehung
+  const fx = (TV.w / 2 + TIP) / 2;
+  const fz = (NOSE_Z + half) / 2;
+  const fl = Math.hypot(TV.w / 2 - TIP, half - NOSE_Z);
+  const nx = (half - NOSE_Z) / fl;
+  const nz = (TV.w / 2 - TIP) / fl;
+  const fry = Math.atan2(nx, nz);
+  const SIDE_LEN = NOSE_Z + half - 0.5; // gerade Flanke (Heck bis Bug-Ansatz)
+  const SIDE_Z = (NOSE_Z - half + 0.5) / 2;
+  // Schürze + Neon-Zierstreifen (scharfer Kern + weicher Schein)
+  t.add('toon', 0xdde5ee, sh.box, 0, hover + 0.3, SIDE_Z, TV.w + 0.02, 0.36, SIDE_LEN);
+  t.add('glow', 0xc9f1ff, sh.box, 0, hover + 0.52, SIDE_Z, TV.w + 0.04, 0.05, SIDE_LEN);
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 5; i++) {
-      const z = -4 + i * 2;
+    t.add('neon', HB, strip, s * (TV.w / 2 + 0.035), hover + 0.52, SIDE_Z, 0.6, 1, SIDE_LEN, 0, 0, Math.PI / 2);
+    t.add('glow', C.laneOrange, sh.box, s * (TV.w / 2 + 0.012), 2.62, SIDE_Z, 0.02, 0.05, SIDE_LEN - 0.6); // Dachkanten-Linie
+  }
+  // Abgesetzte Seitenfenster mit Rahmen (je Seite 4), Heckscheibe
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const z = -4.2 + i * 2;
       t.add('toon', 0x334155, sh.box, s * (TV.w / 2 + 0.005), 2.0, z, 0.02, 0.86, 1.52);
       t.add('toon', 0x1e3a5f, sh.box, s * (TV.w / 2 + 0.015), 2.0, z, 0.02, 0.7, 1.36);
       t.add('glow', 0xbfe9ff, sh.box, s * (TV.w / 2 + 0.022), 2.17, z - 0.35, 0.01, 0.1, 0.42, 0.6); // Glanz
     }
-    t.add('toon', 0x1e3a5f, sh.box, 0, 2.0, s * (half + 0.005), 1.5, 0.78, 0.02);
-    t.add('glow', 0xbfe9ff, sh.box, -0.35, 2.16, s * (half + 0.015), 0.42, 0.08, 0.01, 0, 0, 0.5);
+    // Leuchtend getönte Frontscheibe auf den schrägen Bug-Flanken: Rahmen, Glas, Glanzstreifen
+    const px = s * (fx + nx * 0.012);
+    const pz = fz + nz * 0.012;
+    t.add('toon', 0x16263f, sh.box, px, 2.0, pz, fl * 0.86, 0.92, 0.02, 0, s * fry, 0);
+    t.add('glow', 0x5ccbf7, sh.box, s * (fx + nx * 0.024), 2.0, fz + nz * 0.024, fl * 0.78, 0.76, 0.02, 0, s * fry, 0);
+    t.add('glow', 0xe4f8ff, sh.box, s * (fx + nx * 0.034), 2.2, fz + nz * 0.034, fl * 0.5, 0.07, 0.02, 0, s * fry, 0.12 * s);
+    // Scheinwerfer unten auf der Flanke + weicher Lichtschein
+    t.add('glow', C.headlight, sh.sphere, s * (fx + nx * 0.03), 1.05, fz + nz * 0.03, 0.2, 0.11, 0.06, 0, s * fry, 0);
+    t.add('neon', C.headlight, plane, s * (fx + nx * 0.1), 1.05, fz + nz * 0.1, 1.1, 1, 0.8, Math.PI / 2, 0, 0);
+    t.add('glow', 0xff6b6b, sh.box, s * 0.62, 1.05, -half - 0.01, 0.3, 0.1, 0.03); // Rücklicht
   }
-  // Scheinwerfer (emissive) vorn = +z, Rücklichter hinten
-  for (const x of [-0.62, 0.62]) {
-    t.add('glow', C.headlight, sh.sphere, x, 1.05, half + 0.02, 0.17, 0.12, 0.06);
-    t.add('glow', 0xff6b6b, sh.box, x, 1.05, -half - 0.01, 0.3, 0.1, 0.03);
-  }
-  // Solar-Dach (Lauffläche) mit Leuchtkanten
+  t.add('toon', 0x16263f, sh.box, 0, 2.0, half + 0.006, 2 * TIP - 0.08, 0.92, 0.02); // Scheibe an der Bugspitze
+  t.add('glow', 0x5ccbf7, sh.box, 0, 2.0, half + 0.016, 2 * TIP - 0.2, 0.76, 0.02);
+  t.add('glow', HB, sh.box, 0, 1.38, half + 0.012, 2 * TIP - 0.1, 0.06, 0.02); // Bug-Lichtleiste
+  t.add('toon', 0x1e3a5f, sh.box, 0, 2.0, -half - 0.005, 1.5, 0.78, 0.02); // Heckscheibe
+  // Solar-Dach (Lauffläche) mit Leuchtkanten; vorderste Platte schmaler (Bug)
   for (let i = 0; i < 6; i++) {
-    t.add('toon', 0x1e3a8a, sh.box, 0, CFG.ROOF_H + 0.005, -4.6 + i * 1.84, 1.36, 0.03, 1.62);
+    t.add('toon', 0x1e3a8a, sh.box, 0, CFG.ROOF_H + 0.005, -4.6 + i * 1.84, i === 5 ? 0.86 : 1.36, 0.03, 1.62);
   }
-  for (const s of [-1, 1]) t.add('glow', HB, sh.box, s * 0.8, CFG.ROOF_H + 0.01, 0, 0.06, 0.03, TV.d - 1.2);
-  // Blauer Hover-Boden: Kufen + Lichtteppich
+  for (const s of [-1, 1]) t.add('glow', HB, sh.box, s * 0.8, CFG.ROOF_H + 0.01, SIDE_Z, 0.06, 0.03, SIDE_LEN - 0.4);
+  // Blauer Hover-Boden: Kufen + weicher Lichtschein auf dem Asphalt
   for (const z of [-3.8, 0, 3.8]) t.add('glow', HB, sh.cyl, 0, hover - 0.06, z, 0.62, 0.08, 0.62);
-  t.add('glow', HB, sh.box, 0, hover - 0.02, 0, TV.w * 0.55, 0.05, TV.d - 2.6);
-  t.add('glass', HB, plane, 0, 0.03, 0, TV.w * 1.05, 1, TV.d + 0.6);
+  t.add('glow', 0xc9f1ff, sh.box, 0, hover - 0.02, 0, TV.w * 0.5, 0.05, TV.d - 2.8);
+  t.add('neon', HB, plane, 0, 0.04, 0, TV.w * 2.3, 1, TV.d + 2.4);
 
   // Nur entgegenkommend: rote Warnstreifen, Front-Chevrons, Lichtkegel am Boden (Front = +z)
   const o = new PartBuilder();
   for (const s of [-1, 1]) o.add('glow', C.warnRed, sh.box, s * (TV.w / 2 + 0.03), 1.25, 0, 0.02, 0.16, TV.d - 1.4);
   for (let i = 0; i < 3; i++) {
     const y = 1.35 + i * 0.22;
-    for (const s of [-1, 1]) o.add('glow', C.warnRed, sh.box, s * 0.22, y, half + 0.03, 0.5, 0.08, 0.02, 0, 0, s * 0.55);
+    for (const s of [-1, 1]) o.add('glow', C.warnRed, sh.box, s * 0.14, y - 0.1, half + 0.03, 0.32, 0.07, 0.02, 0, 0, s * 0.55);
   }
-  for (const x of [-0.62, 0.62]) o.add('glow', 0xffffff, sh.sphere, x, 1.05, half + 0.05, 0.12, 0.08, 0.04);
+  for (const s of [-1, 1]) o.add('glow', 0xffffff, sh.sphere, s * (fx + nx * 0.05), 1.05, fz + nz * 0.05, 0.13, 0.08, 0.04, 0, s * fry, 0);
   o.add('glass', C.headlight, plane, 0, 0.05, half + 3.4, TV.w * 0.9, 1, 6.4);
 
   // ---- Rampe vor dem stehenden Zug: von (z = vorn + RAMP_LEN, y 0) bis (z = Hitbox-Front, y ROOF_H) ----
@@ -1550,6 +1635,7 @@ function obstacleShared(): ObstacleShared {
     ramp: r.build(),
   };
   plane.dispose();
+  strip.dispose();
   bodyGeo.dispose();
   return OS;
 }
