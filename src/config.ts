@@ -147,9 +147,9 @@ export const CFG = {
   FOG_FAR: 170,
 
   COLORS: {
-    skyTop: 0x5ec8f2,
-    skyHorizon: 0xeaf7ff,
-    asphalt: 0x4a4f5a,
+    skyTop: 0x1273de,
+    skyHorizon: 0xfdeccb,
+    asphalt: 0x2b3242,
     laneBlue: 0x37d7ff,
     laneOrange: 0xff9a2e,
     rail: 0xc9d2da,
@@ -184,6 +184,7 @@ export const CFG = {
 export interface ZoneDef {
   name: string;
   skyTop: number;
+  skyMid: number;
   skyHorizon: number;
   fog: number;
   building: readonly [number, number];
@@ -197,39 +198,42 @@ export interface ZoneDef {
 export const ZONES: readonly ZoneDef[] = [
   {
     name: 'SUNSPIRE BOULEVARD',
-    skyTop: 0x5ec8f2,
-    skyHorizon: 0xeaf7ff,
-    fog: 0xeaf7ff,
+    skyTop: 0x1273de, // sattes Comic-Blau
+    skyMid: 0x58d3e8, // helles Türkis
+    skyHorizon: 0xfdeccb, // warmes Horizontlicht
+    fog: 0xfdeccb,
     building: [0xf4efe6, 0xd9c5a0],
     accent: [0x38bdf8, 0xfb923c],
-    hemiSky: 0x9fdcf5,
-    hemiGround: 0x4f7a45,
-    sun: 0xffffff,
-    sunI: 2.0,
+    hemiSky: 0x87e0ff,
+    hemiGround: 0xffe2b8,
+    sun: 0xfff1d6,
+    sunI: 2.3,
   },
   {
     name: 'CANOPY OVERPASS',
-    skyTop: 0x4fb8d9,
-    skyHorizon: 0xd8f5e4,
-    fog: 0xd8f5e4,
+    skyTop: 0x0f7fc4,
+    skyMid: 0x5fdcc6,
+    skyHorizon: 0xe6f8d8,
+    fog: 0xe6f8d8,
     building: [0xe8f1ec, 0x7fd4e8],
     accent: [0x22c55e, 0x15803d],
     hemiSky: 0x9fe3d0,
-    hemiGround: 0x2f6b3c,
-    sun: 0xfffbe8,
-    sunI: 1.9,
+    hemiGround: 0xd9eeb0,
+    sun: 0xfff6dc,
+    sunI: 2.2,
   },
   {
     name: 'BIO-NEON CORE',
-    skyTop: 0x3b2f6b,
+    skyTop: 0x2b1f6b,
+    skyMid: 0xc0569f,
     skyHorizon: 0xfdba74,
     fog: 0xf0a878,
     building: [0xc9b8e8, 0x5b4b8a],
     accent: [0x22d3ee, 0xf472b6],
     hemiSky: 0xb7a3e8,
-    hemiGround: 0x5b3b5a,
+    hemiGround: 0xe59a7a,
     sun: 0xffc59a,
-    sunI: 1.7,
+    sunI: 2.0,
   },
 ];
 

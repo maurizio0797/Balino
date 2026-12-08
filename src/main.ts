@@ -45,6 +45,8 @@ import {
 } from './fx';
 import { initInput, clearInput, isUiTarget, type MetaKey } from './input';
 import { proceduralFactory, toonify, createPowerFx } from './rigs';
+import { setComicDpr } from './visuals/comicMaterial';
+import { initTextures } from './visuals/textures';
 import { createPlayer, updatePlayer, resetPlayer, stumblePlayer } from './player';
 import {
   checkCollision,
@@ -126,21 +128,44 @@ document.addEventListener('contextmenu', block);
 // ---- Renderer ----
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CFG.DPR_MAX));
-renderer.setClearColor(0x000000, 0); // transparent -> CSS-Himmelverlauf scheint durch
+renderer.setClearColor(0x000000, 0);
+setComicDpr(renderer.getPixelRatio());
+// Echte Schatten: eine einzige 1024er-Karte, weich gefiltert (PCF)
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+initTextures(renderer.capabilities.getMaxAnisotropy());
 frame.prepend(renderer.domElement);
 
 // ---- Szene ----
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(CFG.COLORS.skyHorizon, CFG.FOG_NEAR, CFG.FOG_FAR);
 
-const hemi = new THREE.HemisphereLight(CFG.COLORS.skyTop, CFG.COLORS.green2, 1.4);
+// Licht: warme Sonne schräg von vorn-oben (Schlüssellicht + Schatten), Himmel-Cyan/Boden-Bounce als
+// Aufhellung; das dritte Licht (Kontur von hinten) macht der Rim-Shader der Figuren.
+const hemi = new THREE.HemisphereLight(0x87e0ff, 0xffe2b8, 1.45);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffffff, 2.0);
-sun.position.set(4, 10, 6);
-scene.add(sun);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.3);
+const SUN_DIR = new THREE.Vector3(5, 10, -3).normalize();
+sun.target.position.set(0, 0, -15);
+sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 32);
+scene.add(sun, sun.target);
+// Schatten-Kamera eng um den Laufbereich: quer ±9.5 m, längs z = +14 … -44 m
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+const sc = sun.shadow.camera;
+sc.up.set(0, 0, -1); // Karte längs zur Strecke ausrichten -> kein verschenkter Platz
+sc.left = -9.5;
+sc.right = 9.5;
+sc.top = 29;
+sc.bottom = -29;
+sc.near = 8;
+sc.far = 60;
+sc.updateProjectionMatrix();
+sun.shadow.bias = -0.0015;
+sun.shadow.normalBias = 0.03;
 
 const camera = initCamera(9 / 16);
-initWorld(scene, proceduralFactory, { hemi, sun, frame });
+initWorld(scene, proceduralFactory, { hemi, sun });
 
 // ---- Bali ----
 const bali = proceduralFactory.bali();
@@ -723,6 +748,7 @@ function resize(): void {
   const w = Math.max(1, frame.clientWidth);
   const h = Math.max(1, frame.clientHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CFG.DPR_MAX));
+  setComicDpr(renderer.getPixelRatio());
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
