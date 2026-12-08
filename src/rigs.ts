@@ -1526,6 +1526,10 @@ function obstacleShared(): ObstacleShared {
   for (const y of [0.18, 0.38, 0.58]) b.add('laser', LASER, sh.box, 0, y, 0, gw, 0.045, 0.045);
   for (let i = 1; i < 6; i++) b.add('laser', 0xff8fab, sh.box, -gw / 2 + (i * gw) / 6, 0.38, 0, 0.025, 0.46, 0.025);
   b.add('laser', 0xff6b8b, plane, 0, 0.38, 0, gw, 1, 0.46, Math.PI / 2);
+  // Comic-Glühen: weiß-heißer Kern in den Lasern, roter Schein auf dem Asphalt, Lichthof an den Warnlampen
+  for (const y of [0.18, 0.38, 0.58]) b.add('glow', 0xffe3ea, sh.box, 0, y, 0, gw, 0.014, 0.05);
+  b.add('neon', LASER, plane, 0, 0.03, 0, gw + 0.9, 1, 1.7);
+  for (const s of [-1, 1]) b.add('neon', C.laneOrange, plane, s * px, BV.h + 0.02, 0.13, 0.55, 1, 0.55, Math.PI / 2);
 
   // ---- Tor: Ranken-Torbogen, Rollbalken mit Warnstreifen (Unterkante 0.70), Wand bis 3.0 ----
   const G = CFG.GATE;
@@ -1553,6 +1557,9 @@ function obstacleShared(): ObstacleShared {
   const curTop = G.top - 0.12;
   g.add('glass', 0x6dff7a, sh.box, 0, (curBot + curTop) / 2, 0, barW - 0.02, curTop - curBot, 0.04);
   for (const y of [1.6, 2.25]) g.add('glow', 0x6dff7a, sh.box, 0, y, 0, barW - 0.02, 0.04, 0.06);
+  // Comic-Glühen: grüner Schein des Vorhangs auf dem Asphalt, blauer Lichthof unter dem Balken
+  g.add('neon', 0x6dff7a, plane, 0, 0.03, 0, barW + 0.8, 1, 2.2);
+  g.add('neon', C.laneBlue, plane, 0, G.visBottom + 0.012, 0.14, barW + 0.3, 1, 0.5, Math.PI / 2);
   // Blatt-Cluster an Säulen und Kopfbalken + Blüten
   const leaf = [C.green1, C.green2, 0x4ade80];
   for (const s of [-1, 1]) {
@@ -2078,12 +2085,22 @@ function buildCoin(): THREE.Object3D {
     back.scale(2.2, 2.2, 1.4);
     back.rotateY(Math.PI);
     back.translate(0, 0, -0.034);
-    const g = mergeGeometries([
-      tinted(disc, C.gold),
-      tinted(rim, 0xffe08a),
-      tinted(front, C.laneOrange),
-      tinted(back, C.laneOrange),
-    ]);
+    // Comic-Look: dunkle Außenkontur, heller Innenring, Glanzlichter auf beiden Seiten
+    const edge = new THREE.TorusGeometry(0.338, 0.02, 5, 24);
+    const parts = [tinted(disc, C.gold), tinted(rim, 0xffe08a), tinted(edge, 0x6b3a00), tinted(front, C.laneOrange), tinted(back, C.laneOrange)];
+    for (const sz of [-1, 1]) {
+      const ring = new THREE.RingGeometry(0.215, 0.24, 20);
+      if (sz < 0) ring.rotateY(Math.PI);
+      ring.translate(0, 0, sz * 0.037);
+      parts.push(tinted(ring, 0xfff0b3));
+      const gl = new THREE.CircleGeometry(0.05, 8);
+      gl.scale(1, 1.7, 1);
+      gl.rotateZ(sz * 0.6);
+      if (sz < 0) gl.rotateY(Math.PI);
+      gl.translate(-0.15, 0.14, sz * 0.039);
+      parts.push(tinted(gl, 0xffffff));
+    }
+    const g = mergeGeometries(parts.map((q) => (q.index ? q.toNonIndexed() : q)));
     if (!g) throw new Error('rigs: Münz-Geometrie fehlgeschlagen');
     g.computeBoundingSphere();
     coinGeo = g;
