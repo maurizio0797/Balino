@@ -80,14 +80,37 @@ export interface Post {
 
 export function createPost(renderer: THREE.WebGLRenderer): Post {
   const gl2 = renderer.capabilities.isWebGL2 !== false;
-  const ok = gl2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
+  let ok = gl2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
+  // Absturz-Schutz: Hat der letzte Start mit Nachbearbeitung kein Bild geliefert (Grafik-Kontext verloren,
+  // App geschlossen bevor es lief), bleibt sie auf diesem Gerät aus.
+  const KEY = 'balirun.post';
+  const mark = (v: string): void => {
+    try {
+      localStorage.setItem(KEY, v);
+    } catch {
+      /* ohne Speicher: kein Schutz, kein Fehler */
+    }
+  };
+  let prev: string | null = null;
+  try {
+    prev = localStorage.getItem(KEY);
+  } catch {
+    /* ignorieren */
+  }
+  if (prev === 'off' || prev === 'try') {
+    ok = false;
+    mark('off');
+  } else if (ok && prev !== 'ok') mark('try');
+  // Handys: kein Multisampling auf Float-Zielen (auf vielen Mobil-Chips nicht darstellbar)
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const SAMPLES = coarse ? 0 : 4;
   const rt = (samples: number): THREE.WebGLRenderTarget =>
-    new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthBuffer: samples > 0, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  const main = rt(4);
-  const a1 = rt(0);
-  const a2 = rt(0);
-  const b1 = rt(0);
-  const b2 = rt(0);
+    new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Math.max(0, samples), depthBuffer: samples >= 0, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const main = rt(SAMPLES);
+  const a1 = rt(-1);
+  const a2 = rt(-1);
+  const b1 = rt(-1);
+  const b2 = rt(-1);
 
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -122,6 +145,16 @@ export function createPost(renderer: THREE.WebGLRenderer): Post {
   let n = 0;
   let boostCur = 0;
   let lastT = 0;
+  let frames = 0;
+  const gl = renderer.getContext();
+  const off = (): void => {
+    post.enabled = false;
+    mark('off');
+  };
+  renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault(); // erlaubt die Wiederherstellung; danach ohne Nachbearbeitung
+    off();
+  });
 
   const post: Post = {
     enabled: ok,
@@ -147,13 +180,23 @@ export function createPost(renderer: THREE.WebGLRenderer): Post {
         acc += real;
         n++;
         if (n >= 180) {
-          if (acc / n > 0.024) post.enabled = false;
+          if (acc / n > 0.024) off();
           acc = 0;
           n = 0;
         }
       }
       boostCur += (boost - boostCur) * Math.min(1, dt * 6);
       renderer.setRenderTarget(main);
+      if (frames < 3) {
+        // Ziel nicht darstellbar oder Grafik-Fehler -> sofort und dauerhaft direkt rendern
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE || gl.getError() !== gl.NO_ERROR) {
+          off();
+          renderer.setRenderTarget(null);
+          renderer.render(scene, camera);
+          return;
+        }
+      }
+      if (++frames === 120) mark('ok');
       renderer.render(scene, camera);
       bright.uniforms.tMap.value = main.texture;
       (bright.uniforms.uTexel.value as THREE.Vector2).set(1 / W, 1 / H);
