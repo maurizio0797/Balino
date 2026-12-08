@@ -52,10 +52,11 @@ interface ComicData {
 }
 
 const VERT_HEAD = 'uniform vec2 uBend;\n';
-function curveBody(maxDist: number): string {
+function curveBody(maxDist: number, push: number): string {
   const cz = maxDist > 0 ? `max(min(0.0, mvPosition.z), ${(-maxDist).toFixed(1)})` : 'min(0.0, mvPosition.z)';
   return (
     '#include <project_vertex>\n' +
+    (push > 0 ? `mvPosition.z -= ${push.toFixed(3)};\n` : '') +
     `float cz = ${cz};\n` +
     'mvPosition.y -= uBend.y * cz * cz;\n' +
     'mvPosition.x += uBend.x * cz * cz;\n' +
@@ -89,7 +90,7 @@ function install(mat: THREE.Material): void {
   mat.onBeforeCompile = (sh) => {
     if (u.curved) {
       sh.uniforms.uBend = CURVE.uBend;
-      sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', curveBody(u.curveMax as number));
+      sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', curveBody(u.curveMax as number, (u.push as number | undefined) ?? 0));
     }
     const c = u.comic as ComicData | undefined;
     if (c) {
@@ -100,7 +101,7 @@ function install(mat: THREE.Material): void {
       sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace('#include <opaque_fragment>', FRAG_BODY);
     }
   };
-  mat.customProgramCacheKey = () => (u.curved ? 'curve' + u.curveMax : 'flat') + (u.comic ? '|comic' : '');
+  mat.customProgramCacheKey = () => (u.curved ? 'curve' + u.curveMax + 'p' + (u.push ?? 0) : 'flat') + (u.comic ? '|comic' : '');
   mat.needsUpdate = true;
 }
 
@@ -113,6 +114,16 @@ export function applyCurve(mat: THREE.Material, maxDist = 0): void {
   mat.userData.curved = true;
   mat.userData.curveMax = maxDist;
   install(mat);
+}
+
+/**
+ * Outline-Material in der Tiefe zurückschieben (m, Blickrichtung): die Hülle zeigt sich dann nur noch
+ * an der äußeren Silhouette, nicht mehr als schwarze Striche zwischen eng liegenden Teilen (Locken).
+ * Vor `applyCurve` aufrufen.
+ */
+export function pushBack<T extends THREE.Material>(mat: T, dist: number): T {
+  mat.userData.push = dist;
+  return mat;
 }
 
 /** Rim-Light + Halftone auf ein Toon-Material (idempotent; erneuter Aufruf ändert nur die Werte). */
