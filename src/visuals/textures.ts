@@ -277,6 +277,58 @@ export function glowTexture(): THREE.CanvasTexture {
   return t;
 }
 
+/**
+ * Cape-Leuchtmuster (emissiveMap): Pfoten-Emblem + zwei Blitz-Linien auf Schwarz.
+ * u = quer, Canvas oben = Ansatz am Hals, unten = Saum.
+ */
+export function capeTexture(): THREE.CanvasTexture {
+  const t = make('cape', 256, 256, true, (g, w, h) => {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fff';
+    g.strokeStyle = '#fff';
+    g.lineJoin = 'miter';
+    // Blitz-Linien links/rechts, laufen zum Saum
+    for (const s of [-1, 1]) {
+      const x = w / 2 + s * w * 0.3;
+      g.lineWidth = 7;
+      g.beginPath();
+      g.moveTo(x - s * 26, h * 0.06);
+      g.lineTo(x + s * 4, h * 0.3);
+      g.lineTo(x - s * 16, h * 0.36);
+      g.lineTo(x + s * 10, h * 0.62);
+      g.lineTo(x - s * 8, h * 0.66);
+      g.lineTo(x + s * 14, h * 0.95);
+      g.stroke();
+    }
+    // Pfote: Ballen + 4 Zehen
+    const cx = w / 2;
+    const cy = h * 0.4;
+    g.beginPath();
+    g.ellipse(cx, cy + 14, 30, 24, 0, 0, Math.PI * 2);
+    g.fill();
+    for (let k = 0; k < 4; k++) {
+      const a = -0.95 + k * 0.63;
+      g.beginPath();
+      g.ellipse(cx + Math.sin(a) * 40, cy - Math.cos(a) * 34 + 2, 11, 14, a * 0.5, 0, Math.PI * 2);
+      g.fill();
+    }
+    // Blitz im Ballen (ausgespart)
+    g.fillStyle = '#000';
+    g.beginPath();
+    g.moveTo(cx + 8, cy - 4);
+    g.lineTo(cx - 12, cy + 16);
+    g.lineTo(cx - 1, cy + 16);
+    g.lineTo(cx - 8, cy + 32);
+    g.lineTo(cx + 12, cy + 10);
+    g.lineTo(cx + 1, cy + 10);
+    g.closePath();
+    g.fill();
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
 /** Weicher Kontakt-Schatten: 'round' unter Figuren, 'box' unter langen Hindernissen (Zug). */
 export function shadowTexture(kind: 'round' | 'box'): THREE.CanvasTexture {
   const t = make('shadow-' + kind, 64, 64, false, (g, w, h) => {

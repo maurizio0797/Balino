@@ -6,7 +6,7 @@ import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
 import { CURVE, RIM, applyComic, applyCurve, comicGradient, pushBack } from './visuals/comicMaterial';
-import { armorTexture, facadeTexture, furBumpTexture, furTexture, glowTexture, shadowTexture } from './visuals/textures';
+import { armorTexture, capeTexture, facadeTexture, furBumpTexture, furTexture, glowTexture, shadowTexture } from './visuals/textures';
 
 export { CURVE, applyCurve };
 
@@ -549,6 +549,14 @@ class Cloth {
     this.na.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', this.pa);
     geo.setAttribute('normal', this.na);
+    const uv = new Float32Array(count * 2);
+    for (let i = 0; i <= nz; i++) {
+      for (let j = 0; j <= nx; j++) {
+        uv[(i * (nx + 1) + j) * 2] = (us[j] + 1) / 2;
+        uv[(i * (nx + 1) + j) * 2 + 1] = 1 - i / nz;
+      }
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(inner.concat(edge));
     let mesh: THREE.Mesh;
     if (edgeMat) {
@@ -672,7 +680,10 @@ function buildBali(): VisualRig {
   const haloMat = new THREE.SpriteMaterial({ color: 0xffc93c, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const main = applyComic(new THREE.MeshToonMaterial({ color: 0xd62828 }), { rim: RIM.bali, rimStrength: 0.42, rimEdge: 0.68 });
   const accent = applyComic(new THREE.MeshToonMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.2 }), rim);
-  const cape = applyComic(new THREE.MeshToonMaterial({ color: 0xb3161c, side: THREE.DoubleSide }));
+  const cape = applyComic(
+    new THREE.MeshToonMaterial({ color: 0xb3161c, side: THREE.DoubleSide, emissive: 0xffd166, emissiveMap: capeTexture(), emissiveIntensity: 0.95 }),
+  );
+  const dustMat = new THREE.MeshBasicMaterial({ color: 0xcbb99a, transparent: true, opacity: 0.2, depthWrite: false });
   const emblem = new THREE.MeshBasicMaterial({ color: 0xffd166 }); // leuchtend
   const white = applyComic(new THREE.MeshToonMaterial({ color: 0xf6f7fb }), rim);
   const black = new THREE.MeshPhongMaterial({ color: C.nose, specular: 0xffffff, shininess: 80 }); // glänzend
@@ -725,7 +736,8 @@ function buildBali(): VisualRig {
   b.add(org.torso, main, 0, 0.6, 0.02, 1, 0.95, 1, -0.1, 0, 0);
   b.add(sh.belt, accent, 0, 0.598, 0.04, 0.63, 0.6, 0.8, -0.1, 0, 0, false); // Gürtel an der Taille
   for (const sx of [-1, 1]) {
-    b.add(sh.bolt, emblem, sx * 0.212, 0.63, -0.2, 1.15, 1.15, 0.5, 0, sx * Math.PI * 0.5, 0, false); // Flanken-Blitz
+    b.add(sh.bolt, emblem, sx * 0.226, 0.66, -0.22, 1.5, 1.2, 0.5, 0, sx * Math.PI * 0.5, 0.5, false); // Flanken-Blitze (Vorlage: Gold-Linien)
+    b.add(sh.bolt, emblem, sx * 0.168, 0.6, 0.12, 1.25, 1.0, 0.5, 0, sx * Math.PI * 0.5, -0.4, false);
     b.add(sh.sphere, accent, sx * 0.13, 0.8, -0.2, 0.04, 0.04, 0.04, 0, 0, 0, false); // Cape-Schließen
   }
   // Brust-Emblem: gold-gelb, flach auf dem Anzug
@@ -758,6 +770,7 @@ function buildBali(): VisualRig {
     const kz = front ? 0.04 : -0.045; // Knie leicht versetzt -> sichtbarer Gelenkwinkel
     const ky = -0.19;
     limb(b, org.taper, main, 0, 0.03, 0, 0, ky, kz, front ? 0.066 : 0.074);
+    b.add(sh.bolt, emblem, Math.sign(lx) * (front ? 0.07 : 0.078), -0.07, kz * 0.4, 0.8, 0.72, 0.4, 0, Math.sign(lx) * Math.PI * 0.5, 0.25, false); // Blitz am Schenkel
     b.build(leg);
     const knee = group(leg, 0, ky, kz);
     const footY = -0.4 - ky; // Sohlen-Unterkante
@@ -766,16 +779,17 @@ function buildBali(): VisualRig {
     // Speed-Sneaker: Sohle weiß, geschwungener Gold-Streifen, Obermaterial in Anzugfarbe, weiße Kappe
     const fz = az + 0.015;
     const SS = 0.82; // Schuhgröße
-    b.add(org.shoeSole, white, 0, footY, fz, SS, SS, SS);
-    b.add(sh.box, accent, 0, footY + 0.047 * SS, fz - 0.02 * SS, 0.134 * SS, 0.014, 0.25 * SS, 0.05, 0, 0, false);
+    b.add(org.shoeSole, accent, 0, footY, fz, SS, SS, SS);
+    b.add(sh.box, white, 0, footY + 0.047 * SS, fz - 0.02 * SS, 0.134 * SS, 0.01, 0.25 * SS, 0.05, 0, 0, false);
     b.add(org.shoeUpper, main, 0, footY + 0.004, fz, SS, SS, SS);
-    b.add(sh.sphere, white, 0, footY + 0.06 * SS, fz - 0.128 * SS, 0.05 * SS, 0.03 * SS, 0.038 * SS, 0, 0, 0, false); // Kappe
+    b.add(sh.sphere, accent, 0, footY + 0.06 * SS, fz - 0.128 * SS, 0.054 * SS, 0.034 * SS, 0.042 * SS, 0, 0, 0, false); // Gold-Kappe
+    b.add(sh.sphere, accent, 0, footY + 0.2, az * 0.75, 0.056, 0.02, 0.056, 0, 0, 0, false); // Gold-Manschette
     b.add(sh.box, white, 0, footY + 0.118 * SS, fz - 0.06 * SS, 0.07 * SS, 0.012, 0.05 * SS, 0.42, 0, 0, false); // Schnürung
     // Fell-Bündchen über dem Schuh
     b.soft = true;
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * TAU + 0.4;
-      curl(Math.cos(a) * 0.044, footY + 0.132 + (k % 2) * 0.012, az + Math.sin(a) * 0.044, 0.037, k % 2 ? F1 : F3, k);
+      curl(Math.cos(a) * 0.05, footY + 0.136 + (k % 2) * 0.016, az + Math.sin(a) * 0.05, 0.045, k % 2 ? F1 : F3, k);
     }
     b.soft = false;
     b.build(knee);
@@ -826,11 +840,14 @@ function buildBali(): VisualRig {
   for (const sx of [-1, 1]) {
     const ear = group(head, sx * 0.152, 0.07, 0.02);
     b.soft = true;
-    b.add(org.ear, fur, sx * 0.02, 0, 0, 0.55, 1, 1.05, 0, 0, 0, true, F2);
-    curl(sx * 0.03, -0.3, 0.0, 0.056, F3, 0);
-    curl(sx * 0.025, -0.225, 0.062, 0.046, F1, 1);
-    curl(sx * 0.025, -0.23, -0.06, 0.046, F2, 2);
-    curl(sx * 0.03, -0.13, 0.04, 0.04, F1, 0);
+    b.add(org.ear, fur, sx * 0.025, 0, 0, 0.7, 1.08, 1.3, 0, 0, 0, true, F2);
+    curl(sx * 0.035, -0.33, 0.0, 0.072, F3, 0); // große, flauschige Schlappohren (Vorlage)
+    curl(sx * 0.03, -0.255, 0.078, 0.062, F1, 1);
+    curl(sx * 0.03, -0.26, -0.076, 0.062, F2, 2);
+    curl(sx * 0.04, -0.2, 0.0, 0.066, F1, 1);
+    curl(sx * 0.035, -0.14, 0.055, 0.052, F1, 0);
+    curl(sx * 0.035, -0.135, -0.05, 0.05, F3, 2);
+    curl(sx * 0.03, -0.065, 0.01, 0.046, F2, 1);
     b.soft = false;
     b.build(ear);
     ears.push(ear);
@@ -850,15 +867,15 @@ function buildBali(): VisualRig {
   // Cape: geschwungene, nach hinten spitz zulaufende Stoffbahn mit goldener Kante (Vertex-Welle)
   const cloth = new Cloth(
     [-1, -0.86, -0.56, -0.27, 0, 0.27, 0.56, 0.86, 1],
-    9,
-    0.84,
-    (v) => (0.2 + 0.15 * Math.sin(v * 2.2)) * (1 - Math.pow(v, 2.6)) + 0.006,
-    [1, 1, 1, 1, 1, 1, 1, 1, 1],
+    11,
+    1.22,
+    (v) => 0.19 + 0.3 * Math.sin(Math.min(1, v * 1.15) * 1.57),
+    [0.86, 0.9, 1, 0.84, 0.7, 0.84, 1, 0.9, 0.86], // zwei spitze Zipfel
     cape,
     accent,
     0.014,
   );
-  cloth.group.position.set(0, 0.82, -0.2);
+  cloth.group.position.set(0, 0.83, -0.2);
   body.add(cloth.group);
 
   // Energie-Blitze um Bali: 3 gezackte Bänder (flackern) + weicher Glow
@@ -868,6 +885,14 @@ function buildBali(): VisualRig {
     m.visible = false;
     root.add(m);
     arcs.push(m);
+  }
+  // Boden-Blitze: zucken beim Rennen flach über den Asphalt hinter Bali (Vorlage)
+  const groundArcs: THREE.Mesh[] = [];
+  for (let i = 0; i < 2; i++) {
+    const m = new THREE.Mesh(org.arcs[i + 1], arcMat);
+    m.visible = false;
+    root.add(m);
+    groundArcs.push(m);
   }
   const halo = new THREE.Sprite(haloMat);
   halo.position.set(0, 0.6, 0.15);
@@ -892,6 +917,7 @@ function buildBali(): VisualRig {
   trailGeo.scale(1 / 0.1, 1 / 0.24, 1);
   trailGeo.rotateX(-Math.PI / 2);
   const trails = new ParticlePool(trailGeo, trailMat, 72, false);
+  const dust = new ParticlePool(sh.curl, dustMat, 20, true); // Staubwölkchen an den Pfoten
 
   // ---- Animation (nur Instanz-Scratch, keine Allocations) ----
   let phase = 0;
@@ -917,7 +943,7 @@ function buildBali(): VisualRig {
   };
 
   function emitTrails(dt: number, state: RigState, s01: number): void {
-    if (!trails.attach(root)) return;
+    if (!trails.attach(root) || !dust.attach(root)) return;
     const boost = state === 'boost';
     const run = state === 'run' || boost;
     trails.flicker = state === 'stumble' ? 0.6 : 0;
@@ -944,6 +970,10 @@ function buildBali(): VisualRig {
         pawI = (pawI + 1) % 4;
         const sc = boost ? 1.5 : 1;
         trails.emit(_w.x, _w.y + 0.03, _w.z + 0.18, 0, 0, drift, boost ? 0.32 : 0.22, 0.16 * sc, 0.55 * sc);
+        if (run && (pawI & 1) === 0) {
+          const gy = (root.userData.groundY as number | undefined) ?? 0;
+          dust.emit(_w.x + (Math.random() - 0.5) * 0.1, gy + 0.07, _w.z + 0.12, (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.5, drift * 0.45, 0.42, 0.13 + 0.09 * s01, 0);
+        }
         if (run || state === 'jump' || state === 'stumble') {
           pivot.getWorldPosition(_w);
           const off = (Math.random() - 0.5) * 0.3;
@@ -952,6 +982,7 @@ function buildBali(): VisualRig {
       }
     }
     trails.update(dt);
+    dust.update(dt);
   }
 
   function update(dt: number, state: RigState, speedRatio: number): void {
@@ -1017,9 +1048,9 @@ function buildBali(): VisualRig {
       tailX = 0.75 + 0.2 * Math.sin(phase * 2 + 0.8);
       rollZ = clamp(-vx * 0.012, -0.2, 0.2); // Banking in die Kurve
       kPh = boost ? 0.45 : 0.95;
-      capeBase = boost ? -0.2 : -0.14; // steigt kurz an, fällt dann im Bogen -> Oberseite zeigt zur Kamera
-      capeChain = boost ? 0.14 : 0.2;
-      capeAmp = boost ? 0.1 : 0.06 + 0.03 * wind;
+      capeBase = boost ? -0.3 : -0.24; // steigt an, fällt dann im Bogen -> Oberseite mit Emblem zeigt zur Kamera
+      capeChain = boost ? 0.15 : 0.2;
+      capeAmp = boost ? 0.12 : 0.08 + 0.03 * wind;
     } else if (state === 'idle') {
       // Federn, Atmen, alle ~4 s Kopf neigen
       pivotY = PIVOT_Y + Math.sin(t * 3.1) * 0.012;
@@ -1185,6 +1216,16 @@ function buildBali(): VisualRig {
         m.rotation.set((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, Math.random() * TAU);
         m.scale.set(sc, sc, sc);
       }
+      const gh = root.position.y - ((root.userData.groundY as number | undefined) ?? 0);
+      for (let i = 0; i < groundArcs.length; i++) {
+        const m = groundArcs[i];
+        m.visible = run && gh < 0.05 && Math.random() < 0.3 + energy * 0.6;
+        if (!m.visible) continue;
+        const sc = 0.9 + Math.random() * 0.9 + (boost ? 0.6 : 0);
+        m.position.set((Math.random() - 0.5) * 0.7, 0.035 - gh, -0.25 + Math.random() * 0.5);
+        m.rotation.set(0, (Math.random() - 0.5) * 0.9, 0);
+        m.scale.set(1.5, 0.3, sc);
+      }
     }
     haloMat.opacity = damp(haloMat.opacity, boost ? 0.4 : run ? 0.1 + 0.14 * s01 : 0.07, kMid);
 
@@ -1223,6 +1264,7 @@ function buildBali(): VisualRig {
     accent.emissive.set(def.accent);
     cape.color.setHex(look.cape);
     emblem.color.setHex(look.emblem);
+    cape.emissive.setHex(look.emblem);
     trailMat.color.setHex(look.trail);
     arcMat.color.setHex(look.trail);
     haloMat.color.setHex(look.trail);

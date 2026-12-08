@@ -47,6 +47,7 @@ import { initInput, clearInput, isUiTarget, type MetaKey } from './input';
 import { proceduralFactory, toonify, createPowerFx } from './rigs';
 import { setComicDpr } from './visuals/comicMaterial';
 import { initTextures } from './visuals/textures';
+import { burst, initBursts, resetBursts, updateBursts } from './visuals/burst';
 import { createPlayer, updatePlayer, resetPlayer, stumblePlayer } from './player';
 import {
   checkCollision,
@@ -184,6 +185,8 @@ initChaser(chaser);
 
 // Gradient-Map + Horizont-Krümmung auf alles in der Szene (Partikel krümmen sich selbst)
 toonify(scene);
+initBursts(scene); // Funken/Tempo-Streifen (nah an der Kamera, ohne Krümmung)
+const FX_COL = { coin: 0xffd23c, smash: 0xffb020, shield: 0x5ad1ff, hit: 0xff5a3c, power: 0x8cf5ff };
 
 // ---- State-Machine (SPEC §6) ----
 let state: GameState = 'MENU';
@@ -310,6 +313,7 @@ if (import.meta.env.DEV) {
     },
     /** Spiel einfrieren/fortsetzen (für Standbilder) */
     boost: () => startBoost(CFG.BOOST_T),
+    burst,
     freeze: (on = true) => {
       frozen = on;
     },
@@ -535,6 +539,7 @@ function menuScene(menuFog: boolean): void {
   resetFx();
   resetPowers(pw);
   powerFx.reset();
+  resetBursts();
   clearToasts();
   clearInput();
   updateSpeedlines(0, false);
@@ -629,6 +634,7 @@ function resetRun(): void {
   score = 0;
   resetPowers(pw);
   powerFx.reset();
+  resetBursts();
   clearToasts();
   boostEnv = 0;
   boostGraceT = 0;
@@ -864,6 +870,7 @@ function loop(now: number): void {
         const o = smashedObstacle();
         if (o) smashObstacle(o);
         sfx('smash');
+        burst(player.x, player.y + 0.7, -0.9, FX_COL.smash, 'smash');
         shake(CFG.SHAKE_SMASH);
         popup('ZAP!');
         // Bonus nur für echtes Boost-Sprengen (inkl. Nachlauf), nicht für Schild-/Turbo-Schutz
@@ -876,12 +883,14 @@ function loop(now: number): void {
         const o = smashedObstacle();
         if (o) smashObstacle(o);
         powerFx.shock();
+        burst(player.x, player.y + 0.7, -0.7, FX_COL.shield, 'smash');
         sfx('shieldBreak');
         hitstop(CFG.HITSTOP_T);
         shake(CFG.SHAKE_STUMBLE);
         popup('SHIELD!');
       } else if (hit === 'stumble') {
         stumblePlayer(player);
+        burst(player.x, player.y + 0.6, -0.6, FX_COL.hit, 'hit');
         sfx('stumble');
         triggerDanger(suitFx.dangerT);
         hitstop(CFG.HITSTOP_T);
@@ -889,6 +898,7 @@ function loop(now: number): void {
         popup('CRASH!');
       } else if (hit === 'crash') {
         player.state = 'stumble';
+        burst(player.x, player.y + 0.6, -0.6, FX_COL.hit, 'hit');
         gameOver();
       }
 
@@ -896,13 +906,17 @@ function loop(now: number): void {
         trackPasses(player);
         const n = collectCoins(player, dist, dz, pw.t.magnet > 0, dt);
         if (n > 0) {
+          burst(player.x, player.y + 0.55, -0.35, FX_COL.coin, 'coin');
           sfx('coin'); // Combo-Tonhöhe + Drosselung in audio.ts
           const v = n * coinValue(pw); // 2x: doppelt (Blitze + Münz-Score)
           coins += v;
           evCoin += v;
         }
         const k = collectPowerup(player, dist, dz);
-        if (k) onPickup(k);
+        if (k) {
+          burst(player.x, player.y + 0.6, -0.4, FX_COL.power, 'power');
+          onPickup(k);
+        }
         score = calcScore(dist, coins, mult, smashBonus);
         const zn = zoneAt(dist);
         if (zn !== zoneSnd) {
@@ -938,6 +952,8 @@ function loop(now: number): void {
     setGadgets(gd.emergencyShield, pw.t.shield > 0);
     setHeadstart(state === 'PLAYING' && headstartAvailable(runT, gd.headstart, hsUsed) ? gd.headstart : 0);
     updateSpeedlines(speed01, pw.t.boost > 0 || turbo, hs.active);
+    const fastFx = pw.t.boost > 0 || turbo;
+    updateBursts(dt, (CFG.BASE_SPEED + (CFG.MAX_SPEED - CFG.BASE_SPEED) * speed01) * (fastFx ? 1.6 : 1), fastFx ? 1 : Math.max(0, speed01 - 0.25) * 0.9);
     updateCamera(dt, player.x, player.y, speed01, pw.t.boost > 0 || turbo, player.groundY, HS_FOV * he);
   } else if (state === 'GAME_OVER') {
     // Nachlauf: Shake klingt ab, Verfolger packt zu, Bali erstarrt vor Schreck
@@ -948,6 +964,7 @@ function loop(now: number): void {
     }
     updateCamera(rdt, player.x, player.y, 0, false, player.groundY);
     updateSpeedlines(0, false);
+    updateBursts(rdt, 0, 0);
     powerFx.update(rdt, 0, false, false);
   }
 
