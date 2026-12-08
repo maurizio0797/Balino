@@ -1,5 +1,5 @@
 // Minimal-HUD + Highscore (Task 5). Overlays/Buttons/Comic-Styling folgen in Task 7 (`showState`).
-const BEST_KEY = 'bali-run-best';
+import { getSave } from './save';
 
 let hud: HTMLDivElement | null = null;
 let scoreEl: HTMLDivElement | null = null;
@@ -14,9 +14,6 @@ let lastDist = -1;
 let lastCoins = -1;
 let lastBoost = -1;
 let hudVisible = true;
-
-// Fallback, falls localStorage fehlt/gesperrt ist: Rekord gilt dann für die Sitzung
-let memBest = 0;
 
 const TEXT_STYLE =
   'color:#fff;font-family:system-ui,sans-serif;font-weight:900;' +
@@ -87,26 +84,7 @@ export function setHud(score: number, dist: number, coins: number, boost01: numb
   }
 }
 
-/** Highscore lesen (localStorage in try/catch, sonst Sitzungswert). */
+/** Highscore aus dem Save (alter Key wird dort migriert). */
 export function loadBest(): number {
-  try {
-    const v = window.localStorage.getItem(BEST_KEY);
-    const n = v === null ? 0 : parseInt(v, 10);
-    if (Number.isFinite(n) && n > memBest) memBest = n;
-  } catch {
-    // kein Speicher verfügbar -> Sitzungswert
-  }
-  return memBest;
-}
-
-/** Speichert `score`, falls neuer Rekord. true = NEW BEST. */
-export function saveBest(score: number): boolean {
-  if (score <= loadBest()) return false;
-  memBest = score;
-  try {
-    window.localStorage.setItem(BEST_KEY, String(score));
-  } catch {
-    // Speichern nicht möglich (Privatmodus/Quota) -> nur Sitzung
-  }
-  return true;
+  return getSave().data.best;
 }
