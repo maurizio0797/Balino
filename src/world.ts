@@ -310,6 +310,42 @@ function tower(b: PB, x: number, z: number, w: number, d: number, h: number, c: 
 }
 
 /** Überhängende Garten-Balkone an der Straßenfassade der ersten Stufe (Glasbrüstung, Büsche, Ranken). */
+/** Organischer Rundturm (Vorlage): gestapelte, sich verjüngende Glas-Ringe mit weißen Bändern, begrünte Absätze, Kuppel. */
+function roundTower(b: PB, x: number, z: number, r: number, h: number, c: number): void {
+  const s = Math.sign(x);
+  const white = mix(c, 0xffffff, 0.7);
+  const glassC = 0x7fc8e6;
+  b.add('toon', mix(c, 0x3a3f55, 0.3), U.col, x, 1.4, z, r + 0.35, 2.8, r + 0.35); // Sockel
+  const n = h > 26 ? 3 : 2;
+  let y = 2.8;
+  let tr = r;
+  let tx = x;
+  for (let i = 0; i < n; i++) {
+    const th = i === n - 1 ? h - y : (h - 2.8) * (n === 3 ? 0.4 : 0.6);
+    b.add('toon', glassC, U.col, tx, y + th / 2, z, tr, th, tr); // Glaskörper
+    for (let yy = y; yy < y + th - 0.5; yy += 3.1) b.add('toon', white, U.col, tx, yy + 0.3, z, tr + 0.22, 0.6, tr + 0.22); // Geschoss-Bänder
+    b.add('glow', 0xdff6ff, U.box, tx - s * tr * 0.72, y + th / 2, z - tr * 0.72, 0.12, th * 0.9, 0.12, 0, 0.78, 0); // Glanzkante
+    y += th;
+    b.add('toon', white, U.col, tx, y + 0.18, z, tr + 0.5, 0.36, tr + 0.5); // auskragender Ring
+    if (i < n - 1) {
+      // begrünter Absatz rundum zur Straße hin
+      for (let k = 0; k < 5; k++) {
+        const a = (k - 2) * 0.6;
+        bush(b, tx - s * Math.cos(a) * (tr - 0.2), y + 0.75, z + Math.sin(a) * (tr - 0.2), rr(0.6, 0.95), k + i);
+      }
+      vine(b, tx - s * (tr + 0.5), y + 0.2, z + rr(-1, 1), rr(1.6, 3.4));
+      vine(b, tx - s * (tr + 0.3), y + 0.2, z + rr(1.2, 2) * (rnd() < 0.5 ? -1 : 1), rr(1.2, 2.6));
+      const nr = tr * 0.76;
+      tx += s * (tr - nr) * 0.6;
+      tr = nr;
+      y += 0.36;
+    }
+  }
+  // Kuppel mit Dachgarten
+  b.add('toon', white, U.dome, tx, y + 0.3, z, tr * 0.96, tr * 0.5, tr * 0.96);
+  for (let k = 0; k < 3; k++) bush(b, tx + rr(-0.4, 0.4) * tr, y + tr * 0.42 + rr(0, 0.3), z + rr(-0.4, 0.4) * tr, rr(0.7, 1.1), k);
+}
+
 function gardenTerrace(b: PB, x: number, z: number, w: number, d: number, h: number): void {
   const s = Math.sign(x);
   const fx = x - s * (w / 2 + 0.75);
@@ -379,14 +415,20 @@ function zone1(b: PB, v: number): void {
       const d = rr(6, 9);
       const h = rr(12, v === 2 ? 44 : 32);
       const x = s * (HALF_ROAD + 6 + w / 2 + rr(0, 6));
-      tower(b, x, z - d / 2, w, d, h, Z.building[rnd() < 0.6 ? 0 : 1]);
-      if (rnd() < 0.75) gardenTerrace(b, x, z - d / 2, w, d, h);
-      if (rnd() < 0.5) b.add('glow', Z.accent[rnd() < 0.5 ? 0 : 1], U.box, x - s * (w / 2 + 0.3), tier1(h) - 0.5, z - d / 2, 0.06, 0.25, d);
+      if (rnd() < 0.45) roundTower(b, x, z - d / 2, Math.min(w, d) / 2, h, Z.building[0]);
+      else {
+        tower(b, x, z - d / 2, w, d, h, Z.building[rnd() < 0.6 ? 0 : 1]);
+        if (rnd() < 0.75) gardenTerrace(b, x, z - d / 2, w, d, h);
+        if (rnd() < 0.5) b.add('glow', Z.accent[rnd() < 0.5 ? 0 : 1], U.box, x - s * (w / 2 + 0.3), tier1(h) - 0.5, z - d / 2, 0.06, 0.25, d);
+      }
       z -= d + rr(1.5, 4);
     }
     for (let i = 0; i < 3; i++) tree(b, s * (HALF_ROAD + 2.9), -(i + 0.2 + rnd() * 0.5) * (L / 3), rr(0.85, 1.15));
+    // Baumriese: Krone ragt über die Leitplanke (Vorlage)
+    if ((v + (s > 0 ? 1 : 0)) % 2 === 0) tree(b, s * (HALF_ROAD + 4.4), -rr(0.15, 0.85) * L, rr(1.9, 2.3));
   }
   if (v === 1) skybridge(b, -rr(10, 20), 10.5, 0xf4efe6, Z.accent[0]);
+  if (v === 2) skybridge(b, -rr(8, 22), 14, 0xf4efe6, Z.accent[1]);
   backRow(b, 0);
 }
 
@@ -399,9 +441,12 @@ function zone2(b: PB, v: number): void {
       const d = rr(6, 10);
       const h = rr(14, 34);
       const x = s * (HALF_ROAD + 6.5 + w / 2 + rr(0, 5));
-      tower(b, x, z - d / 2, w, d, h, Z.building[0]);
-      b.add('glass', 0x7fd4e8, U.box, x - s * (w / 2 + 0.1), tier1(h) * 0.55, z - d / 2, 0.15, tier1(h) * 0.7, d * 0.5);
-      if (rnd() < 0.5) gardenTerrace(b, x, z - d / 2, w, d, h);
+      if (rnd() < 0.35) roundTower(b, x, z - d / 2, Math.min(w, d) / 2, h, Z.building[0]);
+      else {
+        tower(b, x, z - d / 2, w, d, h, Z.building[0]);
+        b.add('glass', 0x7fd4e8, U.box, x - s * (w / 2 + 0.1), tier1(h) * 0.55, z - d / 2, 0.15, tier1(h) * 0.7, d * 0.5);
+        if (rnd() < 0.5) gardenTerrace(b, x, z - d / 2, w, d, h);
+      }
       z -= d + rr(2, 4);
     }
     for (let i = 0; i < 2; i++) tree(b, s * (HALF_ROAD + 2.9), -(i + 0.25 + rnd() * 0.4) * (L / 2), rr(0.9, 1.25));

@@ -1837,11 +1837,9 @@ function buildChaser(): VisualRig {
     b.add(sh.sphere, A, sx * 0.47, 0.735, 0, 0.21, 0.15, 0.23, 0, 0, -sx * 0.35);
     b.add(sh.sphere, E, sx * 0.575, 0.615, 0, 0.16, 0.045, 0.2, 0, 0, -sx * 0.75, false);
     b.add(sh.sphere, A, sx * 0.57, 0.64, 0, 0.15, 0.1, 0.185, 0, 0, -sx * 0.75);
-    spike(A, sx * 0.53, 0.87, 0.07, 0.05, 0.28, 0.55, -sx * 0.5);
   }
   b.add(sh.octa, R, 0, 0.5, -0.205, 0.05, 0.085, 0.03, 0, 0, 0, false); // roter Brust-Kern
   b.add(sh.cyl, E, 0, 0.78, 0, 0.16, 0.06, 0.14, 0, 0, 0, false); // Kragen
-  for (let i = 0; i < 3; i++) spike(E, 0, 0.36 + i * 0.14, 0.17 + i * 0.02, 0.035, 0.16, 1.2, 0, false); // Rücken-Grat
   const coreGlow = new THREE.Sprite(sh.glowMat);
   coreGlow.position.set(0, 0.5, -0.25);
   coreGlow.scale.set(0.26, 0.3, 1);
@@ -1856,12 +1854,10 @@ function buildChaser(): VisualRig {
   for (const sx of [-1, 1]) {
     b.add(sh.box, E, sx * 0.068, 0.052, -0.168, 0.15, 0.036, 0.05, 0, 0, sx * 0.42, false); // Brauen-V
     b.add(sh.box, R, sx * 0.07, 0.014, -0.182, 0.1, 0.022, 0.02, 0, 0, sx * 0.36, false); // Augenschlitze
-    spike(E, sx * 0.12, -0.13, -0.1, 0.035, 0.16, Math.PI, -sx * 0.35, false); // Wangen-Klingen
     // spitze Ohren/Finnen, nach hinten gezogen (Kante vorn in Stahlgrau)
-    spike(A, sx * 0.135, 0.19, 0.085, 0.052, 0.36, 0.72, -sx * 0.28);
-    spike(E, sx * 0.132, 0.165, 0.045, 0.03, 0.26, 0.72, -sx * 0.28, false);
+    spike(A, sx * 0.125, 0.25, 0.04, 0.062, 0.44, 0.3, -sx * 0.2); // hohe Fledermaus-Ohren (Vorlage)
+    spike(E, sx * 0.122, 0.21, 0.012, 0.034, 0.3, 0.3, -sx * 0.2, false);
   }
-  b.add(sh.cone, E, 0, 0.2, 0.1, 0.02, 0.3, 0.1, 1.05, 0, 0, false); // Mittelkamm
   spike(E, 0, -0.17, -0.12, 0.045, 0.1, Math.PI, 0, false); // Kinnspitze
   // Additiver Glow-Halo vor den Augen (ein Sprite, vom Helm verdeckt wenn man von hinten schaut)
   const eyeGlow = new THREE.Sprite(sh.glowMat);
@@ -1914,10 +1910,10 @@ function buildChaser(): VisualRig {
   // Umhang: große Stoffbahn von den Schultern nach unten, zerrissener/geschwungener Saum (Vertex-Welle)
   const cloak = new Cloth(
     [-1, -0.78, -0.52, -0.26, 0, 0.26, 0.52, 0.78, 1],
-    10,
-    1.32,
-    (v) => 0.36 + 0.22 * v - 0.05 * Math.sin(v * Math.PI),
-    [1.1, 0.9, 1.02, 0.82, 0.98, 0.8, 1.03, 0.88, 1.1],
+    11,
+    1.7,
+    (v) => 0.4 + 0.62 * v - 0.05 * Math.sin(v * Math.PI), // weit ausgestellt: von vorn hinter dem Körper sichtbar
+    [1.12, 0.84, 1.02, 0.78, 0.98, 0.74, 1.03, 0.82, 1.12],
     cs.cloak,
     null,
     0.022,
