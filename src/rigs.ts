@@ -2167,6 +2167,8 @@ function buildPowerup(kind: PowerId): THREE.Object3D {
     b.add('glow', 0x7fd4e8, sh.sphere, 0, 0.08, 0.15, 0.075, 0.075, 0.04, 0, 0, 0, true);
     b.add('glow', 0xffc93c, sh.cone, 0, -0.42, 0, 0.13, 0.26, 0.13, Math.PI, 0, 0);
     b.add('glow', 0xfff3a0, sh.cone, 0, -0.38, 0, 0.07, 0.16, 0.07, Math.PI, 0, 0);
+    b.add('toon', 0xffd166, sh.cyl, 0, 0.2, 0, 0.175, 0.04, 0.175); // Gold-Ring
+    for (const a of [0.9, 4.0]) b.add('glow', 0xffffff, sh.sphere, Math.sin(a) * 0.15, 0.1, Math.cos(a) * 0.15, 0.03, 0.12, 0.03); // Glanzstreifen
   } else if (kind === 'magnet') {
     // Hufeisen: Bogen oben, zwei Schenkel, silberne Pole
     const arc = new THREE.TorusGeometry(0.24, 0.1, 8, 18, Math.PI);
@@ -2176,6 +2178,12 @@ function buildPowerup(kind: PowerId): THREE.Object3D {
       b.add('toon', 0xe5e7eb, sh.cyl, sx * 0.24, -0.3, 0, 0.105, 0.14, 0.105, 0, 0, 0, true);
     }
     b.add('glow', 0xfff3a0, sh.bolt, 0, 0.1, 0.11, 1.6, 1.6, 1);
+    b.add('glow', 0xfff3a0, sh.bolt, 0, 0.1, -0.11, 1.6, 1.6, 1, 0, Math.PI, 0);
+    for (const sx of [-1, 1]) {
+      b.add('glow', 0xffffff, sh.sphere, sx * 0.2, 0.2, 0.09, 0.035, 0.09, 0.02, 0, 0, -sx * 0.5); // Glanz
+      // Funken zwischen den Polen
+      b.add('glow', 0x7fe3ff, sh.bolt, sx * 0.1, -0.36, 0, 1.0, 0.7, 1, 0, 0, sx * 1.2);
+    }
     arc.dispose();
   } else if (kind === 'shield') {
     // Wappen-Schild mit hellem Rand und Blitz
@@ -2188,6 +2196,7 @@ function buildPowerup(kind: PowerId): THREE.Object3D {
     b.add('toon', 0x0e7490, inner, 0, 0, 0, 1, 1, 1, 0, Math.PI, 0);
     b.add('glow', 0xffffff, sh.bolt, 0, 0.04, 0.075, 2.6, 2.6, 1);
     b.add('glow', 0xffffff, sh.bolt, 0, 0.04, -0.075, 2.6, 2.6, 1, 0, Math.PI, 0);
+    for (const sz of [-1, 1]) b.add('glow', 0xcffafe, sh.box, 0, 0.3, sz * 0.062, 0.52, 0.035, 0.01); // helle Oberkante
     outer.dispose();
     inner.dispose();
   } else {
@@ -2206,14 +2215,25 @@ function buildPowerup(kind: PowerId): THREE.Object3D {
   }
   instantiate(b.build(), spin);
 
-  // weicher Leucht-Hof in Typ-Farbe (dreht nicht mit)
-  const halo = new THREE.Mesh(
-    new THREE.CircleGeometry(0.62, 24),
-    new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }),
-  );
-  halo.position.z = -0.25;
-  halo.renderOrder = 1;
-  root.add(halo);
+  // Comic-Auftritt (dreht nicht mit): Zacken-Stern, weicher Lichthof und Lichtsäule in Typ-Farbe
+  const add = (geo: THREE.BufferGeometry, opacity: number, map: THREE.Texture | null, z: number): THREE.Mesh => {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, map, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    m.position.z = z;
+    m.renderOrder = 1;
+    root.add(m);
+    return m;
+  };
+  const star = new THREE.Shape();
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * TAU;
+    const r = k % 2 ? 0.5 : 0.78 + (k % 4 ? 0 : 0.1);
+    if (k === 0) star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  add(new THREE.ShapeGeometry(star), 0.22, null, -0.28);
+  add(new THREE.PlaneGeometry(1.9, 1.9), 0.75, glowTexture(), -0.25);
+  const beam = add(new THREE.PlaneGeometry(1.0, 5), 0.55, glowTexture(), -0.3);
+  beam.position.y = 1.6;
   return root;
 }
 
