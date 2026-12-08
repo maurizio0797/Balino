@@ -110,6 +110,10 @@ body {
 .pop-shield::before { background: #2563eb; }
 .pop-crash { color: #ff3b30; }
 .pop-crash::before { background: #fde047; }
+.pop-magnet { color: #fff; }
+.pop-magnet::before { background: #ef233c; }
+.pop-double { color: #ffc93c; }
+.pop-double::before { background: #a21caf; }
 
 /* ---- Zonen-Banner ---- */
 .zone-banner {

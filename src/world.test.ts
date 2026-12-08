@@ -20,7 +20,7 @@ vi.mock('./input', () => ({
 import { CFG } from './config';
 import { PATTERNS, validatePattern, validateAllPatterns, getGroundHeight, groundIsRamp, obstacles, type Pattern, type Obstacle } from './world';
 import { createPlayer, updatePlayer, type Player } from './player';
-import { checkCollision, resetChaser } from './collision';
+import { checkCollision, resetChaser, trackPasses, passes } from './collision';
 import type { VisualRig } from './rigs';
 
 const SPEEDS = [CFG.BASE_SPEED, 16, 20, 25, CFG.MAX_SPEED];
@@ -51,6 +51,7 @@ function train(lane: number, front: number, ramp = false, oncoming = false): Obs
     halfD: H.d / 2,
     phase: 0,
     ramp,
+    flags: 0,
   };
 }
 
@@ -265,5 +266,74 @@ describe('Bali auf Rampe und Dach (player + collision)', () => {
     expect(hits).toEqual([]);
     expect(p.y).toBeCloseTo(CFG.ROOF_H, 5);
     expect(p.state).toBe('roll');
+  });
+});
+
+// Task 9: Missions-Ereignisse beim Passieren (collision.trackPasses)
+describe('Passieren: dodge / barrierJump / gateRoll', () => {
+  const dt = 1 / 60;
+  const v = 15;
+  let p: Player;
+
+  function block(type: 'barrier' | 'gate', lane: number, front: number): Obstacle {
+    const x = lane * CFG.LANE_W;
+    const d = type === 'barrier' ? CFG.BARRIER.hit.d : CFG.GATE.d;
+    const y0 = type === 'barrier' ? 0 : CFG.GATE.hitMinY;
+    const y1 = type === 'barrier' ? CFG.BARRIER.hit.h : CFG.GATE.top;
+    return {
+      type, lane, z: front - d / 2, vz: 0, oncoming: false,
+      box: new THREE.Box3(new THREE.Vector3(x - 0.85, y0, front - d), new THREE.Vector3(x + 0.85, y1, front)),
+      s: 0, travel: 0, halfD: d / 2, phase: 0, ramp: false, flags: 0,
+    };
+  }
+  /** Läuft, bis alles hinter Bali liegt; `act` gibt bei Front-Abstand die Aktion vor. */
+  function runPast(act?: (front: number) => Action | null): string[] {
+    const hits: string[] = [];
+    let done = false;
+    for (let i = 0; i < 240; i++) {
+      move(v * dt);
+      const front = obstacles.length ? obstacles[0].box.max.z : 0;
+      const a = act ? act(front) : null;
+      if (a && !done) {
+        queue.push(a);
+        done = true;
+      }
+      updatePlayer(p, dt);
+      const h = checkCollision(p, false, false);
+      if (h !== 'none') hits.push(h);
+      trackPasses(p);
+    }
+    return hits;
+  }
+
+  beforeEach(() => {
+    obstacles.length = 0;
+    queue.length = 0;
+    resetChaser();
+    passes.dodge = passes.barrierJump = passes.gateRoll = 0;
+    p = createPlayer(rig);
+  });
+
+  it('Sprung über Barriere in der eigenen Spur: dodge + barrierJump', () => {
+    obstacles.push(block('barrier', 0, -12));
+    expect(runPast((f) => (f > -3.5 ? 'up' : null))).toEqual([]);
+    expect(passes).toEqual({ dodge: 1, barrierJump: 1, gateRoll: 0 });
+  });
+
+  it('Rolle unter Tor: dodge + gateRoll', () => {
+    obstacles.push(block('gate', 0, -12));
+    expect(runPast((f) => (f > -3 ? 'down' : null))).toEqual([]);
+    expect(passes).toEqual({ dodge: 1, barrierJump: 0, gateRoll: 1 });
+  });
+
+  it('Hindernis auf anderer Spur zählt nicht, getroffenes auch nicht', () => {
+    obstacles.push(block('barrier', 1, -12));
+    runPast();
+    expect(passes.dodge).toBe(0);
+    obstacles.length = 0;
+    obstacles.push(block('barrier', 0, -12));
+    const hits = runPast();
+    expect(hits[0]).toBe('crash');
+    expect(passes).toEqual({ dodge: 0, barrierJump: 0, gateRoll: 0 });
   });
 });

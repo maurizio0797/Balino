@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { CFG, type RigState } from './config';
 import type { SuitId } from './save';
 import { SUITS } from './economy';
+import type { PowerId } from './powerups';
 
 /** Naht für spätere .glb-Modelle (SPEC_V2 §5). */
 export interface VisualRig {
@@ -20,7 +21,8 @@ export interface AssetFactory {
   gate(): THREE.Object3D;
   train(): THREE.Object3D;
   coin(): THREE.Object3D;
-  powerup(): THREE.Object3D;
+  /** Pickup-Modell je Typ (Kind 'spin' dreht sich) */
+  powerup(kind: PowerId): THREE.Object3D;
 }
 
 // ---- Geteilte Geometrien (lazy, einmalig) ----
@@ -1545,30 +1547,228 @@ function buildCoin(): THREE.Object3D {
   return new THREE.Mesh(coinGeo, coinMat);
 }
 
-// ---- Power-Up: leuchtender goldener Blitz in einem Ring (nur 1 Instanz) ----
-function buildPowerup(): THREE.Object3D {
-  const C = CFG.COLORS;
+// ---- Power-Ups (Task 9): 4 Modelle, je Form + Farbe klar unterscheidbar ----
+// Toon + Outline über PartBuilder (geteilte Materialien, Vertex-Farben) -> je Modell 2–3 Draw-Calls.
+export const POWER_COLORS: Record<PowerId, number> = {
+  boost: 0xff6a1a, // Rakete orange-rot
+  magnet: 0xef233c, // Hufeisen rot
+  shield: 0x22d3ee, // Wappen cyan
+  double: 0xd946ef, // Doppel-Münze magenta
+};
+const PU_OW = 0.03;
+
+function shieldShape(w: number, h: number): THREE.Shape {
+  const s = new THREE.Shape();
+  s.moveTo(-w, h);
+  s.lineTo(w, h);
+  s.lineTo(w, h * 0.1);
+  s.quadraticCurveTo(w * 0.85, -h * 0.75, 0, -h * 1.2);
+  s.quadraticCurveTo(-w * 0.85, -h * 0.75, -w, h * 0.1);
+  s.lineTo(-w, h);
+  return s;
+}
+
+function buildPowerup(kind: PowerId): THREE.Object3D {
+  const sh = shared();
   const root = new THREE.Group();
+  root.name = 'powerup-' + kind;
   const spin = new THREE.Group();
   spin.name = 'spin';
   root.add(spin);
-  const ringMat = new THREE.MeshToonMaterial({ color: C.gold, emissive: C.gold, emissiveIntensity: 0.6 });
-  const boltMat = new THREE.MeshBasicMaterial({ color: 0xfff3a0 });
-  const glowMat = new THREE.MeshBasicMaterial({
-    color: C.gold,
-    transparent: true,
-    opacity: 0.28,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  spin.add(new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.07, 8, 32), ringMat));
-  spin.add(new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.1, 8, 32), shared().outline)); // Outline (Inverted Hull)
-  spin.add(new THREE.Mesh(new THREE.CircleGeometry(0.47, 28), glowMat));
-  const bolt = shared().bolt.clone();
-  bolt.scale(3.6, 3.6, 4);
-  bolt.translate(0, 0, -0.03);
-  spin.add(new THREE.Mesh(bolt, boltMat));
+  const b = new PartBuilder(PU_OW);
+  const col = POWER_COLORS[kind];
+
+  if (kind === 'boost') {
+    // Rakete: Rumpf, Spitze, 3 Flossen, Bullauge, Flamme
+    b.add('toon', col, sh.cyl, 0, 0, 0, 0.17, 0.5, 0.17, 0, 0, 0, true);
+    b.add('toon', 0xffd166, sh.cone, 0, 0.37, 0, 0.17, 0.24, 0.17, 0, 0, 0, true);
+    b.add('toon', 0xb3161c, sh.cyl, 0, -0.26, 0, 0.19, 0.06, 0.19, 0, 0, 0, true);
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * TAU;
+      b.add('toon', 0xd7261e, sh.box, Math.sin(a) * 0.2, -0.2, Math.cos(a) * 0.2, 0.04, 0.22, 0.14, 0, a, 0, true);
+    }
+    b.add('glow', 0x7fd4e8, sh.sphere, 0, 0.08, 0.15, 0.075, 0.075, 0.04, 0, 0, 0, true);
+    b.add('glow', 0xffc93c, sh.cone, 0, -0.42, 0, 0.13, 0.26, 0.13, Math.PI, 0, 0);
+    b.add('glow', 0xfff3a0, sh.cone, 0, -0.38, 0, 0.07, 0.16, 0.07, Math.PI, 0, 0);
+  } else if (kind === 'magnet') {
+    // Hufeisen: Bogen oben, zwei Schenkel, silberne Pole
+    const arc = new THREE.TorusGeometry(0.24, 0.1, 8, 18, Math.PI);
+    b.add('toon', col, arc, 0, 0.08, 0, 1, 1, 1, 0, 0, 0, true);
+    for (const sx of [-1, 1]) {
+      b.add('toon', col, sh.cyl, sx * 0.24, -0.08, 0, 0.1, 0.32, 0.1, 0, 0, 0, true);
+      b.add('toon', 0xe5e7eb, sh.cyl, sx * 0.24, -0.3, 0, 0.105, 0.14, 0.105, 0, 0, 0, true);
+    }
+    b.add('glow', 0xfff3a0, sh.bolt, 0, 0.1, 0.11, 1.6, 1.6, 1);
+    arc.dispose();
+  } else if (kind === 'shield') {
+    // Wappen-Schild mit hellem Rand und Blitz
+    const outer = new THREE.ExtrudeGeometry(shieldShape(0.34, 0.3), { depth: 0.1, bevelEnabled: false });
+    outer.translate(0, 0.05, -0.05);
+    const inner = new THREE.ExtrudeGeometry(shieldShape(0.25, 0.22), { depth: 0.02, bevelEnabled: false });
+    inner.translate(0, 0.06, 0.05);
+    b.add('toon', col, outer, 0, 0, 0, 1, 1, 1, 0, 0, 0, true);
+    b.add('toon', 0x0e7490, inner, 0, 0, 0);
+    b.add('toon', 0x0e7490, inner, 0, 0, 0, 1, 1, 1, 0, Math.PI, 0);
+    b.add('glow', 0xffffff, sh.bolt, 0, 0.04, 0.075, 2.6, 2.6, 1);
+    b.add('glow', 0xffffff, sh.bolt, 0, 0.04, -0.075, 2.6, 2.6, 1, 0, Math.PI, 0);
+    outer.dispose();
+    inner.dispose();
+  } else {
+    // 2x: zwei goldene Münzen im Magenta-Ring
+    const ring = new THREE.TorusGeometry(0.42, 0.06, 8, 28);
+    b.add('toon', col, ring, 0, 0, 0, 1, 1, 1, 0, 0, 0, true);
+    for (const sx of [-1, 1]) {
+      b.add('toon', CFG.COLORS.gold, sh.disc, sx * 0.12, sx * 0.04, sx * 0.03, 0.2, 0.06, 0.2, Math.PI / 2, 0, 0, true);
+      b.add('glow', CFG.COLORS.laneOrange, sh.bolt, sx * 0.12, sx * 0.04, sx * 0.03 + 0.035, 1.4, 1.4, 1);
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * TAU + 0.4;
+      b.add('glow', 0xfdf4ff, sh.octa, Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0, 0.06, 0.09, 0.06);
+    }
+    ring.dispose();
+  }
+  instantiate(b.build(), spin);
+
+  // weicher Leucht-Hof in Typ-Farbe (dreht nicht mit)
+  const halo = new THREE.Mesh(
+    new THREE.CircleGeometry(0.62, 24),
+    new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }),
+  );
+  halo.position.z = -0.25;
+  halo.renderOrder = 1;
+  root.add(halo);
   return root;
+}
+
+// ---- Power-Effekte an Bali (Task 9): Schild-Kuppel, Schockwelle, Magnet-Feld ----
+export interface PowerFx {
+  /** shield: 0 aus, 1 Power-Up-Schild, 2 Notfall-Schild; low = läuft gleich ab (blinkt) */
+  update(dt: number, shield: number, low: boolean, magnet: boolean): void;
+  /** Comic-Schockwelle (Schild schluckt einen Treffer) */
+  shock(): void;
+  reset(): void;
+}
+
+const SHOCK_T = 0.45;
+
+export function createPowerFx(root: THREE.Object3D): PowerFx {
+  const add = (c: number, o: number): THREE.MeshBasicMaterial =>
+    new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending });
+
+  // Kuppel: Füllung + Energie-Gitter (Kanten eines Ikosaeders) + Bodenring
+  const g = new THREE.Group();
+  g.position.set(0, 0.5, 0);
+  g.visible = false;
+  root.add(g);
+  const fillMat = add(0x22d3ee, 0.2);
+  fillMat.side = THREE.DoubleSide;
+  const fill = new THREE.Mesh(new THREE.SphereGeometry(0.92, 20, 14), fillMat);
+  fill.scale.set(1, 0.92, 1.05);
+  fill.renderOrder = 3;
+  g.add(fill);
+  const gridMat = new THREE.LineBasicMaterial({ color: 0xa5f3fc, transparent: true, opacity: 0.75, depthWrite: false });
+  const grid = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(0.94, 1)), gridMat);
+  grid.scale.copy(fill.scale);
+  grid.renderOrder = 3;
+  g.add(grid);
+  const rimMat = add(0x22d3ee, 0.7);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.05, 6, 32).rotateX(Math.PI / 2), rimMat);
+  rim.position.y = -0.46;
+  rim.renderOrder = 3;
+  g.add(rim);
+
+  // Schockwelle: flacher Ring + Blitzkugel
+  const ringMat = add(0xe0f2fe, 0);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.09, 6, 36).rotateX(Math.PI / 2), ringMat);
+  ring.position.y = 0.4;
+  ring.visible = false;
+  ring.renderOrder = 3;
+  root.add(ring);
+  const flashMat = add(0x7dd3fc, 0);
+  const flash = new THREE.Mesh(shared().sphere, flashMat);
+  flash.position.y = 0.55;
+  flash.visible = false;
+  flash.renderOrder = 3;
+  root.add(flash);
+
+  // Magnet: Bodenring + nach innen laufende Feld-Ringe
+  const magMat = add(POWER_COLORS.magnet, 0.55);
+  const magRing = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.045, 6, 32).rotateX(Math.PI / 2), magMat);
+  magRing.position.y = 0.08;
+  magRing.visible = false;
+  magRing.renderOrder = 3;
+  root.add(magRing);
+  const pullMat = add(0xff8fa3, 0);
+  const pull = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 6, 40).rotateX(Math.PI / 2), pullMat);
+  pull.position.y = 0.45;
+  pull.visible = false;
+  pull.renderOrder = 3;
+  root.add(pull);
+
+  let t = 0;
+  let shockT = 0;
+  let domeV = 0;
+  let magV = 0;
+  let kind = 1;
+
+  function update(dt: number, shield: number, low: boolean, magnet: boolean): void {
+    t += dt;
+    // Kuppel blendet weich ein/aus, Notfall-Schild leuchtend blau
+    if (shield > 0) kind = shield;
+    domeV = damp(domeV, shield > 0 ? 1 : 0, 1 - Math.exp(-12 * dt));
+    g.visible = domeV > 0.02;
+    if (g.visible) {
+      const em = kind === 2;
+      const blink = low && Math.sin(t * 26) < 0 ? 0.35 : 1;
+      const a = domeV * blink;
+      fillMat.color.setHex(em ? 0x2f6bff : 0x22d3ee);
+      gridMat.color.setHex(em ? 0x93c5fd : 0xa5f3fc);
+      rimMat.color.setHex(em ? 0x60a5fa : 0x22d3ee);
+      fillMat.opacity = (em ? 0.3 : 0.2) * a;
+      gridMat.opacity = (em ? 0.9 : 0.7) * a;
+      rimMat.opacity = 0.75 * a;
+      const pulse = 1 + Math.sin(t * 7) * 0.03;
+      g.scale.set(pulse * (0.6 + 0.4 * domeV), pulse * (0.6 + 0.4 * domeV), pulse * (0.6 + 0.4 * domeV));
+      grid.rotation.y = t * 0.8;
+    }
+    // Schockwelle
+    if (shockT > 0) {
+      shockT = Math.max(0, shockT - dt);
+      const k = 1 - shockT / SHOCK_T; // 0 -> 1
+      const e = 1 - (1 - k) * (1 - k);
+      ring.visible = flash.visible = shockT > 0;
+      ring.scale.set(0.6 + 4.4 * e, 1 + 2 * (1 - k), 0.6 + 4.4 * e);
+      ringMat.opacity = 0.95 * (1 - k);
+      flash.scale.setScalar(0.7 + 1.6 * e);
+      flashMat.opacity = 0.6 * (1 - k) * (1 - k);
+    }
+    // Magnet
+    magV = damp(magV, magnet ? 1 : 0, 1 - Math.exp(-10 * dt));
+    const mv = magV > 0.02;
+    magRing.visible = pull.visible = mv;
+    if (mv) {
+      magMat.opacity = 0.55 * magV;
+      const sc = 1 + Math.sin(t * 9) * 0.06;
+      magRing.scale.set(sc, 1, sc);
+      const f = (t * 2.2) % 1; // Feld-Ring läuft von außen nach innen
+      const r = 2.8 - 2.1 * f;
+      pull.scale.set(r, 1, r);
+      pullMat.opacity = 0.6 * magV * Math.sin(Math.PI * f);
+    }
+  }
+
+  function shock(): void {
+    shockT = SHOCK_T;
+  }
+
+  function reset(): void {
+    shockT = 0;
+    domeV = 0;
+    magV = 0;
+    g.visible = ring.visible = flash.visible = magRing.visible = pull.visible = false;
+  }
+
+  return { update, shock, reset };
 }
 
 export const proceduralFactory: AssetFactory = {

@@ -1,4 +1,5 @@
-// Kamera-Rig + Shake (Task 1), Hitstop (Task 4), Comic-Popups, Zonen-Banner, Speedlines (Task 8).
+// Kamera-Rig + Shake (Task 1), Hitstop (Task 4), Comic-Popups, Zonen-Banner, Speedlines (Task 8),
+// Missions-Toast + Turbo-FOV (Task 9).
 import * as THREE from 'three';
 import { CFG } from './config';
 
@@ -32,6 +33,7 @@ export function updateCamera(
   speed01: number,
   boost: boolean,
   groundY = 0,
+  extraFov = 0,
 ): void {
   const k = 1 - Math.exp(-CFG.CAM_DAMP * dt); // framerate-unabhaengiges Damping
 
@@ -40,7 +42,7 @@ export function updateCamera(
   camY += (ty - camY) * k;
 
   const s = speed01 < 0 ? 0 : speed01 > 1 ? 1 : speed01;
-  const fovTarget = CFG.FOV_BASE + (CFG.FOV_MAX - CFG.FOV_BASE) * s + (boost ? CFG.FOV_BOOST : 0);
+  const fovTarget = CFG.FOV_BASE + (CFG.FOV_MAX - CFG.FOV_BASE) * s + (boost ? CFG.FOV_BOOST : 0) + extraFov;
   fov += (fovTarget - fov) * k;
   if (Math.abs(cam.fov - fov) > 0.001) {
     cam.fov = fov;
@@ -95,7 +97,7 @@ export function resetFx(): void {
 }
 
 // ---- Comic-Popups (SPEC_V2 §6.6): gepoolte DOM-Elemente, Stil je Wort in style.css ----
-export type PopWord = 'ZAP!' | 'WHOOSH!' | 'BOOST!' | 'SHIELD!' | 'CRASH!';
+export type PopWord = 'ZAP!' | 'WHOOSH!' | 'BOOST!' | 'SHIELD!' | 'CRASH!' | 'MAGNET!' | '2X!';
 const POP_POOL = 4;
 const pops: HTMLDivElement[] = [];
 const popAnims: (Animation | null)[] = [];
@@ -106,6 +108,8 @@ const POP_CLASS: Record<PopWord, string> = {
   'BOOST!': 'pop pop-boost',
   'SHIELD!': 'pop pop-shield',
   'CRASH!': 'pop pop-crash',
+  'MAGNET!': 'pop pop-magnet',
+  '2X!': 'pop pop-double',
 };
 // Keyframes einmalig (keine Allocations pro Popup); --r/--dx variieren über CSS-Variablen
 const POP_KF: Keyframe[] = [
@@ -184,7 +188,7 @@ export function banner(name: string, zone: number): void {
 let speedEl: HTMLDivElement | null = null;
 let speedLast = -1;
 
-export function updateSpeedlines(speed01: number, boost: boolean): void {
+export function updateSpeedlines(speed01: number, boost: boolean, turbo = false): void {
   if (!speedEl) {
     const root = uiRoot();
     if (!root) return;
@@ -193,11 +197,86 @@ export function updateSpeedlines(speed01: number, boost: boolean): void {
     root.prepend(speedEl);
   }
   let a = boost ? 1 : (speed01 - 0.5) * 2;
-  a = a < 0 ? 0 : a > 1 ? 1 : a;
+  if (turbo) a = 1.6; // Headstart: dichter und kräftiger
+  a = a > 1.6 ? 1.6 : a;
+  a = a < 0 ? 0 : a;
   const q = Math.round(a * 20) / 20; // DOM nur bei Änderung anfassen
   if (q !== speedLast) {
     speedLast = q;
-    speedEl.style.opacity = q === 0 ? '0' : (0.25 + 0.75 * q).toFixed(2);
+    speedEl.style.opacity = q === 0 ? '0' : Math.min(1, 0.25 + 0.75 * q).toFixed(2);
+    // Turbo: freie Mitte kleiner -> Linien reichen weit ins Bild
+    const mask = q > 1 ? 'radial-gradient(ellipse 48% 44% at 50% 46%, transparent 30%, #000 100%)' : '';
+    speedEl.style.maskImage = mask;
+    speedEl.style.setProperty('-webkit-mask-image', mask);
     speedEl.classList.toggle('on', q > 0);
+  }
+}
+
+// ---- Missions-Toast (Task 9, finales Design in Task 10): gepoolt, stapelt bis zu 3 ----
+const TOAST_POOL = 3;
+const toasts: HTMLDivElement[] = [];
+const toastAnims: (Animation | null)[] = [];
+let toastHead = 0;
+const TOAST_KF: Keyframe[] = [
+  { opacity: 0, transform: 'translateX(-50%) translateY(-24px) rotate(-2deg) scale(0.7)' },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1.06)', offset: 0.08 },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1)', offset: 0.14 },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1)', offset: 0.86 },
+  { opacity: 0, transform: 'translateX(-50%) translateY(-14px) rotate(-2deg) scale(0.95)' },
+];
+const TOAST_OPTS: KeyframeAnimationOptions = { duration: 2400, easing: 'ease-out' };
+
+/** Comic-Toast oben: `title` klein (z. B. MISSION!), `text` groß, `reward` rechts (leer = keiner). */
+export function toast(title: string, text: string, reward: string, color = '#fde047'): void {
+  if (!toasts.length) {
+    const root = uiRoot();
+    if (!root) return;
+    for (let i = 0; i < TOAST_POOL; i++) {
+      const el = document.createElement('div');
+      el.style.cssText =
+        'position:absolute;left:50%;opacity:0;pointer-events:none;white-space:nowrap;' +
+        'padding:6px 12px 7px;border:3px solid #111;box-shadow:4px 4px 0 #111;color:#111;' +
+        'font:900 15px/1.15 system-ui,sans-serif;display:flex;align-items:center;gap:10px;z-index:5';
+      const l = document.createElement('div');
+      const t = document.createElement('div');
+      t.style.cssText = 'font-size:11px;letter-spacing:2px;color:#fff;background:#111;padding:0 6px;display:inline-block';
+      const m = document.createElement('div');
+      l.append(t, m);
+      const r = document.createElement('div');
+      r.style.cssText =
+        'font-size:22px;color:#ffc93c;-webkit-text-stroke:1.5px #111;paint-order:stroke fill;text-shadow:2px 2px 0 #111';
+      el.append(l, r);
+      root.appendChild(el);
+      toasts.push(el);
+      toastAnims.push(null);
+    }
+  }
+  // freien Platz suchen (sonst ältesten ersetzen)
+  let i = toastHead;
+  for (let k = 0; k < TOAST_POOL; k++) {
+    const a = toastAnims[k];
+    if (!a || a.playState !== 'running') {
+      i = k;
+      break;
+    }
+  }
+  toastHead = (i + 1) % TOAST_POOL;
+  const el = toasts[i];
+  el.style.top = 22 + i * 7.5 + '%';
+  el.style.background = color;
+  const l = el.firstChild as HTMLDivElement;
+  (l.firstChild as HTMLDivElement).textContent = title;
+  (l.lastChild as HTMLDivElement).textContent = text;
+  (el.lastChild as HTMLDivElement).textContent = reward;
+  const a = toastAnims[i];
+  if (a) a.cancel();
+  toastAnims[i] = el.animate(TOAST_KF, TOAST_OPTS);
+}
+
+export function clearToasts(): void {
+  for (let i = 0; i < toastAnims.length; i++) {
+    const a = toastAnims[i];
+    if (a) a.cancel();
+    toastAnims[i] = null;
   }
 }
