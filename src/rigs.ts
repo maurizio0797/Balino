@@ -1,6 +1,7 @@
-// VisualRig + AssetFactory, prozedurale Modelle (SPEC §11, SPEC_V2 §5). Toon-Gradient/Krümmung folgen in Task 8.
+// VisualRig + AssetFactory, prozedurale Modelle (SPEC §11, SPEC_V2 §5), Toon-Gradient + Horizont-Krümmung (Task 8).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CFG, type RigState } from './config';
 import type { SuitId } from './save';
 import { SUITS } from './economy';
@@ -74,6 +75,73 @@ function shared(): Shared {
     outline: new THREE.MeshBasicMaterial({ color: CFG.COLORS.nose, side: THREE.BackSide }),
   };
   return S;
+}
+
+// ---- Toon-Gradient (SPEC_V2 §6.1): 4 Stufen, NearestFilter, von allen Toon-Materialien geteilt ----
+let gradient: THREE.DataTexture | null = null;
+
+export function toonGradient(): THREE.DataTexture {
+  if (gradient) return gradient;
+  const steps = [0.35, 0.6, 0.85, 1.0];
+  const d = new Uint8Array(4 * 4);
+  for (let i = 0; i < 4; i++) {
+    const v = Math.round(steps[i] * 255);
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v;
+    d[i * 4 + 3] = 255;
+  }
+  gradient = new THREE.DataTexture(d, 4, 1, THREE.RGBAFormat);
+  gradient.minFilter = THREE.NearestFilter;
+  gradient.magFilter = THREE.NearestFilter;
+  gradient.generateMipmaps = false;
+  gradient.needsUpdate = true;
+  return gradient;
+}
+
+// ---- Horizont-Krümmung (SPEC_V2 §6.2): rein im Vertex-Shader, Logik bleibt gerade ----
+/** Geteiltes Uniform: x = Seitenkurve (wird von world.ts animiert), y = Abfall zum Horizont. */
+export const CURVE = { uBend: { value: new THREE.Vector2(0, CFG.BEND_Y) } };
+
+const CURVE_HEAD = 'uniform vec2 uBend;\n';
+function curveBody(maxDist: number): string {
+  const cz = maxDist > 0 ? `max(min(0.0, mvPosition.z), ${(-maxDist).toFixed(1)})` : 'min(0.0, mvPosition.z)';
+  return (
+    '#include <project_vertex>\n' +
+    `float cz = ${cz};\n` +
+    'mvPosition.y -= uBend.y * cz * cz;\n' +
+    'mvPosition.x += uBend.x * cz * cz;\n' +
+    'gl_Position = projectionMatrix * mvPosition;\n'
+  );
+}
+
+/**
+ * Hängt die Krümmung hinter `#include <project_vertex>` (idempotent).
+ * `maxDist` > 0 deckelt die Tiefe (ferne Kulisse/Wolken sollen nicht unter den Horizont sacken).
+ */
+export function applyCurve(mat: THREE.Material, maxDist = 0): void {
+  if (mat.userData.curved) return;
+  mat.userData.curved = true;
+  const body = curveBody(maxDist);
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uBend = CURVE.uBend;
+    sh.vertexShader = CURVE_HEAD + sh.vertexShader.replace('#include <project_vertex>', body);
+  };
+  mat.customProgramCacheKey = () => 'curve' + maxDist;
+  mat.needsUpdate = true;
+}
+
+/** Gradient-Map auf Toon-Materialien, Krümmung auf alle Materialien, Frustum-Culling aus (Krümmung verschiebt Vertices). */
+export function toonify(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.frustumCulled = false;
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    for (const mat of mats) {
+      const t = mat as THREE.MeshToonMaterial;
+      if (t.isMeshToonMaterial && !t.gradientMap) t.gradientMap = toonGradient();
+      applyCurve(mat);
+    }
+  });
 }
 
 const TAU = Math.PI * 2;
@@ -230,6 +298,7 @@ class ParticlePool {
     readonly n: number,
     private readonly puff: boolean, // true: wächst und schrumpft (Rauch), sonst schrumpft (Trail)
   ) {
+    applyCurve(mat); // Partikel/Trails krümmen mit (hängen erst später in der Szene)
     this.mesh = new THREE.InstancedMesh(geo, mat, n);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -752,8 +821,9 @@ function buildBali(): VisualRig {
     emitTrails(dt, state, s01);
 
     // Blob-Schatten: Root-Transform (Höhe, Banking, Squash) kompensieren -> bleibt flach am Boden
+    // (Boden = userData.groundY: Straße 0, Rampe/Zugdach höher; setzt player.ts)
     const rz = root.rotation.z;
-    const h = root.position.y;
+    const h = root.position.y - ((root.userData.groundY as number | undefined) ?? 0);
     const oy = -h + 0.015;
     shadowMesh.position.set((oy * Math.sin(rz)) / root.scale.x, (oy * Math.cos(rz)) / root.scale.y, 0);
     shadowMesh.rotation.set(0, 0, -rz);
@@ -778,26 +848,92 @@ function buildBali(): VisualRig {
   return { root, update, setSuit };
 }
 
-// ---- Hindernis-Modelle (Task 3) ----
-// Jedes Modell wird einmal pro Material zu einer Geometrie verschmolzen (wenige Draw-Calls);
-// die Factory liefert je Aufruf eine neue Gruppe, die diese Geometrien/Materialien teilt.
+// ---- Hindernis-Modelle (Task 3, veredelt in Task 8) ----
+// Alle Teile tragen Vertex-Farben und werden je Material-Art zu EINER Geometrie verschmolzen
+// (Toon, Leuchten, Glas, Laser + eine Outline-Hülle) -> wenige Draw-Calls pro Hindernis.
+
+type PartKind = 'toon' | 'glow' | 'glass' | 'laser';
 
 interface MergedPart {
   geo: THREE.BufferGeometry;
   mat: THREE.Material;
 }
 
-class MergeBuilder {
-  private readonly lists = new Map<THREE.Material, THREE.BufferGeometry[]>();
+/** Geteilte Materialien aller Hindernisse/Rampen/Deko (Vertex-Farben statt vieler Materialien). */
+export interface PartMats {
+  toon: THREE.MeshToonMaterial;
+  glow: THREE.MeshBasicMaterial;
+  glass: THREE.MeshBasicMaterial;
+  laser: THREE.MeshBasicMaterial;
+}
+let PM: PartMats | null = null;
+
+export function partMats(): PartMats {
+  if (PM) return PM;
+  PM = {
+    toon: new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: toonGradient() }),
+    glow: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }),
+    glass: new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+    // Laser-Gitter: Deckkraft pulsiert (world.ts), alle Barrieren im Gleichtakt
+    laser: new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  };
+  return PM;
+}
+
+function paint(g: THREE.BufferGeometry, color: number): void {
+  _bc.set(color);
+  const n = g.getAttribute('position').count;
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    arr[i * 3] = _bc.r;
+    arr[i * 3 + 1] = _bc.g;
+    arr[i * 3 + 2] = _bc.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+}
+
+/** Sammelt eingefärbte Teile je Material-Art + Outline-Hülle (Inverted Hull, absolute Dicke `ow`). */
+export class PartBuilder {
+  private readonly lists: Record<PartKind, THREE.BufferGeometry[]> = { toon: [], glow: [], glass: [], laser: [] };
+  private readonly hull: THREE.BufferGeometry[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
   private readonly p = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
+  constructor(private readonly ow = 0) {}
 
+  private place(geo: THREE.BufferGeometry, grow: number, xf: number[]): THREE.BufferGeometry {
+    const h = halfOf(geo);
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    g.deleteAttribute('uv');
+    this.e.set(xf[6], xf[7], xf[8]);
+    this.q.setFromEuler(this.e);
+    this.p.set(xf[0], xf[1], xf[2]);
+    this.s.set(xf[3] + grow / h.x, xf[4] + grow / h.y, xf[5] + grow / h.z);
+    g.applyMatrix4(this.m.compose(this.p, this.q, this.s));
+    return g;
+  }
+
+  /** Teil hinzufügen. `outline` nur für Toon-Teile sinnvoll (Kulisse: false). */
   add(
+    kind: PartKind,
+    color: number,
     geo: THREE.BufferGeometry,
-    mat: THREE.Material,
     x: number,
     y: number,
     z: number,
@@ -807,29 +943,38 @@ class MergeBuilder {
     rx = 0,
     ry = 0,
     rz = 0,
-  ): void {
-    const g = geo.clone();
-    this.e.set(rx, ry, rz);
-    this.q.setFromEuler(this.e);
-    this.p.set(x, y, z);
-    this.s.set(sx, sy, sz);
-    g.applyMatrix4(this.m.compose(this.p, this.q, this.s));
-    let list = this.lists.get(mat);
-    if (!list) {
-      list = [];
-      this.lists.set(mat, list);
-    }
-    list.push(g);
+    outline = false,
+  ): this {
+    const xf = [x, y, z, sx, sy, sz, rx, ry, rz];
+    const g = this.place(geo, 0, xf);
+    paint(g, color);
+    this.lists[kind].push(g);
+    if (outline && this.ow > 0) this.hull.push(this.place(geo, this.ow, xf));
+    return this;
   }
 
+  /** Verschmilzt alles; leere Arten fallen weg. Outline nutzt das geteilte Hüllen-Material. */
   build(): MergedPart[] {
+    const pm = partMats();
     const out: MergedPart[] = [];
-    this.lists.forEach((list, mat) => {
+    (Object.keys(this.lists) as PartKind[]).forEach((k) => {
+      const list = this.lists[k];
+      if (!list.length) return;
       const geo = mergeGeometries(list);
       if (!geo) throw new Error('rigs: mergeGeometries fehlgeschlagen');
       for (const g of list) g.dispose();
-      out.push({ geo, mat });
+      geo.computeBoundingSphere();
+      out.push({ geo, mat: pm[k] });
+      list.length = 0;
     });
+    if (this.hull.length) {
+      for (const g of this.hull) g.deleteAttribute('normal');
+      const geo = mergeGeometries(this.hull);
+      if (!geo) throw new Error('rigs: Outline-Merge fehlgeschlagen');
+      for (const g of this.hull) g.dispose();
+      out.push({ geo, mat: shared().outline });
+      this.hull.length = 0;
+    }
     return out;
   }
 }
@@ -843,140 +988,194 @@ interface ObstacleShared {
   gate: MergedPart[];
   train: MergedPart[];
   trainOncoming: MergedPart[];
+  ramp: MergedPart[];
 }
 let OS: ObstacleShared | null = null;
+
+const OUTLINE_W = 0.035; // Hindernis-Outline (≈ 1.04 bei Spurbreite)
 
 function obstacleShared(): ObstacleShared {
   if (OS) return OS;
   const sh = shared();
   const C = CFG.COLORS;
-  const toon = (color: number, emissive = 0, ei = 0): THREE.MeshToonMaterial =>
-    new THREE.MeshToonMaterial({ color, emissive, emissiveIntensity: ei });
-  const glow = (color: number, opacity: number): THREE.MeshBasicMaterial =>
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
-
-  const metal = toon(C.metal);
-  const white = toon(C.towerLight);
-  const cyan = toon(C.laneBlue, C.laneBlue, 1.1);
-  const orange = toon(C.laneOrange, C.laneOrange, 0.9);
-  const green1 = toon(C.green1, C.green1, 0.15);
-  const green2 = toon(C.green2);
-  const neonGreen = toon(0x6dff7a, 0x3fff5a, 0.9);
-  const gold = toon(C.baliGold, C.baliGold, 0.3);
-  const trainWhite = toon(C.trainWhite);
-  const glass = toon(C.glass, C.glass, 0.25);
-  const warn = toon(C.warnRed, C.warnRed, 1.0);
-  const headlight = toon(C.headlight, C.headlight, 1.6);
-  const cyanHalo = glow(C.laneBlue, 0.32);
-  const greenCurtain = glow(0x6dff7a, 0.28);
-  const underGlow = glow(C.laneBlue, 0.4);
-  const beamGlow = glow(C.headlight, 0.3);
+  const METAL = C.metal;
+  const BLACK = 0x111111;
+  const YELLOW = 0xfacc15;
+  const LASER = 0xff2d55;
+  const HB = C.hoverBlue;
 
   const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  // Capsule entlang z: Radius 1, Mittelteil 10 -> Gesamtlänge 12
-  const capsule = new THREE.CapsuleGeometry(1, 10, 6, 18).rotateX(Math.PI / 2);
 
-  // ---- Barriere: zwei Pfosten + Energie-Balken (sichtbar 2.0 × 0.8 × 0.4) ----
+  // ---- Barriere: Laser-Gitter zwischen zwei Emitter-Pfosten (sichtbar 2.0 × 0.8 × 0.4) ----
   const BV = CFG.BARRIER.vis;
   const px = BV.w / 2 - 0.08;
-  const b = new MergeBuilder();
+  const b = new PartBuilder(OUTLINE_W);
   for (const s of [-1, 1]) {
-    b.add(sh.box, metal, s * px, 0.03, 0, 0.26, 0.06, BV.d); // Fuß
-    b.add(sh.cyl, metal, s * px, BV.h / 2, 0, 0.075, BV.h - 0.06, 0.075); // Pfosten
-    b.add(sh.cyl, orange, s * px, 0.25, 0, 0.1, 0.07, 0.1); // Emitter-Ringe
-    b.add(sh.cyl, orange, s * px, 0.56, 0, 0.1, 0.07, 0.1);
-    b.add(sh.sphere, orange, s * px, BV.h - 0.07, 0, 0.09); // leuchtende Kappe
+    b.add('toon', METAL, sh.box, s * px, 0.04, 0, 0.3, 0.08, BV.d, 0, 0, 0, true); // Fuß
+    b.add('toon', 0x3b4458, sh.box, s * px, BV.h / 2, 0, 0.16, BV.h, 0.2, 0, 0, 0, true); // Pfosten
+    for (const y of [0.18, 0.38, 0.58]) b.add('glow', C.laneOrange, sh.box, s * (px - 0.085), y, 0, 0.02, 0.06, 0.12); // Emitter
+    b.add('glow', C.laneOrange, sh.sphere, s * px, BV.h + 0.02, 0, 0.09);
   }
-  const beamW = 2 * px - 0.1;
-  b.add(sh.box, cyan, 0, 0.56, 0, beamW, 0.15, 0.09); // Haupt-Energiebalken (Oberkante ≈ Hitbox 0.65)
-  b.add(sh.box, cyan, 0, 0.25, 0, beamW, 0.06, 0.05);
-  b.add(sh.box, orange, 0, 0.4, 0, beamW, 0.025, 0.03);
-  b.add(sh.box, cyanHalo, 0, 0.45, 0, beamW, 0.42, 0.26); // Glow-Hülle
+  // Warnstreifen am Oberholm
+  const railW = 2 * px;
+  b.add('toon', BLACK, sh.box, 0, BV.h - 0.04, 0, railW, 0.08, 0.1, 0, 0, 0, true);
+  for (let i = 0; i < 7; i++) {
+    const x = -railW / 2 + (i + 0.5) * (railW / 7);
+    b.add('toon', YELLOW, sh.box, x, BV.h - 0.04, 0, railW / 14, 0.085, 0.105, 0, 0, 0.5);
+  }
+  // Gitter: 3 Laser waagrecht + Senkrechte + zartes Feld
+  const gw = 2 * px - 0.18;
+  for (const y of [0.18, 0.38, 0.58]) b.add('laser', LASER, sh.box, 0, y, 0, gw, 0.045, 0.045);
+  for (let i = 1; i < 6; i++) b.add('laser', 0xff8fab, sh.box, -gw / 2 + (i * gw) / 6, 0.38, 0, 0.025, 0.46, 0.025);
+  b.add('laser', 0xff6b8b, plane, 0, 0.38, 0, gw, 1, 0.46, Math.PI / 2);
 
-  // ---- Tor: hoher Torbogen, Balken-Unterkante 0.70, Wand bis 3.0 -> drunter durchrollen ----
+  // ---- Tor: Ranken-Torbogen, Rollbalken mit Warnstreifen (Unterkante 0.70), Wand bis 3.0 ----
   const G = CFG.GATE;
   const gx = 1.03;
-  const g = new MergeBuilder();
+  const g = new PartBuilder(OUTLINE_W);
   for (const s of [-1, 1]) {
-    g.add(sh.box, metal, s * gx, 0.04, 0, 0.36, 0.08, 0.42); // Sockel
-    g.add(sh.cyl, white, s * gx, G.top / 2 + 0.05, 0, 0.11, G.top + 0.1, 0.11); // Säule
-    g.add(sh.cyl, cyan, s * gx, G.top / 2 + 0.05, 0.1, 0.025, G.top - 0.3, 0.025); // Neon-Ader
+    g.add('toon', METAL, sh.box, s * gx, 0.05, 0, 0.38, 0.1, 0.44, 0, 0, 0, true); // Sockel
+    g.add('toon', C.towerLight, sh.cyl, s * gx, G.top / 2 + 0.05, 0, 0.12, G.top + 0.1, 0.12, 0, 0, 0, true); // Säule
+    g.add('glow', C.laneBlue, sh.cyl, s * gx, G.top / 2 + 0.05, 0.11, 0.025, G.top - 0.3, 0.025); // Neon-Ader
   }
-  g.add(sh.box, white, 0, G.top + 0.05, 0, 2 * gx + 0.3, 0.22, 0.34); // Kopfbalken
-  g.add(sh.box, cyan, 0, G.top - 0.09, 0.0, 2 * gx - 0.1, 0.05, 0.2);
-  // Rollbalken: sichtbare Unterkante exakt G.visBottom
-  const barH = 0.24;
-  g.add(sh.box, neonGreen, 0, G.visBottom + barH / 2, 0, 2 * gx - 0.08, barH, G.d);
-  g.add(sh.box, cyan, 0, G.visBottom + 0.015, 0, 2 * gx - 0.08, 0.03, G.d + 0.04); // leuchtende Unterkante
-  // Energie-Vorhang zwischen Balken und Kopf (die "Wand": nicht drüberspringen)
+  g.add('toon', C.towerLight, sh.box, 0, G.top + 0.06, 0, 2 * gx + 0.34, 0.24, 0.36, 0, 0, 0, true); // Kopfbalken
+  g.add('glow', C.laneBlue, sh.box, 0, G.top - 0.09, 0, 2 * gx - 0.1, 0.05, 0.2);
+  // Rollbalken: sichtbare Unterkante exakt G.visBottom, gelb-schwarz geschert
+  const barH = 0.26;
+  const barW = 2 * gx - 0.1;
+  g.add('toon', BLACK, sh.box, 0, G.visBottom + barH / 2, 0, barW, barH, G.d, 0, 0, 0, true);
+  const nStripe = 8;
+  for (let i = 0; i < nStripe; i++) {
+    const x = -barW / 2 + (i + 0.5) * (barW / nStripe);
+    g.add('toon', YELLOW, sh.box, x, G.visBottom + barH / 2, 0, barW / nStripe / 2.1, barH * 0.98, G.d + 0.01, 0, 0, 0.55);
+  }
+  g.add('glow', C.laneBlue, sh.box, 0, G.visBottom + 0.012, 0, barW, 0.024, G.d + 0.04); // leuchtende Unterkante
+  // Energie-Vorhang über dem Balken (die "Wand": nicht drüberspringen)
   const curBot = G.visBottom + barH;
   const curTop = G.top - 0.12;
-  g.add(sh.box, greenCurtain, 0, (curBot + curTop) / 2, 0, 2 * gx - 0.12, curTop - curBot, 0.05);
-  g.add(sh.box, green2, 0, 1.75, 0, 2 * gx - 0.1, 0.06, 0.08);
-  g.add(sh.box, green2, 0, 2.4, 0, 2 * gx - 0.1, 0.06, 0.08);
-  // Ranken: Blattkugeln an Säulen und Kopfbalken, ein paar goldene Blüten
+  g.add('glass', 0x6dff7a, sh.box, 0, (curBot + curTop) / 2, 0, barW - 0.02, curTop - curBot, 0.04);
+  for (const y of [1.6, 2.25]) g.add('glow', 0x6dff7a, sh.box, 0, y, 0, barW - 0.02, 0.04, 0.06);
+  // Blatt-Cluster an Säulen und Kopfbalken + Blüten
+  const leaf = [C.green1, C.green2, 0x4ade80];
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 7; i++) {
-      const y = 0.35 + i * 0.4;
+    for (let i = 0; i < 6; i++) {
+      const y = 0.45 + i * 0.47;
       const a = i * 1.9 + (s > 0 ? 0.8 : 0);
-      g.add(sh.sphere, i % 2 ? green2 : green1, s * gx + Math.cos(a) * 0.12, y, Math.sin(a) * 0.12, 0.11, 0.09, 0.11);
-      g.add(sh.sphere, green1, s * gx + Math.cos(a + 1.4) * 0.16, y + 0.17, Math.sin(a + 1.4) * 0.16, 0.12, 0.04, 0.08, 0, a, 0.5);
+      g.add('toon', leaf[i % 3], sh.dodeca, s * gx + Math.cos(a) * 0.13, y, Math.sin(a) * 0.13, 0.17, 0.14, 0.15, a, a, 0, true);
+      g.add('toon', leaf[(i + 1) % 3], sh.dodeca, s * gx + Math.cos(a + 2) * 0.15, y + 0.2, Math.sin(a + 2) * 0.15, 0.12, 0.1, 0.12, a, 0, a, true);
     }
-    g.add(sh.sphere, gold, s * (gx + 0.05), 1.3, 0.14, 0.06);
+    g.add('glow', 0xfde047, sh.sphere, s * (gx + 0.12), 1.35, 0.14, 0.06);
+    g.add('glow', 0xf472b6, sh.sphere, s * (gx + 0.1), 2.3, -0.12, 0.055);
   }
-  for (let i = 0; i < 9; i++) {
-    const x = -gx + (i / 8) * 2 * gx;
-    g.add(sh.sphere, i % 2 ? green1 : green2, x, G.top + 0.2, (i % 3) * 0.06 - 0.06, 0.15, 0.11, 0.15);
-    if (i % 2 === 1) {
-      // herabhängende Ranke (bleibt oberhalb der Hitbox-Unterkante -> rein optisch)
-      g.add(sh.sphere, green1, x, G.top - 0.18, 0.12, 0.07, 0.12, 0.07);
-      g.add(sh.sphere, green2, x + 0.04, G.top - 0.38, 0.12, 0.06, 0.1, 0.06);
-    }
+  for (let i = 0; i < 7; i++) {
+    const x = -gx - 0.05 + (i / 6) * (2 * gx + 0.1);
+    g.add('toon', leaf[i % 3], sh.dodeca, x, G.top + 0.2, (i % 3) * 0.07 - 0.07, 0.24, 0.12, 0.22, i, i * 0.7, 0, true);
+    if (i % 2 === 1) g.add('toon', leaf[(i + 1) % 3], sh.dodeca, x + 0.05, G.top - 0.12, 0.17, 0.1, 0.16, 0.1, 0, i, 0, true);
   }
-  g.add(sh.sphere, gold, -0.3, G.top + 0.3, 0.1, 0.07);
-  g.add(sh.sphere, gold, 0.55, G.top + 0.28, -0.08, 0.07);
+  g.add('glow', 0xfde047, sh.sphere, -0.3, G.top + 0.28, 0.12, 0.06);
+  g.add('glow', 0xf472b6, sh.sphere, 0.55, G.top + 0.27, -0.1, 0.06);
 
-  // ---- Zug: heller abgerundeter Hover-Wagen (sichtbar 2.0 × 3.0 × 12) ----
+  // ---- Hover-Zug (sichtbar 2.0 × 3.0 × 12): flaches, begehbares Dach auf ROOF_H ----
   const TV = CFG.TRAIN.vis;
-  const hover = 0.36; // Bodenabstand des Wagenkörpers
-  const ry = (TV.h - hover) / 2; // Halbhöhe Körper
-  const cy = hover + ry;
+  const hover = 0.36;
+  const bodyH = CFG.ROOF_H - hover;
+  const cy = hover + bodyH / 2;
   const half = TV.d / 2;
-  const t = new MergeBuilder();
-  t.add(capsule, trainWhite, 0, cy, 0, TV.w / 2, ry, 1);
-  // Glasband an beiden Seiten + Frontscheiben an beiden Enden
-  t.add(sh.box, glass, 0, cy + 0.42, 0, TV.w + 0.04, 0.46, TV.d - 2.4);
-  t.add(sh.sphere, glass, 0, cy + 0.42, half - 1, 0.78, 0.42, 1.02);
-  t.add(sh.sphere, glass, 0, cy + 0.42, -(half - 1), 0.78, 0.42, 1.02);
-  // Zierstreifen
-  t.add(sh.box, cyan, 0, cy - 0.35, 0, TV.w + 0.03, 0.07, TV.d - 2.2);
-  // Unterseite + leuchtende Schwebe-Kufen
-  t.add(sh.box, metal, 0, hover + 0.14, 0, TV.w * 0.78, 0.22, TV.d - 2.0);
-  for (const z of [-3.6, 0, 3.6]) t.add(sh.cyl, cyan, 0, hover - 0.02, z, 0.55, 0.06, 0.55);
-  t.add(sh.box, cyan, 0, hover + 0.02, 0, TV.w * 0.6, 0.04, TV.d - 2.6);
-  t.add(plane, underGlow, 0, 0.03, 0, TV.w * 0.95, 1, TV.d - 1);
-  // kleine Positionslichter an beiden Enden
+  const bodyGeo = new RoundedBoxGeometry(TV.w, bodyH, TV.d, 2, 0.4);
+  const t = new PartBuilder(0.045);
+  t.add('toon', C.trainWhite, bodyGeo, 0, cy, 0, 1, 1, 1, 0, 0, 0, true);
+  // Schürze + blaue Zierlinie
+  t.add('toon', 0xdde5ee, sh.box, 0, hover + 0.3, 0, TV.w + 0.02, 0.36, TV.d - 0.9);
+  t.add('glow', HB, sh.box, 0, hover + 0.52, 0, TV.w + 0.04, 0.07, TV.d - 0.8);
+  // Abgesetzte Fenster mit Rahmen (je Seite 5) + Frontscheiben
   for (const s of [-1, 1]) {
-    for (const x of [-0.5, 0.5]) t.add(sh.sphere, cyan, x, hover + 0.55, s * (half - 0.25), 0.08);
+    for (let i = 0; i < 5; i++) {
+      const z = -4 + i * 2;
+      t.add('toon', 0x334155, sh.box, s * (TV.w / 2 + 0.005), 2.0, z, 0.02, 0.86, 1.52);
+      t.add('toon', 0x1e3a5f, sh.box, s * (TV.w / 2 + 0.015), 2.0, z, 0.02, 0.7, 1.36);
+      t.add('glow', 0xbfe9ff, sh.box, s * (TV.w / 2 + 0.022), 2.17, z - 0.35, 0.01, 0.1, 0.42, 0.6); // Glanz
+    }
+    t.add('toon', 0x1e3a5f, sh.box, 0, 2.0, s * (half + 0.005), 1.5, 0.78, 0.02);
+    t.add('glow', 0xbfe9ff, sh.box, -0.35, 2.16, s * (half + 0.015), 0.42, 0.08, 0.01, 0, 0, 0.5);
   }
-
-  // Nur entgegenkommend: Scheinwerfer, rote Warnstreifen, Lichtkegel am Boden (Front = +z)
-  const o = new MergeBuilder();
-  for (const x of [-0.55, 0.55]) {
-    o.add(sh.sphere, headlight, x, hover + 0.75, half - 0.32, 0.17, 0.13, 0.1);
+  // Scheinwerfer (emissive) vorn = +z, Rücklichter hinten
+  for (const x of [-0.62, 0.62]) {
+    t.add('glow', C.headlight, sh.sphere, x, 1.05, half + 0.02, 0.17, 0.12, 0.06);
+    t.add('glow', 0xff6b6b, sh.box, x, 1.05, -half - 0.01, 0.3, 0.1, 0.03);
   }
-  o.add(sh.box, warn, 0, cy - 0.35, 0, TV.w + 0.06, 0.13, TV.d - 2.2);
-  o.add(sh.box, warn, 0, hover + 0.38, half - 0.4, 1.3, 0.1, 0.12);
-  for (const s of [-1, 1]) o.add(sh.box, warn, s * 0.42, cy + 1.0, half - 1.05, 0.34, 0.08, 0.08, 0, 0, s * 0.5);
-  o.add(plane, beamGlow, 0, 0.04, half + 3.2, TV.w * 0.85, 1, 6);
+  // Solar-Dach (Lauffläche) mit Leuchtkanten
+  for (let i = 0; i < 6; i++) {
+    t.add('toon', 0x1e3a8a, sh.box, 0, CFG.ROOF_H + 0.005, -4.6 + i * 1.84, 1.36, 0.03, 1.62);
+  }
+  for (const s of [-1, 1]) t.add('glow', HB, sh.box, s * 0.8, CFG.ROOF_H + 0.01, 0, 0.06, 0.03, TV.d - 1.2);
+  // Blauer Hover-Boden: Kufen + Lichtteppich
+  for (const z of [-3.8, 0, 3.8]) t.add('glow', HB, sh.cyl, 0, hover - 0.06, z, 0.62, 0.08, 0.62);
+  t.add('glow', HB, sh.box, 0, hover - 0.02, 0, TV.w * 0.55, 0.05, TV.d - 2.6);
+  t.add('glass', HB, plane, 0, 0.03, 0, TV.w * 1.05, 1, TV.d + 0.6);
 
-  OS = { barrier: b.build(), gate: g.build(), train: t.build(), trainOncoming: o.build() };
+  // Nur entgegenkommend: rote Warnstreifen, Front-Chevrons, Lichtkegel am Boden (Front = +z)
+  const o = new PartBuilder();
+  for (const s of [-1, 1]) o.add('glow', C.warnRed, sh.box, s * (TV.w / 2 + 0.03), 1.25, 0, 0.02, 0.16, TV.d - 1.4);
+  for (let i = 0; i < 3; i++) {
+    const y = 1.35 + i * 0.22;
+    for (const s of [-1, 1]) o.add('glow', C.warnRed, sh.box, s * 0.22, y, half + 0.03, 0.5, 0.08, 0.02, 0, 0, s * 0.55);
+  }
+  for (const x of [-0.62, 0.62]) o.add('glow', 0xffffff, sh.sphere, x, 1.05, half + 0.05, 0.12, 0.08, 0.04);
+  o.add('glass', C.headlight, plane, 0, 0.05, half + 3.4, TV.w * 0.9, 1, 6.4);
+
+  // ---- Rampe vor dem stehenden Zug: von (z = vorn + RAMP_LEN, y 0) bis (z = Hitbox-Front, y ROOF_H) ----
+  const zTop = CFG.TRAIN.hit.d / 2;
+  const RL = CFG.RAMP_LEN;
+  const RH = CFG.ROOF_H;
+  const th = Math.atan2(RH, RL);
+  const slope = Math.hypot(RH, RL);
+  const thick = 0.16;
+  const cs = Math.cos(th);
+  const sn = Math.sin(th);
+  /** Punkt auf der Rampen-Oberfläche: u 0 = oben, 1 = unten; v = Abstand über der Fläche. */
+  const onRamp = (u: number, v: number): [number, number] => [RH * (1 - u) + v * cs, zTop + RL * u + v * sn];
+  const r = new PartBuilder(OUTLINE_W);
+  let q = onRamp(0.5, -thick / 2);
+  r.add('toon', 0x24304a, sh.box, 0, q[0], q[1], 1.9, thick, slope, th, 0, 0, true); // Fahrbahn
+  // Plattform oben (liegt auf dem Dach)
+  r.add('toon', 0x24304a, sh.box, 0, RH - 0.03, zTop - 0.5, 1.7, 0.06, 1.0, 0, 0, 0, true);
+  // Leuchtende Seitenkanten
+  for (const s of [-1, 1]) {
+    q = onRamp(0.5, 0.04);
+    r.add('glow', C.laneBlue, sh.box, s * 0.92, q[0], q[1], 0.08, 0.08, slope, th);
+  }
+  // Pfeile (Chevrons) zeigen bergauf
+  for (let i = 0; i < 4; i++) {
+    const u = 0.14 + i * 0.22;
+    for (const s of [-1, 1]) {
+      const d = 0.17; // Arm-Mitte liegt etwas bergab
+      q = onRamp(u + d / slope, 0.015);
+      r.add('glow', 0xfde047, sh.box, s * 0.22, q[0], q[1], 0.56, 0.03, 0.14, th, -s * 0.66, 0);
+    }
+  }
+  // Stützen
+  for (const u of [0.2, 0.45, 0.7]) {
+    const y = RH * (1 - u) - thick;
+    const z = zTop + RL * u;
+    for (const s of [-1, 1]) r.add('toon', METAL, sh.box, s * 0.7, y / 2, z, 0.14, y, 0.14, 0, 0, 0, true);
+  }
+  // Warnschwelle unten
+  r.add('toon', BLACK, sh.box, 0, 0.02, zTop + RL + 0.25, 1.9, 0.04, 0.5);
+  for (let i = 0; i < 6; i++) r.add('toon', YELLOW, sh.box, -0.79 + i * 0.316, 0.025, zTop + RL + 0.25, 0.15, 0.045, 0.5, 0, 0.6, 0);
+
+  OS = {
+    barrier: b.build(),
+    gate: g.build(),
+    train: t.build(),
+    trainOncoming: o.build(),
+    ramp: r.build(),
+  };
   plane.dispose();
-  capsule.dispose();
+  bodyGeo.dispose();
   return OS;
 }
 
-/** Barriere: niedrige Energie-Schranke, Ursprung = Bodenmitte. */
+/** Barriere: Laser-Gitter, Ursprung = Bodenmitte. */
 function buildBarrier(): THREE.Object3D {
   const root = new THREE.Group();
   root.name = 'barrier';
@@ -984,7 +1183,7 @@ function buildBarrier(): THREE.Object3D {
   return root;
 }
 
-/** Tor: Neon-Ranken-Torbogen über die Spur, Ursprung = Bodenmitte. */
+/** Tor: Ranken-Torbogen über die Spur, Ursprung = Bodenmitte. */
 function buildGate(): THREE.Object3D {
   const root = new THREE.Group();
   root.name = 'gate';
@@ -992,7 +1191,10 @@ function buildGate(): THREE.Object3D {
   return root;
 }
 
-/** Zug: Hover-Wagen, Ursprung = Bodenmitte (Länge entlang z). Kind `oncoming` = Gegenzug-Lichter. */
+/**
+ * Zug: Hover-Wagen, Ursprung = Hitbox-Mitte am Boden (Länge entlang z).
+ * Kinder: `body` (schwebt), darin `oncoming` (Gegenzug-Lichter); `ramp` (stehender Zug mit Rampe, bleibt am Boden).
+ */
 function buildTrain(): THREE.Object3D {
   const os = obstacleShared();
   const root = new THREE.Group();
@@ -1006,6 +1208,11 @@ function buildTrain(): THREE.Object3D {
   instantiate(os.trainOncoming, onc);
   body.add(onc);
   root.add(body);
+  const ramp = new THREE.Group();
+  ramp.name = 'ramp';
+  ramp.visible = false;
+  instantiate(os.ramp, ramp);
+  root.add(ramp);
   return root;
 }
 
@@ -1355,6 +1562,7 @@ function buildPowerup(): THREE.Object3D {
     side: THREE.DoubleSide,
   });
   spin.add(new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.07, 8, 32), ringMat));
+  spin.add(new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.1, 8, 32), shared().outline)); // Outline (Inverted Hull)
   spin.add(new THREE.Mesh(new THREE.CircleGeometry(0.47, 28), glowMat));
   const bolt = shared().bolt.clone();
   bolt.scale(3.6, 3.6, 4);

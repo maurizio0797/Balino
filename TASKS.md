@@ -85,7 +85,7 @@ Regeln: immer nur ein Task. Werte aus `SPEC.md` (Tasks 1–5) und `SPEC_V2.md` (
 - Keine Allocations in `update()`.
 **10-Sekunden-Test:** Bali hat erkennbare Locken, Ohren und Cape wippen beim Spurwechsel nach; `__bali` Anzug wechseln färbt ihn sofort um; der Bösewicht ist trotz Schwarz klar lesbar.
 
-## [ ] Task 8 – Solarpunk-Welt, Krümmung, Zonen, Zug-Rampen
+## [x] Task 8 – Solarpunk-Welt, Krümmung, Zonen, Zug-Rampen
 **Ziel:** Die Strecke sieht aus wie ein Comic, krümmt sich am Horizont, wechselt Zonen und hat begehbare Zugdächer.
 **Dateien:** `src/world.ts`, `src/rigs.ts`, `src/fx.ts`, `src/collision.ts`, `src/player.ts`, `src/config.ts`, `src/style.css`
 **Anforderungen:**

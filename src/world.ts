@@ -1,105 +1,537 @@
 // Welt: Chunk-Pool und Fahrbahn (Task 1), Muster-Spawner + Hindernis-Pools (Task 3),
-// Münzen + Power-Up (Task 5). Kulisse folgt in Task 6.
+// Münzen + Power-Up (Task 5), Solarpunk-Kulisse, Zonen, Krümmung, Zugdächer + Rampen (Task 8).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CFG } from './config';
-import type { AssetFactory } from './rigs';
+import { CFG, ZONES } from './config';
+import { CURVE, PartBuilder, applyCurve, partMats, type AssetFactory } from './rigs';
 import type { Player } from './player';
+import { banner } from './fx';
 
 const L = CFG.CHUNK_LEN;
 const HALF_ROAD = CFG.ROAD_W / 2;
 const EDGE_X = 1.5 * CFG.LANE_W + 0.12; // Randlinie knapp ausserhalb der aeusseren Spur
 const RECYCLE_Z = CFG.CHUNK_LEN + 8;
 
+// =====================================================================
+// Kulisse (Task 8): je Zone 3 Varianten, jede = Fahrbahn + Deko, zu 3 Geometrien verschmolzen
+// (Toon, Leuchten, Glas). Chunks tauschen beim Recycling nur die Geometrie-Referenz.
+// =====================================================================
+
+interface ChunkSet {
+  toon: THREE.BufferGeometry | null;
+  glow: THREE.BufferGeometry | null;
+  glass: THREE.BufferGeometry | null;
+}
+interface Chunk {
+  group: THREE.Group;
+  toon: THREE.Mesh;
+  glow: THREE.Mesh;
+  glass: THREE.Mesh;
+}
+
 /** Ein Chunk deckt lokal z ∈ [-CHUNK_LEN, 0] ab; group.position.z = Vorderkante (Richtung Kamera). */
-const chunks: THREE.Group[] = [];
+const chunks: Chunk[] = [];
 let frontIdx = 0; // Index des am weitesten entfernten Chunks (kleinstes z)
+const VARIANTS = 3;
+const zoneSets: ChunkSet[][] = []; // [zone][variant]
+let worldDist = 0; // zuletzt bekannte Distanz (für Zonen-Wahl beim Recycling)
 
-// ---- Geteilte Geometrien (einmal gebaut, von allen Chunks genutzt) ----
-function at(g: THREE.BufferGeometry, x: number, y: number, z: number): THREE.BufferGeometry {
-  g.translate(x, y, z);
-  return g;
-}
+// Deterministischer Zufall beim Bau (Varianten sehen bei jedem Start gleich aus)
+let seed = 1;
+const rnd = (): number => {
+  seed = (seed * 16807) % 2147483647;
+  return (seed - 1) / 2147483646;
+};
+const rr = (a: number, b: number): number => a + (b - a) * rnd();
 
-function buildAsphalt(): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(CFG.ROAD_W, L);
-  g.rotateX(-Math.PI / 2);
-  return at(g, 0, 0, -L / 2);
-}
+// Einheits-Geometrien für den Bau (nur Init)
+const U = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  cyl: new THREE.CylinderGeometry(1, 1, 1, 7, 1, true),
+  cyl6: new THREE.CylinderGeometry(1, 1, 1, 6),
+  sphere: new THREE.SphereGeometry(1, 8, 5),
+  dome: new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2),
+  dodeca: new THREE.DodecahedronGeometry(1, 0),
+  plane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  vplane: new THREE.PlaneGeometry(1, 1),
+};
 
-function buildVerge(): THREE.BufferGeometry {
-  // Seitenstreifen links + rechts der Fahrbahn
-  const w = 14;
-  const parts: THREE.BufferGeometry[] = [];
+type PB = PartBuilder;
+
+/** Fahrbahn, Gehweg, Leitplanke mit Pflanzenkästen, Solar-Laternen (alle Zonen, Farben je Zone). */
+function buildRoad(b: PB, zi: number): void {
+  const Z = ZONES[zi];
+  const asphalt = [CFG.COLORS.asphalt, 0x48504f, 0x3d3950][zi];
+  const walk = [0xe9dfc9, 0xd3e6d8, 0x9b8cc4][zi];
+  const ground = [0x8fcf6e, 0x4fae5a, 0x5a4b8f][zi];
+  const zc = -L / 2;
+  b.add('toon', asphalt, U.plane, 0, 0, zc, CFG.ROAD_W, 1, L);
   for (const s of [-1, 1]) {
-    const g = new THREE.PlaneGeometry(w, L);
-    g.rotateX(-Math.PI / 2);
-    parts.push(at(g, s * (HALF_ROAD + w / 2), -0.02, -L / 2));
+    b.add('toon', walk, U.box, s * (HALF_ROAD + 1.9), 0.06, zc, 3.8, 0.12, L); // Gehweg
+    b.add('toon', 0xbfb6a6, U.box, s * (HALF_ROAD + 0.05), 0.08, zc, 0.12, 0.16, L); // Bordstein
+    b.add('toon', ground, U.plane, s * (HALF_ROAD + 3.8 + 30), -0.02, zc, 60, 1, L); // Gelände
+    // Leitstreifen auf dem Gehweg (Zonen-Akzente)
+    b.add('glow', Z.accent[0], U.box, s * (HALF_ROAD + 2.6), 0.125, zc, 0.12, 0.01, L);
+    b.add('glow', Z.accent[1], U.box, s * (HALF_ROAD + 2.85), 0.125, zc, 0.07, 0.01, L);
   }
-  return mergeGeometries(parts)!;
-}
-
-function buildBlueDashes(): THREE.BufferGeometry {
-  // Gestrichelte Spurlinien zwischen den 3 Spuren; 5 Striche pro Chunk -> nahtlos periodisch
-  const dash = 3.6;
+  // Spurlinien (gestrichelt, 5 je Chunk -> periodisch) + Randlinien
   const period = L / 5;
-  const parts: THREE.BufferGeometry[] = [];
   for (const x of [-CFG.LANE_W / 2, CFG.LANE_W / 2]) {
-    for (let i = 0; i < 5; i++) {
-      parts.push(at(new THREE.BoxGeometry(0.14, 0.02, dash), x, 0.012, -(i + 0.5) * period));
-    }
+    for (let i = 0; i < 5; i++) b.add('glow', Z.accent[0], U.box, x, 0.012, -(i + 0.5) * period, 0.14, 0.02, 3.6);
   }
-  return mergeGeometries(parts)!;
-}
+  for (const s of [-1, 1]) b.add('glow', Z.accent[1], U.box, s * EDGE_X, 0.013, zc, 0.16, 0.025, L);
 
-function buildOrangeEdges(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  for (const s of [-1, 1]) {
-    parts.push(at(new THREE.BoxGeometry(0.16, 0.025, L), s * EDGE_X, 0.013, -L / 2));
-  }
-  return mergeGeometries(parts)!;
-}
-
-function buildRails(): THREE.BufferGeometry {
-  // Leitplanken: durchgehender Holm + Pfosten, pro Seite
-  const parts: THREE.BufferGeometry[] = [];
+  // Leitplanke: Holm + Pfosten, außen Pflanzenkästen mit Grün und Blüten
   const postGap = L / 6;
   for (const s of [-1, 1]) {
     const x = s * (HALF_ROAD - 0.08);
-    parts.push(at(new THREE.BoxGeometry(0.1, 0.22, L), x, 0.62, -L / 2));
-    parts.push(at(new THREE.BoxGeometry(0.06, 0.08, L), x, 0.38, -L / 2));
-    for (let i = 0; i < 6; i++) {
-      parts.push(at(new THREE.BoxGeometry(0.1, 0.72, 0.1), x + s * 0.06, 0.36, -(i + 0.5) * postGap));
+    b.add('toon', CFG.COLORS.rail, U.box, x, 0.62, zc, 0.1, 0.2, L);
+    b.add('toon', 0x9aa6b2, U.box, x, 0.4, zc, 0.06, 0.07, L);
+    for (let i = 0; i < 6; i++) b.add('toon', 0x9aa6b2, U.box, x + s * 0.05, 0.36, -(i + 0.5) * postGap, 0.1, 0.72, 0.1);
+    for (let i = 0; i < 3; i++) {
+      const z = -(i + 0.5) * (L / 3);
+      const px = s * (HALF_ROAD + 0.55);
+      b.add('toon', [0xc08457, 0xe8f1ec, 0x5b4b8a][zi], U.box, px, 0.32, z, 0.7, 0.5, 3.6);
+      for (let k = 0; k < 5; k++) {
+        const g = [0x3fa34d, 0x2c7a3a, 0x65c25a][k % 3];
+        b.add('toon', g, U.dodeca, px + rr(-0.15, 0.15), 0.7 + rr(0, 0.15), z - 1.4 + k * 0.7, rr(0.28, 0.38), rr(0.25, 0.4), rr(0.28, 0.38), rnd() * 3, rnd() * 3, 0);
+      }
+      const fl = [0xf472b6, 0xfde047, 0xfb923c][(i + (s > 0 ? 1 : 0)) % 3];
+      for (let k = 0; k < 3; k++) b.add('glow', fl, U.sphere, px + rr(-0.2, 0.2), 0.98, z - 1.1 + k * 1.1, 0.08);
     }
   }
-  return mergeGeometries(parts)!;
+  // Geschwungene Solar-Laternen (je Seite 1, versetzt): Mast, Bogen über den Gehweg, Lampe, Panel
+  for (const s of [-1, 1]) {
+    const z = s < 0 ? -L * 0.25 : -L * 0.75;
+    const x0 = s * (HALF_ROAD + 0.9);
+    const metal = [0x64748b, 0x5f7f6f, 0x4a3f6b][zi];
+    b.add('toon', metal, U.cyl, x0, 2.4, z, 0.07, 4.8, 0.07);
+    b.add('toon', metal, U.cyl, x0, 0.15, z, 0.18, 0.3, 0.18);
+    // Bogen aus Segmenten (neigt sich zur Fahrbahn)
+    let px = x0;
+    let py = 4.8;
+    for (let k = 0; k < 5; k++) {
+      const a = 0.25 + k * 0.32; // Winkel gegen die Senkrechte
+      const len = 0.42;
+      const dx = -s * Math.sin(a) * len;
+      const dy = Math.cos(a) * len;
+      b.add('toon', metal, U.cyl, px + dx / 2, py + dy / 2, z, 0.06, len + 0.04, 0.06, 0, 0, s * a);
+      px += dx;
+      py += dy;
+    }
+    b.add('glow', [0xfff3b0, 0xeaffc2, 0xf9a8d4][zi], U.sphere, px, py - 0.18, z, 0.2, 0.14, 0.2);
+    b.add('toon', 0x1e3a8a, U.box, x0, 5.0, z, 0.6, 0.04, 0.45, 0, 0, s * 0.3); // Solar-Panel
+  }
 }
 
-export function initWorld(scene: THREE.Scene, f: AssetFactory): void {
-  const C = CFG.COLORS;
-  const geoAsphalt = buildAsphalt();
-  const geoVerge = buildVerge();
-  const geoBlue = buildBlueDashes();
-  const geoOrange = buildOrangeEdges();
-  const geoRails = buildRails();
+function tower(b: PB, x: number, z: number, w: number, d: number, h: number, c: number, win: number, glowWin = -1): void {
+  b.add('toon', c, U.box, x, h / 2, z, w, h, d);
+  // Fensterbänder
+  const n = Math.floor(h / 3.2);
+  const fx = x - Math.sign(x) * (w / 2 + 0.03);
+  for (let i = 1; i < n; i++) {
+    const y = i * 3.2;
+    if (glowWin >= 0 && i % 2 === 0) b.add('glow', glowWin, U.box, fx, y, z, 0.05, 0.35, d * 0.8);
+    else b.add('toon', win, U.box, fx, y, z, 0.05, 1.1, d * 0.8);
+  }
+}
 
-  const matAsphalt = new THREE.MeshLambertMaterial({ color: C.asphalt });
-  const matVerge = new THREE.MeshLambertMaterial({ color: C.green2 });
-  const matBlue = new THREE.MeshLambertMaterial({ color: C.laneBlue, emissive: C.laneBlue, emissiveIntensity: 0.9 });
-  const matOrange = new THREE.MeshLambertMaterial({ color: C.laneOrange, emissive: C.laneOrange, emissiveIntensity: 0.9 });
-  const matRail = new THREE.MeshLambertMaterial({ color: C.rail });
+function gardenTerrace(b: PB, x: number, z: number, w: number, d: number, h: number): void {
+  // Hängegärten: Grün-Kaskaden an der straßenseitigen Fassade + Dachgarten
+  const fx = x - Math.sign(x) * (w / 2 + 0.3);
+  for (let y = 4; y < h - 1; y += 4.5) {
+    b.add('toon', 0xd9c5a0, U.box, fx, y, z, 0.7, 0.3, d * 0.7);
+    for (let k = 0; k < 4; k++) {
+      b.add('toon', [0x3fa34d, 0x2c7a3a, 0x65c25a][k % 3], U.dodeca, fx, y + 0.35, z - d * 0.3 + k * (d * 0.2), 0.6, 0.45, 0.6, k, k, 0);
+      b.add('toon', 0x2c7a3a, U.box, fx - Math.sign(x) * 0.1, y - 0.9, z - d * 0.25 + k * (d * 0.17), 0.12, 1.5, 0.2);
+    }
+  }
+  for (let k = 0; k < 5; k++) b.add('toon', [0x3fa34d, 0x65c25a][k % 2], U.dodeca, x + rr(-w / 3, w / 3), h + 0.5, z + rr(-d / 3, d / 3), rr(0.9, 1.4));
+  b.add('toon', 0x1e3a8a, U.box, x, h + 0.2, z, w * 0.5, 0.1, d * 0.3, 0.3); // Solar
+}
 
+function stepTree(b: PB, x: number, z: number, s: number): void {
+  b.add('toon', 0x8a5a3c, U.cyl, x, 1.2 * s, z, 0.16 * s, 2.4 * s, 0.16 * s);
+  const greens = [0x2c7a3a, 0x3fa34d, 0x65c25a];
+  for (let i = 0; i < 3; i++) {
+    const r = (1.5 - i * 0.42) * s;
+    b.add('toon', greens[i], U.cyl6, x, (2.4 + i * 0.75) * s, z, r, 0.7 * s, r, 0, i * 0.5, 0);
+  }
+}
+
+function zone1(b: PB, v: number): void {
+  const Z = ZONES[0];
+  for (const s of [-1, 1]) {
+    let z = -rr(0, 4);
+    while (z > -L + 2) {
+      const w = rr(6, 10);
+      const d = rr(6, 9);
+      const h = rr(10, v === 2 ? 42 : 30);
+      const x = s * (HALF_ROAD + 6 + w / 2 + rr(0, 6));
+      tower(b, x, z - d / 2, w, d, h, Z.building[rnd() < 0.6 ? 0 : 1], 0x8fd3e8);
+      if (rnd() < 0.7) gardenTerrace(b, x, z - d / 2, w, d, h);
+      if (rnd() < 0.5) b.add('glow', Z.accent[rnd() < 0.5 ? 0 : 1], U.box, x - s * (w / 2 + 0.04), h - 0.6, z - d / 2, 0.06, 0.25, d);
+      z -= d + rr(1.5, 4);
+    }
+    for (let i = 0; i < 3; i++) stepTree(b, s * (HALF_ROAD + 2.9), -(i + 0.2 + rnd() * 0.5) * (L / 3), rr(0.8, 1.1));
+  }
+}
+
+function zone2(b: PB, v: number): void {
+  const Z = ZONES[1];
+  for (const s of [-1, 1]) {
+    let z = -rr(0, 3);
+    while (z > -L + 2) {
+      const w = rr(6, 9);
+      const d = rr(6, 10);
+      const h = rr(14, 34);
+      const x = s * (HALF_ROAD + 6.5 + w / 2 + rr(0, 5));
+      tower(b, x, z - d / 2, w, d, h, Z.building[0], 0x7fd4e8);
+      b.add('glass', 0x7fd4e8, U.box, x - s * (w / 2 + 0.1), h * 0.55, z - d / 2, 0.15, h * 0.7, d * 0.85);
+      for (let k = 0; k < 3; k++) b.add('toon', [0x22c55e, 0x15803d][k % 2], U.dodeca, x + rr(-2, 2), h + 0.6, z - d / 2 + rr(-2, 2), rr(1, 1.6));
+      z -= d + rr(2, 4);
+    }
+    // Reklametafel (Comic-Anzeige)
+    const bz = -rr(5, 25);
+    const bx = s * (HALF_ROAD + 4.2);
+    b.add('toon', 0x334155, U.cyl, bx, 3.5, bz, 0.12, 7, 0.12);
+    b.add('toon', 0x111111, U.box, bx, 7.4, bz, 0.25, 3.0, 4.6, 0, s * 0.35, 0);
+    const ad = [0xf472b6, 0xfde047, 0x22c55e][(v + (s > 0 ? 1 : 0)) % 3];
+    b.add('glow', ad, U.box, bx - s * 0.1, 7.4, bz, 0.08, 2.6, 4.2, 0, s * 0.35, 0);
+    b.add('glow', 0xffffff, U.box, bx - s * 0.16, 7.7, bz, 0.06, 0.5, 2.8, 0, s * 0.35, 0.2);
+    b.add('glow', 0x111111, U.box, bx - s * 0.16, 6.9, bz, 0.06, 0.3, 2.0, 0, s * 0.35, -0.15);
+    // Drohnen
+    for (let k = 0; k < 2; k++) {
+      const dx = s * rr(5, 9);
+      const dy = rr(7, 11);
+      const dz = -rr(2, 28);
+      b.add('toon', 0xe8f1ec, U.box, dx, dy, dz, 0.7, 0.22, 0.7);
+      for (const ox of [-0.45, 0.45]) for (const oz of [-0.45, 0.45]) b.add('glow', 0x7fd4e8, U.cyl6, dx + ox, dy + 0.14, dz + oz, 0.28, 0.02, 0.28);
+      b.add('glow', 0x22c55e, U.sphere, dx, dy - 0.12, dz, 0.12);
+    }
+  }
+  // Glas-Skybridge über der Strecke (+ Lianen, unten ≥ 6.5 m) oder Solar-Torbogen
+  const z = -rr(8, 22);
+  if (v !== 1) {
+    const y = 10.5;
+    b.add('glass', 0x7fd4e8, U.box, 0, y, z, 30, 2.4, 3.2);
+    b.add('toon', 0xe8f1ec, U.box, 0, y - 1.3, z, 30, 0.3, 3.4);
+    b.add('toon', 0xe8f1ec, U.box, 0, y + 1.3, z, 30, 0.25, 3.4);
+    for (let i = 0; i < 12; i++) b.add('toon', [0x22c55e, 0x15803d][i % 2], U.dodeca, -13 + i * 2.4, y + 1.7, z + rr(-1, 1), rr(0.7, 1.1));
+    for (let i = 0; i < 9; i++) {
+      const x = -8 + i * 2 + rr(-0.4, 0.4);
+      const len = rr(1.5, 3.2);
+      b.add('toon', 0x15803d, U.cyl, x, y - 1.45 - len / 2, z + rr(-1.2, 1.2), 0.05, len, 0.05);
+      b.add('toon', 0x22c55e, U.dodeca, x, y - 1.45 - len, z, 0.22);
+    }
+  }
+  if (v !== 0) {
+    // Solar-Torbogen: Bogen aus Segmenten, Panels obenauf, grüne Leuchtkante
+    const za = v === 1 ? z : -rr(2, 6);
+    const R = 7.6;
+    const n = 12;
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI;
+      const a1 = ((i + 1) / n) * Math.PI;
+      const am = (a0 + a1) / 2;
+      const x = Math.cos(am) * R;
+      const y = Math.sin(am) * R * 0.95;
+      const len = R * (a1 - a0) * 1.05;
+      b.add('toon', 0xe8f1ec, U.box, x, y, za, 0.5, len, 0.6, 0, 0, am);
+      b.add('glow', 0x22c55e, U.box, x * 0.95, y * 0.95, za + 0.32, 0.12, len, 0.05, 0, 0, am);
+      if (i > 1 && i < n - 2) b.add('toon', 0x1e3a8a, U.box, x * 1.06, y * 1.06, za, 0.08, len * 0.9, 1.6, 0, 0, am);
+    }
+  }
+}
+
+function zone3(b: PB, v: number): void {
+  const Z = ZONES[2];
+  for (const s of [-1, 1]) {
+    let z = -rr(0, 3);
+    while (z > -L + 2) {
+      const w = rr(6, 9);
+      const d = rr(6, 9);
+      const x = s * (HALF_ROAD + 7 + w / 2 + rr(0, 5));
+      const pick = rnd();
+      if (pick < 0.4) {
+        // Gewächshaus-Kuppel
+        const r = rr(4, 6);
+        b.add('toon', Z.building[1], U.cyl6, x, 0.4, z - r, r + 0.3, 0.8, r + 0.3);
+        for (let k = 0; k < 5; k++) b.add('toon', [0x22c55e, 0x65c25a, 0x15803d][k % 3], U.dodeca, x + rr(-r / 2, r / 2), rr(1, r * 0.6), z - r + rr(-r / 2, r / 2), rr(0.9, 1.6));
+        b.add('glass', 0x99f6e4, U.dome, x, 0.8, z - r, r, r * 0.9, r);
+        b.add('glow', Z.accent[0], U.cyl, x, 0.85, z - r, r + 0.05, 0.08, r + 0.05);
+        z -= 2 * r + rr(1, 3);
+      } else if (pick < 0.7) {
+        // Energieturm mit Licht-Fall
+        const h = rr(18, 32);
+        b.add('toon', Z.building[1], U.cyl6, x, h / 2, z - 2, 1.4, h, 1.4);
+        for (let y = 4; y < h; y += 4) b.add('glow', Z.accent[(y / 4) % 2 ? 0 : 1], U.cyl6, x, y, z - 2, 1.5, 0.25, 1.5);
+        b.add('glow', Z.accent[1], U.sphere, x, h + 1.2, z - 2, 1.3);
+        b.add('glass', Z.accent[0], U.box, x - s * 1.6, h / 2, z - 2, 0.4, h, 1.6);
+        b.add('glass', 0xf9a8d4, U.box, x - s * 2.2, h * 0.4, z - 2, 0.25, h * 0.8, 1.1);
+        z -= 5 + rr(1, 3);
+      } else {
+        const h = rr(12, 30);
+        tower(b, x, z - d / 2, w, d, h, Z.building[rnd() < 0.6 ? 0 : 1], 0x4c3d7a, Z.accent[rnd() < 0.5 ? 0 : 1]);
+        z -= d + rr(1.5, 3);
+      }
+    }
+    // Neon-Pflanzen am Gehweg
+    for (let i = 0; i < 2; i++) {
+      const z2 = -(i + 0.3 + rnd() * 0.4) * (L / 2);
+      const x2 = s * (HALF_ROAD + 2.9);
+      b.add('toon', 0x15803d, U.cyl, x2, 1.2, z2, 0.1, 2.4, 0.1);
+      b.add('glow', Z.accent[i % 2], U.dodeca, x2, 2.6, z2, 0.55, 0.4, 0.55);
+    }
+    // Ferne Hochbahn (Träger durchgehend, Pfeiler alle 15 m)
+    const hx = s * 34;
+    b.add('toon', 0x4c3d7a, U.box, hx, 12, -L / 2, 2.2, 0.8, L);
+    b.add('glow', Z.accent[s > 0 ? 1 : 0], U.box, hx - s * 1.15, 12.1, -L / 2, 0.08, 0.15, L);
+    for (const pz of [-7.5, -22.5]) b.add('toon', 0x4c3d7a, U.box, hx, 6, pz, 1.0, 12, 1.0);
+    if ((v + (s > 0 ? 1 : 0)) % 2 === 0) {
+      b.add('toon', 0xf4f6f8, U.box, hx, 13.4, -L / 2, 1.8, 2.0, 14);
+      b.add('glow', 0x22d3ee, U.box, hx - s * 0.91, 13.6, -L / 2, 0.05, 0.6, 12);
+    }
+  }
+}
+
+function buildSet(zi: number, v: number): ChunkSet {
+  seed = 1 + zi * 101 + v * 37;
+  const b = new PartBuilder();
+  // Reihenfolge = Zeichenreihenfolge im Mesh: Gebäude zuerst, Boden zuletzt (Early-Z spart Füllrate)
+  if (zi === 0) zone1(b, v);
+  else if (zi === 1) zone2(b, v);
+  else zone3(b, v);
+  buildRoad(b, zi);
+  const pm = partMats();
+  const set: ChunkSet = { toon: null, glow: null, glass: null };
+  for (const part of b.build()) {
+    if (part.mat === pm.toon) set.toon = part.geo;
+    else if (part.mat === pm.glow) set.glow = part.geo;
+    else if (part.mat === pm.glass) set.glass = part.geo;
+  }
+  return set;
+}
+
+const EMPTY = new THREE.BufferGeometry();
+
+function setChunkZone(c: Chunk, zi: number, v: number): void {
+  const set = zoneSets[zi][v];
+  c.toon.geometry = set.toon ?? EMPTY;
+  c.glow.geometry = set.glow ?? EMPTY;
+  c.glass.geometry = set.glass ?? EMPTY;
+  c.glass.visible = set.glass !== null;
+}
+
+/** Zone an Streckenposition s: alle ZONE_LEN m weiter (1 -> 2 -> 3 -> 1). */
+export function zoneAt(s: number): number {
+  return Math.floor(Math.max(0, s) / CFG.ZONE_LEN) % ZONES.length;
+}
+
+function assignChunk(c: Chunk): void {
+  const sNear = worldDist - c.group.position.z; // Streckenposition der Vorderkante
+  const k = Math.floor((sNear + 1) / L);
+  const v = (((k * 7 + Math.floor(k / 3)) % VARIANTS) + VARIANTS) % VARIANTS;
+  setChunkZone(c, zoneAt(sNear + 1), v);
+}
+
+// ---- Himmel: ferne Skyline je Zone (1 Mesh) + Comic-Wolken (1 Mesh), Krümmung gedeckelt ----
+let skyline: THREE.Mesh | null = null;
+const skyGeos: THREE.BufferGeometry[] = [];
+let clouds: THREE.Mesh | null = null;
+let cloudMat: THREE.MeshBasicMaterial | null = null;
+const SKY_Z = -235;
+const SKY_CLAMP = 150;
+
+function buildSkyline(zi: number): THREE.BufferGeometry {
+  seed = 900 + zi * 13;
+  const Z = ZONES[zi];
+  const col = new THREE.Color();
+  const fog = new THREE.Color(Z.fog);
+  const b = new PartBuilder();
+  for (let x = -190; x < 190; ) {
+    const w = rr(8, 20);
+    const h = rr(18, 70) * (Math.abs(x) < 25 ? 0.6 : 1);
+    // Farbe stark zum Horizont hin verblasst (Luftperspektive)
+    col.set(Z.building[rnd() < 0.5 ? 0 : 1]).lerp(fog, rr(0.45, 0.65));
+    const c = col.getHex();
+    if (zi === 2 && rnd() < 0.35) {
+      b.add('glow', c, U.cyl6, x, h / 2 - 30, SKY_Z + rr(-20, 20), w / 3, h, w / 3);
+      col.set(Z.accent[rnd() < 0.5 ? 0 : 1]).lerp(fog, 0.35);
+      b.add('glow', col.getHex(), U.sphere, x, h - 30 + 2, SKY_Z, w / 3);
+    } else if (zi === 1 && rnd() < 0.3) {
+      b.add('glow', c, U.dome, x, -30, SKY_Z + rr(-20, 20), w, h * 0.5, w);
+    } else {
+      b.add('glow', c, U.box, x, h / 2 - 30, SKY_Z + rr(-25, 25), w, h, rr(8, 14));
+      if (rnd() < 0.4) b.add('glow', c, U.box, x, h - 30 + 4, SKY_Z, w * 0.4, 8, 4);
+    }
+    x += w + rr(-2, 6);
+  }
+  const parts = b.build();
+  return parts[0].geo;
+}
+
+function buildClouds(): THREE.BufferGeometry {
+  seed = 4242;
+  const b = new PartBuilder();
+  for (let i = 0; i < 14; i++) {
+    const x = rr(-200, 200);
+    const y = rr(32, 75);
+    const z = rr(-260, -150);
+    const s = rr(6, 12);
+    for (let k = 0; k < 5; k++) {
+      const ox = (k - 2) * s * 0.55;
+      const r = s * (k === 2 ? 0.75 : k % 2 ? 0.6 : 0.45);
+      b.add('glow', 0xffffff, U.sphere, x + ox, y + r * 0.3, z, r, r * 0.8, r * 0.6);
+    }
+    b.add('glow', 0xd6e9f5, U.box, x, y - s * 0.15, z + 0.5, s * 2.6, s * 0.25, s * 0.5);
+  }
+  return b.build()[0].geo;
+}
+
+// ---- Zonen-Stimmung: Himmel (CSS-Verlauf), Fog, Licht mischen über ZONE_BLEND m ----
+interface Env {
+  hemi: THREE.HemisphereLight;
+  sun: THREE.DirectionalLight;
+  frame: HTMLElement;
+}
+let env: Env | null = null;
+const SKY_STEPS = 24;
+const skyCss: string[][] = []; // [Übergang von Zone i][Schritt]
+let lastSky = '';
+let lastZone = -1;
+const _ca = new THREE.Color();
+const _cb = new THREE.Color();
+
+function buildSkyCss(): void {
+  const a = new THREE.Color();
+  const b = new THREE.Color();
+  const top = new THREE.Color();
+  const hor = new THREE.Color();
+  const mid = new THREE.Color();
+  for (let i = 0; i < ZONES.length; i++) {
+    const A = ZONES[i];
+    const B = ZONES[(i + 1) % ZONES.length];
+    const row: string[] = [];
+    for (let k = 0; k <= SKY_STEPS; k++) {
+      const t = k / SKY_STEPS;
+      top.copy(a.set(A.skyTop)).lerp(b.set(B.skyTop), t);
+      hor.copy(a.set(A.skyHorizon)).lerp(b.set(B.skyHorizon), t);
+      mid.copy(top).lerp(hor, 0.5);
+      row.push(
+        `linear-gradient(180deg, #${top.getHexString()} 0%, #${mid.getHexString()} 24%, #${hor.getHexString()} 42%, #${hor.getHexString()} 100%)`,
+      );
+    }
+    skyCss.push(row);
+  }
+}
+
+const smooth01 = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+/** Mischt Himmel/Fog/Licht nach Distanz; Banner beim Zonenwechsel. Keine Allocations. */
+function updateZoneEnv(dist: number, fog: THREE.Fog | null): void {
+  const u = dist + CFG.ZONE_BLEND / 2;
+  const k = Math.floor(u / CFG.ZONE_LEN);
+  const r = u - k * CFG.ZONE_LEN;
+  let from = k % ZONES.length;
+  let t = 0;
+  if (k > 0 && r < CFG.ZONE_BLEND) {
+    from = (k - 1) % ZONES.length;
+    t = smooth01(r / CFG.ZONE_BLEND);
+  }
+  const to = (from + 1) % ZONES.length;
+  const A = ZONES[from];
+  const B = ZONES[to];
+  if (fog) fog.color.copy(_ca.set(A.fog)).lerp(_cb.set(B.fog), t);
+  if (env) {
+    env.hemi.color.copy(_ca.set(A.hemiSky)).lerp(_cb.set(B.hemiSky), t);
+    env.hemi.groundColor.copy(_ca.set(A.hemiGround)).lerp(_cb.set(B.hemiGround), t);
+    env.sun.color.copy(_ca.set(A.sun)).lerp(_cb.set(B.sun), t);
+    env.sun.intensity = A.sunI + (B.sunI - A.sunI) * t;
+    const css = skyCss[from][Math.round(t * SKY_STEPS)];
+    if (css !== lastSky) {
+      lastSky = css;
+      env.frame.style.background = css;
+    }
+  }
+  if (cloudMat) cloudMat.color.copy(_ca.set(from === 2 ? 0xffc9b0 : 0xffffff)).lerp(_cb.set(to === 2 ? 0xffc9b0 : 0xffffff), t);
+  const zNow = t < 0.5 ? from : to;
+  if (skyline && skyline.geometry !== skyGeos[zNow]) skyline.geometry = skyGeos[zNow];
+  const zd = zoneAt(dist);
+  if (zd !== lastZone) {
+    if (lastZone >= 0 && dist > 1) banner(ZONES[zd].name, zd + 1);
+    lastZone = zd;
+  }
+}
+
+// ---- Seitenkurve: alle 25–35 s neues Ziel (-1/0/+1)·BEND_X, 4 s weicher Übergang ----
+let bendFrom = 0;
+let bendTo = 0;
+let bendT = 1;
+let bendTimer = 0;
+
+function nextBendTimer(): number {
+  return CFG.BEND_EVERY_MIN + Math.random() * (CFG.BEND_EVERY_MAX - CFG.BEND_EVERY_MIN);
+}
+
+/** Neues Kurvenziel setzen (dir -1/0/+1); DEV-Helfer nutzt das ebenfalls. */
+export function setBend(dir: number): void {
+  bendFrom = CURVE.uBend.value.x;
+  bendTo = dir * CFG.BEND_X;
+  bendT = 0;
+  bendTimer = nextBendTimer();
+}
+
+function updateBend(dt: number): void {
+  bendTimer -= dt;
+  if (bendTimer <= 0) {
+    const cur = Math.round(bendTo / CFG.BEND_X);
+    let d = Math.floor(Math.random() * 3) - 1;
+    if (d === cur) d = cur === 0 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+    setBend(d);
+  }
+  if (bendT < 1) {
+    bendT = Math.min(1, bendT + dt / CFG.BEND_BLEND_T);
+    CURVE.uBend.value.x = bendFrom + (bendTo - bendFrom) * smooth01(bendT);
+  }
+}
+
+let sceneRef: THREE.Scene | null = null;
+
+export function initWorld(scene: THREE.Scene, f: AssetFactory, e?: Env): void {
+  sceneRef = scene;
+  env = e ?? null;
+  const pm = partMats();
+  for (let zi = 0; zi < ZONES.length; zi++) {
+    const row: ChunkSet[] = [];
+    for (let v = 0; v < VARIANTS; v++) row.push(buildSet(zi, v));
+    zoneSets.push(row);
+  }
   for (let i = 0; i < CFG.CHUNK_COUNT; i++) {
     const g = new THREE.Group();
-    g.add(new THREE.Mesh(geoVerge, matVerge));
-    g.add(new THREE.Mesh(geoAsphalt, matAsphalt));
-    g.add(new THREE.Mesh(geoBlue, matBlue));
-    g.add(new THREE.Mesh(geoOrange, matOrange));
-    g.add(new THREE.Mesh(geoRails, matRail));
-    g.matrixAutoUpdate = true;
-    chunks.push(g);
+    const toon = new THREE.Mesh(EMPTY, pm.toon);
+    const glow = new THREE.Mesh(EMPTY, pm.glow);
+    const glass = new THREE.Mesh(EMPTY, pm.glass);
+    glass.renderOrder = 1;
+    g.add(toon, glow, glass);
+    chunks.push({ group: g, toon, glow, glass });
     scene.add(g);
   }
+  for (let zi = 0; zi < ZONES.length; zi++) skyGeos.push(buildSkyline(zi));
+  const skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+  applyCurve(skyMat, SKY_CLAMP);
+  skyline = new THREE.Mesh(skyGeos[0], skyMat);
+  skyline.frustumCulled = false;
+  skyline.renderOrder = -2;
+  scene.add(skyline);
+  cloudMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+  applyCurve(cloudMat, SKY_CLAMP);
+  clouds = new THREE.Mesh(buildClouds(), cloudMat);
+  clouds.frustumCulled = false;
+  clouds.renderOrder = -2;
+  scene.add(clouds);
+  buildSkyCss();
+  for (const k of Object.keys(U) as (keyof typeof U)[]) U[k].dispose();
+
   validateAllPatterns();
   initObstacles(scene, f);
   initCoins(scene, f);
@@ -108,32 +540,49 @@ export function initWorld(scene: THREE.Scene, f: AssetFactory): void {
 
 /** Bewegt die Welt Richtung +z. Keine Allocations. `dist` = gelaufene Distanz (Spawner-Bezug). */
 export function updateWorld(dt: number, speed: number, dist: number): void {
+  worldDist = dist;
   const dz = speed * dt;
-  for (let i = 0; i < chunks.length; i++) chunks[i].position.z += dz;
+  for (let i = 0; i < chunks.length; i++) chunks[i].group.position.z += dz;
 
   // Recycling: hinterster Chunk exakt an den vordersten anhaengen (keine Float-Drift-Luecke)
   for (let i = 0; i < chunks.length; i++) {
     const c = chunks[i];
-    if (c.position.z > RECYCLE_Z) {
-      c.position.z = chunks[frontIdx].position.z - L;
+    if (c.group.position.z > RECYCLE_Z) {
+      c.group.position.z = chunks[frontIdx].group.position.z - L;
       frontIdx = i;
+      assignChunk(c);
     }
   }
+  if (clouds) {
+    clouds.position.x += dt * 1.2;
+    if (clouds.position.x > 60) clouds.position.x -= 120;
+  }
 
+  updateBend(dt);
+  updateZoneEnv(dist, sceneRef ? (sceneRef.fog as THREE.Fog | null) : null);
   updateSpawner(speed, dist);
   updateObstacles(dt, dist);
   updateCoins(dt, dist);
 }
 
-export function resetWorld(): void {
+/** Neuer Run (oder DEV-Sprung an `startDist`): Chunks, Zonen, Kurve, Pools zurücksetzen. */
+export function resetWorld(startDist = 0): void {
+  worldDist = startDist;
   // Chunk 0 beginnt bei z = CHUNK_LEN (hinter der Kamera), Rest lueckenlos nach -z
   for (let i = 0; i < chunks.length; i++) {
-    chunks[i].position.set(0, 0, L - i * L);
+    chunks[i].group.position.set(0, 0, L - i * L);
+    assignChunk(chunks[i]);
   }
   frontIdx = chunks.length - 1;
-  resetCoins();
-  resetObstacles();
-  updateCoins(0, 0);
+  bendFrom = bendTo = 0;
+  bendT = 1;
+  CURVE.uBend.value.set(0, CFG.BEND_Y);
+  bendTimer = nextBendTimer();
+  lastZone = zoneAt(startDist);
+  updateZoneEnv(startDist, sceneRef ? (sceneRef.fog as THREE.Fog | null) : null);
+  resetCoins(startDist);
+  resetObstacles(startDist);
+  updateCoins(0, startDist);
 }
 
 // =====================================================================
@@ -153,25 +602,27 @@ export interface Obstacle {
   oncoming: boolean;
   /** Hitbox laut CFG, jedes Frame aktualisiert */
   box: THREE.Box3;
-  obj: THREE.Object3D;
   // intern
   s: number; // Streckenposition (absolute Distanz) der Hitbox-Mitte bei Spawn
   travel: number; // bisher zurückgelegter Eigen-Weg (Gegenzug)
   halfD: number;
   phase: number;
-  body: THREE.Object3D | null;
-  onc: THREE.Object3D | null;
+  /** Stehender Zug mit Rampe davor (`R`) */
+  ramp: boolean;
 }
 
 /** Aktive Hindernisse (gepoolt). Kollision (Task 4) liest `type`, `lane`, `z`, `box`. */
 export const obstacles: Obstacle[] = [];
 
-type Cell = '.' | 'B' | 'G' | 'T' | 'O';
+/** Zelle: frei, Barriere, Tor, Zug steht, Zug kommt entgegen, Zug steht mit Rampe davor (begehbar). */
+type Cell = '.' | 'B' | 'G' | 'T' | 'O' | 'R';
 /** Münzpfad: Gerade auf freier Spur, Bogen über B, Diagonale zum freien Weg, Bodenlinie unter G. */
-type CoinPath = 'line' | 'arc' | 'diag' | 'under';
+type CoinPath = 'line' | 'arc' | 'diag' | 'under' | 'roof';
 interface PatternRow {
   /** Abstand zur Vorreihe in Einheiten des (tempo-skalierten) Reihenabstands; erste Reihe 0 */
   dz: number;
+  /** Alternativ fester Abstand in Metern (nur Zug-Reihen, z. B. versetzte Dächer zum Dach-Sprung) */
+  dm?: number;
   cells: readonly [Cell, Cell, Cell]; // [L, M, R]
 }
 export interface Pattern {
@@ -187,11 +638,18 @@ export interface Pattern {
 
 function row(dz: number, c: string): PatternRow {
   const v = (ch: string): Cell => {
-    if (ch === '.' || ch === 'B' || ch === 'G' || ch === 'T' || ch === 'O') return ch;
+    if (ch === '.' || ch === 'B' || ch === 'G' || ch === 'T' || ch === 'O' || ch === 'R') return ch;
     throw new Error(`world: ungültige Zelle "${ch}"`);
   };
   if (c.length !== 3) throw new Error(`world: Reihe "${c}" braucht 3 Zellen`);
   return { dz, cells: [v(c[0]), v(c[1]), v(c[2])] };
+}
+
+/** Reihe mit festem Meter-Abstand zur Vorreihe (nur Züge). */
+function rowM(dm: number, c: string): PatternRow {
+  const r = row(1, c);
+  r.dm = dm;
+  return r;
 }
 
 function pattern(name: string, level: 0 | 1 | 2, rows: PatternRow[], coins?: CoinPath): Pattern {
@@ -200,7 +658,7 @@ function pattern(name: string, level: 0 | 1 | 2, rows: PatternRow[], coins?: Coi
     for (const c of r.cells) {
       if (c === 'B') need.barrier++;
       else if (c === 'G') need.gate++;
-      else if (c === 'T' || c === 'O') need.train++;
+      else if (c === 'T' || c === 'O' || c === 'R') need.train++;
     }
   return { name, level, rows, coins, need, ok: true };
 }
@@ -217,6 +675,12 @@ export const PATTERNS: Pattern[] = [
   pattern('gegenzug', 1, [row(0, 'O..'), row(1, '..G')], 'line'),
   pattern('doppelzug-luecke', 2, [row(0, 'TT.'), row(2.5, '.TT')], 'diag'),
   pattern('slalom', 2, [row(0, 'TG.'), row(1.5, '.BT'), row(1.5, 'TG.')], 'line'),
+  // Rampen (Task 8, SPEC_V2 §6.5)
+  pattern('rampe-muenzen', 0, [row(0, '.R.')], 'roof'),
+  pattern('rampe-blockade', 1, [row(0, 'TRT')], 'roof'),
+  pattern('rampe-dachsprung', 1, [row(0, 'R..'), rowM(4, '.T.')], 'roof'),
+  pattern('rampe-neben-zug', 1, [row(0, 'RT.'), row(1.5, '..G')], 'roof'),
+  pattern('rampen-treppe', 2, [row(0, 'R..'), rowM(4, '.T.'), rowM(4, '..T')], 'roof'),
 ];
 
 const rowGap = (v: number): number => Math.max(CFG.ROW_GAP_MIN, v * CFG.ROW_GAP_K);
@@ -225,11 +689,22 @@ const patternGap = (v: number): number => Math.max(CFG.PATTERN_GAP_MIN, v * CFG.
 const ONCOMING_TRAVEL =
   (CFG.TRAIN_ONCOMING_V * CFG.TRAIN_ONCOMING_ACT) / (CFG.BASE_SPEED + CFG.TRAIN_ONCOMING_V);
 const TRAIN_LEN = CFG.TRAIN.vis.d;
+const RAMP_LEN = CFG.RAMP_LEN;
+const ROOF_H = CFG.ROOF_H;
 const isTrain = (c: Cell): boolean => c === 'T' || c === 'O';
 const isBG = (c: Cell): boolean => c === 'B' || c === 'G';
 
+/** Zug-Intervall auf der Strecke: [a, b] Wagen; `walk` = Dach begehbar (T/R); `ramp` = Rampe auf [a-RAMP_LEN, a]. */
+interface TrainIv {
+  lane: number;
+  a: number;
+  b: number;
+  walk: boolean;
+  ramp: boolean;
+}
+
 /**
- * Prüft die Solvability-Regeln 1–5 (SPEC §10) für ein Muster bei Tempo `speed`.
+ * Prüft die Solvability-Regeln 1–5 (SPEC §10) + Dächer/Rampen (SPEC_V2 §6.5) für ein Muster bei Tempo `speed`.
  * Streckenkoordinate s wächst nach voraus; Reihe 0 bei s = 0. Gibt Fehlertext oder null zurück.
  */
 export function validatePattern(p: Pattern, speed: number): string | null {
@@ -238,49 +713,88 @@ export function validatePattern(p: Pattern, speed: number): string | null {
   if (rows[0].dz !== 0) return 'erste Reihe braucht dz = 0';
   const rg = rowGap(speed);
 
-  // Regel 3: Reihenabstand ≥ max(9, speed·0.55) <=> dz ≥ 1
+  // Regel 3: Reihenabstand ≥ max(9, speed·0.55) <=> dz ≥ 1; Meter-Reihen nur mit Zügen
   const sRow: number[] = [];
   let acc = 0;
   for (let i = 0; i < rows.length; i++) {
-    if (i > 0 && rows[i].dz < 1) return `Regel 3: Reihe ${i} dz ${rows[i].dz} < 1`;
-    acc += rows[i].dz * rg;
+    const r = rows[i];
+    if (i > 0 && r.dm !== undefined) {
+      if (r.dm < 0) return `Regel 3: Reihe ${i} dm < 0`;
+      if (r.cells.some(isBG)) return `Regel 3: Meter-Reihe ${i} darf nur Züge enthalten`;
+      acc += r.dm;
+    } else {
+      if (i > 0 && r.dz < 1) return `Regel 3: Reihe ${i} dz ${r.dz} < 1`;
+      acc += r.dz * rg;
+    }
     sRow.push(acc);
   }
 
-  // Regel 1: jede Reihe hat ≥ 1 Zelle ≠ T/O
+  // Regel 1: jede Reihe hat ≥ 1 Zelle ≠ T/O (R zählt als passierbar)
   for (let i = 0; i < rows.length; i++) {
     if (rows[i].cells.every(isTrain)) return `Regel 1: Reihe ${i} komplett Zug`;
   }
 
   // Regel 5: Zuglängen als Intervalle; bei O zusätzlich der Fahrweg Richtung Spieler
-  const iv: { lane: number; a: number; b: number }[] = [];
+  const iv: TrainIv[] = [];
   for (let i = 0; i < rows.length; i++) {
     for (let l = 0; l < 3; l++) {
       const c = rows[i].cells[l];
-      if (c === 'T') iv.push({ lane: l, a: sRow[i], b: sRow[i] + TRAIN_LEN });
-      else if (c === 'O') iv.push({ lane: l, a: sRow[i] - ONCOMING_TRAVEL, b: sRow[i] + TRAIN_LEN });
+      const s = sRow[i];
+      if (c === 'T' || c === 'R') iv.push({ lane: l, a: s, b: s + TRAIN_LEN, walk: true, ramp: c === 'R' });
+      else if (c === 'O') iv.push({ lane: l, a: s - ONCOMING_TRAVEL, b: s + TRAIN_LEN, walk: false, ramp: false });
     }
   }
+  const startOf = (v: TrainIv): number => (v.ramp ? v.a - RAMP_LEN : v.a);
+  /** Spur l bei s belegt (Zug, Fahrweg oder Rampe), Rand m. */
   const covered = (l: number, s: number, m: number): boolean => {
-    for (const v of iv) if (v.lane === l && s >= v.a - m && s <= v.b + m) return true;
+    for (const v of iv) if (v.lane === l && s >= startOf(v) - m && s <= v.b + m) return true;
     return false;
   };
-  // B/G darf nicht in einem Zug(-Fahrweg) liegen
+  // B/G darf nicht in einem Zug(-Fahrweg), auf einem Dach oder einer Rampe liegen
   for (let i = 0; i < rows.length; i++) {
     for (let l = 0; l < 3; l++) {
-      if (isBG(rows[i].cells[l]) && covered(l, sRow[i], 1.0)) return `Regel 5: Reihe ${i} Spur ${l} liegt im Zug`;
+      if (isBG(rows[i].cells[l]) && covered(l, sRow[i], 1.0)) return `Regel 5: Reihe ${i} Spur ${l} liegt im Zug/auf Rampe`;
+    }
+  }
+  // Züge derselben Spur dürfen sich nicht überlappen (inkl. Rampe)
+  for (let i = 0; i < iv.length; i++) {
+    for (let j = i + 1; j < iv.length; j++) {
+      const A = iv[i];
+      const B = iv[j];
+      if (A.lane === B.lane && startOf(A) < B.b && startOf(B) < A.b) return `Regel 5: Züge überlappen auf Spur ${A.lane}`;
+    }
+  }
+  // SPEC_V2 §6.5: hinter jedem begehbaren Zug ist die Spur speed·0.75 frei (Landung vom Dach);
+  // eine Rampe darf direkt am Zugende beginnen (Bali landet weich darauf).
+  // Dächer sind nur über Rampen erreichbar (Muster liegen ≥ PATTERN_GAP auseinander) -> nur Muster mit R.
+  const land = speed * CFG.LAND_TRAP_K;
+  const hasRamp = iv.some((v) => v.ramp);
+  for (const v of iv) {
+    if (!v.walk || !hasRamp) continue;
+    for (let i = 0; i < rows.length; i++) {
+      if (isBG(rows[i].cells[v.lane]) && sRow[i] > v.b && sRow[i] <= v.b + land) return `Zugende Spur ${v.lane}: B/G zu nah`;
+    }
+    for (const w of iv) {
+      if (w === v || w.lane !== v.lane) continue;
+      const st = startOf(w);
+      if (st >= v.b && st <= v.b + land && !(w.ramp && st >= v.b)) return `Zugende Spur ${v.lane}: Zug zu nah`;
     }
   }
 
-  // Regel 2: passierbare Spur je Reihe, erreichbar mit ≤ 1 Wechsel (2 Wechsel nur bei dz ≥ 2)
+  // Regel 2 (grob): passierbare Spur je Reihe, erreichbar mit ≤ 1 Wechsel (2 Wechsel nur bei dz ≥ 2).
+  // Dächer/Rampen zählen als passierbar; den echten Weg prüft die Feinprüfung unten.
   let prev: boolean[] | null = null;
   for (let i = 0; i < rows.length; i++) {
-    const pass = [0, 1, 2].map((l) => !isTrain(rows[i].cells[l]) && !covered(l, sRow[i], 0));
+    const pass = [0, 1, 2].map((l) => {
+      if (isTrain(rows[i].cells[l])) return false;
+      for (const v of iv) if (!v.walk && v.lane === l && sRow[i] >= v.a && sRow[i] <= v.b) return false;
+      return true;
+    });
     if (!pass.some(Boolean)) return `Regel 2/5: Reihe ${i} ohne passierbare Spur`;
     let reach = pass;
     if (prev) {
       const pv: boolean[] = prev;
-      const dz = rows[i].dz;
+      const dz = rows[i].dm !== undefined ? 0 : rows[i].dz;
       reach = pass.map(
         (ok, l) => ok && pv.some((r, l2) => r && (Math.abs(l - l2) <= 1 || (Math.abs(l - l2) === 2 && dz >= 2))),
       );
@@ -302,44 +816,91 @@ export function validatePattern(p: Pattern, speed: number): string | null {
     }
   }
 
-  // Regel 5 (fein): durchgehender Weg über die ganze Zuglänge. Abtastung 0.25 m;
-  // ein Spurwechsel braucht speed·LANE_TIME + 1 m, in dem Start- und Zielspur frei sein müssen.
-  if (iv.length > 0) {
-    const h = 0.25;
-    let s0 = sRow[0];
-    let s1 = sRow[sRow.length - 1];
+  return iv.length > 0 ? fineCheck(iv, sRow, speed) : null;
+}
+
+/**
+ * Regel 5 (fein): durchgehender Weg über alle Zuglängen, Abtastung 0.25 m, zwei Ebenen je Spur:
+ * Straße (G) und Dach (F). Rampe hebt G aufs Dach, Zugende lässt F auf die Straße fallen.
+ * Ein Spurwechsel braucht speed·LANE_TIME + 1 m, in dem Start- und Zielspur auf ihrer Ebene frei sind.
+ */
+function fineCheck(iv: TrainIv[], sRow: number[], speed: number): string | null {
+  const h = 0.25;
+  const M = CFG.PLAYER_BOX.d / 2;
+  let s0 = sRow[0];
+  let s1 = sRow[sRow.length - 1];
+  for (const v of iv) {
+    s0 = Math.min(s0, v.ramp ? v.a - RAMP_LEN : v.a);
+    s1 = Math.max(s1, v.b + speed * CFG.LAND_TRAP_K);
+  }
+  s0 -= 2;
+  s1 += 2;
+  const K = Math.ceil((s1 - s0) / h) + 1;
+  /** Straße gesperrt; `sym` = auch hinter dem Zug mit Rand (seitliches Einscheren). */
+  const blockedG = (l: number, s: number, sym: boolean): boolean => {
     for (const v of iv) {
-      s0 = Math.min(s0, v.a);
-      s1 = Math.max(s1, v.b);
+      if (v.lane !== l) continue;
+      if (!v.walk) {
+        if (s >= v.a - M && s <= v.b + M) return true;
+      } else {
+        const lo = v.ramp ? v.a : v.a - M; // Rampe führt ohne Kante aufs Dach
+        const hi = sym ? v.b + M : v.b;
+        if (s > lo && s < hi) return true;
+        if (!v.ramp && s === lo) return true;
+      }
     }
-    s0 -= 2;
-    s1 += 2;
-    const K = Math.ceil((s1 - s0) / h) + 1;
-    const margin = CFG.PLAYER_BOX.d / 2;
-    const free: boolean[][] = [];
-    for (let k = 0; k < K; k++) free.push([0, 1, 2].map((l) => !covered(l, s0 + k * h, margin)));
-    const m = Math.ceil((speed * CFG.LANE_TIME + 1.0) / h);
-    const reach: boolean[][] = [free[0].slice()];
-    for (let k = 1; k < K; k++) {
-      const r = [false, false, false];
-      for (let l = 0; l < 3; l++) {
-        if (!free[k][l]) continue;
-        if (reach[k - 1][l]) {
-          r[l] = true;
-          continue;
-        }
-        const kk = k - m;
-        if (kk < 0) continue;
-        for (const l2 of [l - 1, l + 1]) {
-          if (l2 < 0 || l2 > 2 || !reach[kk][l2]) continue;
-          let clear = true;
-          for (let q = kk; q <= k && clear; q++) clear = free[q][l] && free[q][l2];
-          if (clear) r[l] = true;
+    return false;
+  };
+  const roof = (l: number, s: number): boolean => {
+    for (const v of iv) if (v.walk && v.lane === l && s >= v.a && s <= v.b) return true;
+    return false;
+  };
+  const rampAt = (l: number, s: number): boolean => {
+    for (const v of iv) if (v.ramp && v.lane === l && s >= v.a - RAMP_LEN && s <= v.a) return true;
+    return false;
+  };
+  const m = Math.ceil((speed * CFG.LANE_TIME + 1.0) / h);
+  const G: boolean[][] = [];
+  const F: boolean[][] = [];
+  G.push([0, 1, 2].map((l) => !blockedG(l, s0, true)));
+  F.push([false, false, false]);
+  for (let k = 1; k < K; k++) {
+    const s = s0 + k * h;
+    const sp = s - h;
+    const g = [false, false, false];
+    const f = [false, false, false];
+    for (let l = 0; l < 3; l++) {
+      // Dach
+      if (roof(l, s)) {
+        if (F[k - 1][l] || (G[k - 1][l] && rampAt(l, sp))) f[l] = true;
+        else if (k - m >= 0) {
+          for (const l2 of [l - 1, l + 1]) {
+            if (l2 < 0 || l2 > 2 || !F[k - m][l2]) continue;
+            let clear = true;
+            for (let q = k - m; q <= k && clear; q++) clear = roof(l, s0 + q * h) && roof(l2, s0 + q * h);
+            if (clear) f[l] = true;
+          }
         }
       }
-      if (!r.some(Boolean)) return `Regel 5: kein Weg bei s = ${(s0 + k * h).toFixed(1)} m`;
-      reach.push(r);
+      // Straße (inkl. Rampe)
+      if (!blockedG(l, s, false)) {
+        if (G[k - 1][l] || F[k - 1][l]) g[l] = true;
+        else if (k - m >= 0) {
+          for (const l2 of [l - 1, l + 1]) {
+            if (l2 < 0 || l2 > 2 || !(G[k - m][l2] || F[k - m][l2])) continue;
+            let clear = true;
+            for (let q = k - m; q <= k && clear; q++) {
+              const sq = s0 + q * h;
+              clear = !blockedG(l, sq, true) && (!blockedG(l2, sq, true) || roof(l2, sq));
+            }
+            if (clear) g[l] = true;
+          }
+        }
+      }
     }
+    if (!g.some(Boolean) && !f.some(Boolean)) return `Regel 5: kein Weg bei s = ${s.toFixed(1)} m`;
+    G.push(g);
+    F.push(f);
   }
   return null;
 }
@@ -377,15 +938,40 @@ let lastEnd = 0; // Streckenposition, an der das letzte Muster endet (Münz-Fül
 let lastPattern = -1;
 let worldTime = 0;
 
+// ---- Darstellung: je Modell-Teil ein InstancedMesh (Draw-Calls unabhängig von der Anzahl) ----
+// Die Factory liefert weiterhin ein Object3D je Typ (Naht für .glb); seine Meshes werden instanziert.
+interface InstGroup {
+  meshes: THREE.InstancedMesh[];
+  n: number;
+}
+const instBarrier: InstGroup = { meshes: [], n: 0 };
+const instGate: InstGroup = { meshes: [], n: 0 };
+const instTrain: InstGroup = { meshes: [], n: 0 };
+const instOnc: InstGroup = { meshes: [], n: 0 };
+const instRamp: InstGroup = { meshes: [], n: 0 };
+const ALL_INST = [instBarrier, instGate, instTrain, instOnc, instRamp];
+
+function collectInst(scene: THREE.Scene, src: THREE.Object3D | undefined, g: InstGroup, cap: number): void {
+  if (!src) return;
+  src.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.parent !== src) return; // nur direkte Kinder (Unter-Gruppen eigene Instanzen)
+    const im = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, cap);
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.frustumCulled = false; // Instanzen wandern + Krümmung
+    im.count = 0;
+    im.renderOrder = (m.material as THREE.Material).transparent ? 1 : 0;
+    scene.add(im);
+    g.meshes.push(im);
+  });
+}
+
 function initObstacles(scene: THREE.Scene, f: AssetFactory): void {
   const types: ObstacleType[] = ['barrier', 'gate', 'train'];
   for (const type of types) {
     const halfD =
       type === 'barrier' ? CFG.BARRIER.hit.d / 2 : type === 'gate' ? CFG.GATE.d / 2 : CFG.TRAIN.hit.d / 2;
     for (let i = 0; i < POOL_SIZE[type]; i++) {
-      const obj = type === 'barrier' ? f.barrier() : type === 'gate' ? f.gate() : f.train();
-      obj.visible = false;
-      scene.add(obj);
       freeObs[type].push({
         type,
         lane: 0,
@@ -393,21 +979,43 @@ function initObstacles(scene: THREE.Scene, f: AssetFactory): void {
         vz: 0,
         oncoming: false,
         box: new THREE.Box3(),
-        obj,
         s: 0,
         travel: 0,
         halfD,
         phase: 0,
-        body: type === 'train' ? (obj.getObjectByName('body') ?? null) : null,
-        onc: type === 'train' ? (obj.getObjectByName('oncoming') ?? null) : null,
+        ramp: false,
       });
     }
+  }
+  collectInst(scene, f.barrier(), instBarrier, POOL_SIZE.barrier);
+  collectInst(scene, f.gate(), instGate, POOL_SIZE.gate);
+  const tr = f.train();
+  const body = tr.getObjectByName('body') ?? tr;
+  collectInst(scene, body, instTrain, POOL_SIZE.train);
+  collectInst(scene, tr.getObjectByName('oncoming'), instOnc, POOL_SIZE.train);
+  collectInst(scene, tr.getObjectByName('ramp'), instRamp, POOL_SIZE.train);
+}
+
+function pushInst(g: InstGroup, x: number, y: number, z: number): void {
+  _m.makeTranslation(x, y, z);
+  for (let k = 0; k < g.meshes.length; k++) g.meshes[k].setMatrixAt(g.n, _m);
+  g.n++;
+}
+
+function flushInst(): void {
+  for (let i = 0; i < ALL_INST.length; i++) {
+    const g = ALL_INST[i];
+    for (let k = 0; k < g.meshes.length; k++) {
+      const m = g.meshes[k];
+      m.count = g.n;
+      m.instanceMatrix.needsUpdate = true;
+    }
+    g.n = 0;
   }
 }
 
 function releaseAt(i: number): void {
   const o = obstacles[i];
-  o.obj.visible = false;
   freeObs[o.type].push(o);
   const last = obstacles.length - 1;
   if (i !== last) obstacles[i] = obstacles[last];
@@ -424,18 +1032,16 @@ export function smashObstacle(o: Obstacle): void {
   }
 }
 
-function place(type: ObstacleType, lane: number, sFront: number, oncoming: boolean): void {
+function place(type: ObstacleType, lane: number, sFront: number, oncoming: boolean, ramp = false): void {
   const o = freeObs[type].pop();
   if (!o) return; // vorher geprüft; fehlendes Hindernis macht das Muster nur leichter
   o.lane = lane;
   o.oncoming = oncoming;
+  o.ramp = ramp;
   o.vz = oncoming ? CFG.TRAIN_ONCOMING_V : 0;
   o.travel = 0;
   o.s = type === 'train' ? sFront + TRAIN_LEN / 2 : sFront;
   o.phase = Math.random() * Math.PI * 2;
-  o.obj.position.set(lane * CFG.LANE_W, 0, 0);
-  o.obj.visible = true;
-  if (o.onc) o.onc.visible = oncoming;
   obstacles.push(o);
 }
 
@@ -466,8 +1072,12 @@ function pickPattern(dist: number): number {
 }
 
 /** Setzt ein Muster ab `nextStart`. false = gerade nicht möglich (Pool erschöpft). */
+let forcedIdx = -1; // nur DEV: erzwungenes Muster
+let forcedMirror = 1;
+let lastSpeed: number = CFG.BASE_SPEED;
+
 function spawnPattern(speed: number, dist: number): boolean {
-  const idx = pickPattern(dist);
+  const idx = import.meta.env.DEV && forcedIdx >= 0 ? forcedIdx : pickPattern(dist);
   if (idx < 0) return false;
   const p = PATTERNS[idx];
   if (
@@ -483,22 +1093,27 @@ function spawnPattern(speed: number, dist: number): boolean {
   let acc = 0;
   let minRel = 0;
   let maxRel = 0;
-  for (const r of p.rows) {
-    acc += r.dz * rg;
+  for (let i = 0; i < p.rows.length; i++) {
+    const r = p.rows[i];
+    acc += i > 0 && r.dm !== undefined ? r.dm : r.dz * rg;
     for (const c of r.cells) {
       if (c === 'T') maxRel = Math.max(maxRel, acc + TRAIN_LEN);
-      else if (c === 'O') {
+      else if (c === 'R') {
+        maxRel = Math.max(maxRel, acc + TRAIN_LEN);
+        minRel = Math.min(minRel, acc - RAMP_LEN);
+      } else if (c === 'O') {
         maxRel = Math.max(maxRel, acc + TRAIN_LEN);
         minRel = Math.min(minRel, acc - ONCOMING_TRAVEL);
       } else if (c !== '.') maxRel = Math.max(maxRel, acc + 0.5);
     }
   }
   const base = nextStart - minRel;
-  const mirror = Math.random() < 0.5 ? -1 : 1;
+  const mirror = import.meta.env.DEV && forcedIdx >= 0 ? forcedMirror : Math.random() < 0.5 ? -1 : 1;
+  forcedIdx = -1;
   acc = 0;
   for (let i = 0; i < p.rows.length; i++) {
     const r = p.rows[i];
-    acc += r.dz * rg;
+    acc += i > 0 && r.dm !== undefined ? r.dm : r.dz * rg;
     if (i < MAX_ROWS) pRowS[i] = base + acc;
     for (let c = 0; c < 3; c++) {
       const cell = r.cells[c];
@@ -506,7 +1121,7 @@ function spawnPattern(speed: number, dist: number): boolean {
       const lane = (c - 1) * mirror;
       if (cell === 'B') place('barrier', lane, base + acc, false);
       else if (cell === 'G') place('gate', lane, base + acc, false);
-      else place('train', lane, base + acc, cell === 'O');
+      else place('train', lane, base + acc, cell === 'O', cell === 'R');
     }
   }
   spawnPatternCoins(p, mirror, v, base);
@@ -516,7 +1131,26 @@ function spawnPattern(speed: number, dist: number): boolean {
   return true;
 }
 
+/** Nur DEV-Helfer: Strecke leeren und Muster `name` bei dist + ahead setzen (mirror -1/1). */
+export function devSpawn(name: string, dist: number, ahead: number, mirror: number): boolean {
+  const idx = PATTERNS.findIndex((p) => p.name === name);
+  if (idx < 0) return false;
+  for (let i = obstacles.length - 1; i >= 0; i--) releaseAt(i);
+  for (let i = coinsActive.length - 1; i >= 0; i--) releaseCoinAt(i);
+  lastCoinS = dist;
+  nextStart = dist + ahead;
+  lastEnd = dist;
+  forcedIdx = idx;
+  forcedMirror = mirror < 0 ? -1 : 1;
+  const ok = spawnPattern(lastSpeed, dist);
+  forcedIdx = -1;
+  updateObstacles(0, dist);
+  updateCoins(0, dist);
+  return ok;
+}
+
 function updateSpawner(speed: number, dist: number): void {
+  lastSpeed = speed;
   // Vorlauf mit effektivem Tempo (Boost), höchstens bis kurz vor das Ende der Chunk-Sicht
   const ahead = Math.min(CFG.CHUNK_LEN * (CFG.CHUNK_COUNT - 1) - 5, Math.max(CFG.SPAWN_AHEAD, speed * 3.2));
   for (let n = 0; n < 4 && nextStart - dist < ahead; n++) {
@@ -527,6 +1161,8 @@ function updateSpawner(speed: number, dist: number): void {
 function updateObstacles(dt: number, dist: number): void {
   worldTime += dt;
   const LW = CFG.LANE_W;
+  // Laser-Gitter pulsiert (ein geteiltes Material)
+  partMats().laser.opacity = 0.62 + 0.3 * Math.sin(worldTime * 10) * Math.sin(worldTime * 3.1 + 1);
   for (let i = obstacles.length - 1; i >= 0; i--) {
     const o = obstacles[i];
     let z = dist - o.s + o.travel;
@@ -541,35 +1177,75 @@ function updateObstacles(dt: number, dist: number): void {
       releaseAt(i);
       continue;
     }
-    o.obj.position.z = z;
     const x = o.lane * LW;
     if (o.type === 'barrier') {
       const H = CFG.BARRIER.hit;
       o.box.min.set(x - H.w / 2, 0, z - H.d / 2);
       o.box.max.set(x + H.w / 2, H.h, z + H.d / 2);
+      pushInst(instBarrier, x, 0, z);
     } else if (o.type === 'gate') {
       const G = CFG.GATE;
       o.box.min.set(x - G.w / 2, G.hitMinY, z - G.d / 2);
       o.box.max.set(x + G.w / 2, G.top, z + G.d / 2);
+      pushInst(instGate, x, 0, z);
     } else {
       const H = CFG.TRAIN.hit;
       o.box.min.set(x - H.w / 2, 0, z - H.d / 2);
       o.box.max.set(x + H.w / 2, H.h, z + H.d / 2);
-      // leichtes Schweben (nur Optik, Hitbox bleibt)
-      if (o.body) o.body.position.y = 0.05 * Math.sin(worldTime * (o.oncoming ? 5 : 2.2) + o.phase);
+      // leichtes Schweben (nur Optik, Hitbox bleibt); stehende Züge kaum (Dach = Lauffläche)
+      const bob = (o.oncoming ? 0.05 : 0.02) * Math.sin(worldTime * (o.oncoming ? 5 : 2.2) + o.phase);
+      pushInst(instTrain, x, bob, z);
+      if (o.oncoming) pushInst(instOnc, x, bob, z);
+      if (o.ramp) pushInst(instRamp, x, 0, z);
     }
   }
+  flushInst();
 }
 
-function resetObstacles(): void {
+function resetObstacles(d0: number): void {
   for (let i = obstacles.length - 1; i >= 0; i--) releaseAt(i);
   // SAFE_START: erstes Hindernis frühestens bei BASE_SPEED·SAFE_START_T + Reaktionspuffer
-  nextStart = CFG.BASE_SPEED * CFG.SAFE_START_T + CFG.REACT_BUFFER;
-  lastEnd = 6; // erste Füller-Münzen kurz vor Bali
+  nextStart = d0 + CFG.BASE_SPEED * CFG.SAFE_START_T + CFG.REACT_BUFFER;
+  lastEnd = d0 + 6; // erste Füller-Münzen kurz vor Bali
   lastPattern = -1;
   worldTime = 0;
-  updateSpawner(CFG.BASE_SPEED, 0);
-  updateObstacles(0, 0);
+  updateSpawner(CFG.BASE_SPEED, d0);
+  updateObstacles(0, d0);
+}
+
+// ---- Begehbare Zugdächer + Rampen (SPEC_V2 §6.5). Logik gerade, ohne Krümmung. ----
+let groundRamp = false;
+
+/**
+ * Bodenhöhe auf Spur `lane` an Welt-z: 0 Straße, linear auf Rampen, ROOF_H auf stehenden Zügen (T, R).
+ * Entgegenkommende Züge sind nie begehbar. Bezug sind die Hitboxen (wie Kollision).
+ */
+export function getGroundHeight(lane: number, z: number): number {
+  let h = 0;
+  groundRamp = false;
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    if (o.type !== 'train' || o.oncoming || o.lane !== lane) continue;
+    const front = o.box.max.z;
+    if (z <= front && z >= o.box.min.z) {
+      if (ROOF_H >= h) {
+        h = ROOF_H;
+        groundRamp = false;
+      }
+    } else if (o.ramp && z > front && z < front + RAMP_LEN) {
+      const r = ROOF_H * (1 - (z - front) / RAMP_LEN);
+      if (r > h) {
+        h = r;
+        groundRamp = true;
+      }
+    }
+  }
+  return h;
+}
+
+/** true, wenn die letzte `getGroundHeight`-Abfrage auf einer Rampe lag (Steigung, keine Kante). */
+export function groundIsRamp(): boolean {
+  return groundRamp;
 }
 
 // =====================================================================
@@ -669,12 +1345,12 @@ function releaseCoinAt(i: number): void {
   coinsActive.pop();
 }
 
-function resetCoins(): void {
+function resetCoins(d0: number): void {
   for (let i = coinsActive.length - 1; i >= 0; i--) releaseCoinAt(i);
-  lastCoinS = 0;
+  lastCoinS = d0;
   puActive = false;
   if (pu) pu.visible = false;
-  nextPowerS = CFG.POWERUP_EVERY;
+  nextPowerS = d0 + CFG.POWERUP_EVERY;
 }
 
 function addCoin(s: number, x: number, y: number): void {
@@ -715,9 +1391,14 @@ function blockedAt(s: number, x: number, y: number, r: number): boolean {
       y1 = CFG.TRAIN.hit.h;
       if (o.oncoming) sLo -= ONCOMING_TRAVEL; // Fahrweg bis zum Spieler
     }
-    if (s + r + CLEAR_M <= sLo || s - r - CLEAR_M >= sHi) continue;
     const ox = o.lane * LW;
     if (x + r + CLEAR_M <= ox - hw || x - r - CLEAR_M >= ox + hw) continue;
+    // Rampe: Keil vor dem Zug (Höhe linear bis ROOF_H)
+    if (o.ramp && s < sLo && s + r + CLEAR_M > sLo - RAMP_LEN) {
+      const rh = ROOF_H * (1 - Math.max(0, sLo - (s + r)) / RAMP_LEN);
+      if (y - r < rh) return true;
+    }
+    if (s + r + CLEAR_M <= sLo || s - r - CLEAR_M >= sHi) continue;
     if (y + r <= y0 || y - r >= y1) continue;
     return true;
   }
@@ -732,6 +1413,29 @@ function trainAt(lane: number, s: number, m: number): boolean {
     if (s >= lo - m && s <= o.s + o.halfD + m) return true;
   }
   return false;
+}
+
+/**
+ * Bodenhöhe einer Münzlinie an Streckenposition s auf Spur `lane` (Spawn-Zeit, stehende Züge):
+ * Rampe linear, Dach ROOF_H, hinter dem Zugende die Fall-Parabel (Tempo v).
+ */
+function groundS(lane: number, s: number, v: number): number {
+  let h = 0;
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    if (o.type !== 'train' || o.oncoming || o.lane !== lane) continue;
+    const front = o.s - o.halfD;
+    const back = o.s + o.halfD;
+    let y = 0;
+    if (s >= front && s <= back) y = ROOF_H;
+    else if (o.ramp && s < front && s > front - RAMP_LEN) y = ROOF_H * (1 - (front - s) / RAMP_LEN);
+    else if (s > back) {
+      const t = (s - back) / v;
+      y = ROOF_H - 0.5 * CFG.GRAVITY * t * t;
+    }
+    if (y > h) h = y;
+  }
+  return h;
 }
 
 function cellAt(i: number, lane: number): Cell {
@@ -838,7 +1542,21 @@ function spawnPatternCoins(p: Pattern, mirror: number, v: number, base: number):
   pHalfArc = (v * AIR_T) / 2;
   const kind: CoinPath = p.coins ?? 'line';
 
-  pStart = chooseStart(kind);
+  // Dach-Linie: Startspur = erste Rampe
+  let roofLane = -9;
+  let roofRow = 0;
+  if (kind === 'roof') {
+    for (let i = 0; i < pRows && roofLane < -1; i++) {
+      for (let k = 0; k < 3; k++) {
+        if (cellAt(i, LANES[k]) === 'R') {
+          roofLane = LANES[k];
+          roofRow = i;
+          break;
+        }
+      }
+    }
+  }
+  pStart = roofLane >= -1 ? roofLane : chooseStart(kind === 'roof' ? 'line' : kind);
   let prev = pStart;
   let ok = true;
   for (let i = 0; i < pRows && ok; i++) {
@@ -881,9 +1599,9 @@ function spawnPatternCoins(p: Pattern, mirror: number, v: number, base: number):
     pTrB[i] = bB;
     prev = bl;
   }
-  if (!ok) pRows = 0;
+  if (!ok || roofLane >= -1) pRows = 0;
 
-  const startS = base - lead;
+  const startS = roofLane >= -1 ? pRowS[roofRow] - RAMP_LEN - CFG.COIN_GAP * 3 : base - lead;
   const LW = CFG.LANE_W;
 
   // Lücke vor dem Muster: Power-Up (frühestens alle POWERUP_EVERY m) + Füller-Gerade auf der Startspur
@@ -910,6 +1628,17 @@ function spawnPatternCoins(p: Pattern, mirror: number, v: number, base: number):
       if (Math.abs(s - puHere) < 2.2) continue;
       if (!blockedAt(s, x, CFG.COIN_Y, COIN_PHYS_R)) addCoin(s, x, CFG.COIN_Y);
     }
+  }
+
+  // Dach-Linie: Rampe hoch, übers Dach, Fall-Parabel hinunter (Höhe = Boden + COIN_Y)
+  if (roofLane >= -1) {
+    const x = roofLane * LW;
+    const endS = pRowS[roofRow] + TRAIN_LEN + v * 0.4;
+    for (let s = startS; s <= endS; s += CFG.COIN_GAP) {
+      const y = groundS(roofLane, s, v) + CFG.COIN_Y;
+      if (!blockedAt(s, x, y, COIN_PHYS_R)) addCoin(s, x, y);
+    }
+    return;
   }
 
   // Münzlinie durch das Muster
