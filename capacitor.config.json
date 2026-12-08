@@ -1,0 +1,8 @@
+{
+  "appId": "de.balino.spiel",
+  "appName": "Balino",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#2a1470"
+  }
+}

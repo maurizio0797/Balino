@@ -1,0 +1,51 @@
+# Builds the Android test app on every change and puts it on the "Releases" page.
+name: Android-App bauen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Spiel in die App kopieren
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android-Plattform laden
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-37" || echo "Gradle laedt die Plattform selbst"
+
+      - name: App bauen
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: App auf die Releases-Seite stellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Balino.apk
+          gh release delete test-app --yes --cleanup-tag || true
+          gh release create test-app Balino.apk --title "Balino Test-App (Build ${{ github.run_number }})" --notes "Neueste Test-Version. Herunterladen, öffnen, installieren."
