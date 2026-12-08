@@ -78,29 +78,11 @@ export interface Post {
   render(scene: THREE.Scene, camera: THREE.Camera, dt: number, boost: number): void;
 }
 
-export function createPost(renderer: THREE.WebGLRenderer): Post {
+/** @param allow false: Nachbearbeitung von vornherein aus (Grafik-Stufe, siehe main.ts) */
+export function createPost(renderer: THREE.WebGLRenderer, allow = true): Post {
   const gl2 = renderer.capabilities.isWebGL2 !== false;
   let ok = gl2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
-  // Absturz-Schutz: Hat der letzte Start mit Nachbearbeitung kein Bild geliefert (Grafik-Kontext verloren,
-  // App geschlossen bevor es lief), bleibt sie auf diesem Gerät aus.
-  const KEY = 'balirun.post';
-  const mark = (v: string): void => {
-    try {
-      localStorage.setItem(KEY, v);
-    } catch {
-      /* ohne Speicher: kein Schutz, kein Fehler */
-    }
-  };
-  let prev: string | null = null;
-  try {
-    prev = localStorage.getItem(KEY);
-  } catch {
-    /* ignorieren */
-  }
-  if (prev === 'off' || prev === 'try') {
-    ok = false;
-    mark('off');
-  } else if (ok && prev !== 'ok') mark('try');
+  if (!allow) ok = false;
   // Handys: kein Multisampling auf Float-Zielen (auf vielen Mobil-Chips nicht darstellbar)
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const SAMPLES = coarse ? 0 : 4;
@@ -149,12 +131,7 @@ export function createPost(renderer: THREE.WebGLRenderer): Post {
   const gl = renderer.getContext();
   const off = (): void => {
     post.enabled = false;
-    mark('off');
   };
-  renderer.domElement.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault(); // erlaubt die Wiederherstellung; danach ohne Nachbearbeitung
-    off();
-  });
 
   const post: Post = {
     enabled: ok,
@@ -196,7 +173,7 @@ export function createPost(renderer: THREE.WebGLRenderer): Post {
           return;
         }
       }
-      if (++frames === 120) mark('ok');
+      frames++;
       renderer.render(scene, camera);
       bright.uniforms.tMap.value = main.texture;
       (bright.uniforms.uTexel.value as THREE.Vector2).set(1 / W, 1 / H);

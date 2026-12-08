@@ -128,16 +128,60 @@ document.addEventListener(
 document.addEventListener('contextmenu', block);
 
 // ---- Renderer ----
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CFG.DPR_MAX));
+// Grafik-Stufe (Selbstheilung): Verliert das Gerät den Grafik-Kontext oder kommt beim Start kein Bild,
+// startet das Spiel automatisch eine Stufe sparsamer neu, bis es läuft.
+// 0 = alles, 1 = ohne Nachbearbeitung, 2 = zusätzlich ohne Schatten, 3 = zusätzlich ohne Kantenglättung, DPR 1
+const GFX_KEY = 'balirun.gfx';
+const GFX_BOOT = 'balirun.gfx.boot';
+const lsGet = (k: string): string | null => {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+const lsSet = (k: string, v: string): void => {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    /* ohne Speicher: keine Selbstheilung, kein Fehler */
+  }
+};
+// Stufe aus dem Speicher oder (falls der gesperrt ist, z. B. eingebettet) aus der Adresse: #gfx=N
+const hashGfx = parseInt(/gfx=(\d)/.exec(location.hash)?.[1] ?? '0', 10) || 0;
+let gfx = Math.max(0, Math.min(3, Math.max(hashGfx, parseInt(lsGet(GFX_KEY) ?? '0', 10) || 0)));
+if (lsGet(GFX_BOOT) === 'pending' && gfx < 3) gfx++; // letzter Start kam nie bis zum Bild
+lsSet(GFX_KEY, String(gfx));
+lsSet(GFX_BOOT, 'pending');
+const DPR_CAP = gfx >= 3 ? 1 : CFG.DPR_MAX;
+
+const renderer = new THREE.WebGLRenderer({ antialias: gfx < 3, alpha: true, powerPreference: 'high-performance' });
+renderer.domElement.addEventListener('webglcontextlost', () => {
+  if (gfx >= 3 || document.hidden) return; // im Hintergrund darf Android den Kontext nehmen: kein Fehler
+  lsSet(GFX_KEY, String(gfx + 1));
+  lsSet(GFX_BOOT, 'ok');
+  location.hash = 'gfx=' + (gfx + 1);
+  location.reload();
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP));
 renderer.setClearColor(0x000000, 0);
 setComicDpr(renderer.getPixelRatio());
 // Echte Schatten: eine einzige 1024er-Karte, weich gefiltert (PCF)
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = gfx < 2;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 initTextures(renderer.capabilities.getMaxAnisotropy());
 frame.prepend(renderer.domElement);
-const post = createPost(renderer);
+const post = createPost(renderer, gfx < 1);
+// Diagnose-Zeile (klein, unten links): Grafik-Stufe + Grafik-Chip
+{
+  const gl = renderer.getContext();
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const chip = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+  const el = document.createElement('div');
+  el.textContent = `GFX ${gfx} · ${chip}`;
+  el.style.cssText = 'position:absolute;left:4px;bottom:2px;font:9px/1 monospace;color:#fff;opacity:.45;pointer-events:none;z-index:50;text-shadow:0 0 2px #000;max-width:96%;white-space:nowrap;overflow:hidden';
+  frame.appendChild(el);
+}
 
 // ---- Szene ----
 const scene = new THREE.Scene();
@@ -153,7 +197,7 @@ sun.target.position.set(0, 0, -15);
 sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 32);
 scene.add(sun, sun.target);
 // Schatten-Kamera eng um den Laufbereich: quer ±9.5 m, längs z = +14 … -44 m
-sun.castShadow = true;
+sun.castShadow = gfx < 2;
 sun.shadow.mapSize.set(1024, 1024);
 const sc = sun.shadow.camera;
 sc.up.set(0, 0, -1); // Karte längs zur Strecke ausrichten -> kein verschenkter Platz
@@ -753,10 +797,15 @@ setCamMode('menu', 0);
 setState('MENU');
 
 // ---- Resize aus #frame ----
+let bootFrames = 0;
+document.addEventListener('visibilitychange', () => {
+  // App früh verlassen, Bild lief aber schon: nicht als Fehlstart werten
+  if (document.hidden && bootFrames >= 10 && !renderer.getContext().isContextLost()) lsSet(GFX_BOOT, 'ok');
+});
 function resize(): void {
   const w = Math.max(1, frame.clientWidth);
   const h = Math.max(1, frame.clientHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CFG.DPR_MAX));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP));
   setComicDpr(renderer.getPixelRatio());
   renderer.setSize(w, h, false);
   post.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
@@ -975,6 +1024,7 @@ function loop(now: number): void {
   // Boost-/Turbo-Brummen nur im laufenden Run (Pause, Game Over, Menü: Fade-out)
   hum(state === 'PLAYING' && !frozen && (pw.t.boost > 0 || hs.active || hsEnv > 0));
 
+  if (bootFrames < 150 && ++bootFrames === 150) lsSet(GFX_BOOT, 'ok'); // Bild steht stabil
   post.render(scene, camera, rdt, state === 'PLAYING' && (pw.t.boost > 0 || hs.active) ? 1 : 0);
   requestAnimationFrame(loop);
 }
