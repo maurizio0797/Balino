@@ -6,6 +6,7 @@ export type Action = 'left' | 'right' | 'up' | 'down';
 // Bali: idle…caught, Bösewicht: lurk/chase/catch (SPEC_V2 §5)
 export type RigState =
   | 'idle'
+  | 'ready' // Menü: sprungbereit im Startblock (nur Optik)
   | 'run'
   | 'jump'
   | 'roll'
@@ -114,9 +115,10 @@ export const CFG = {
   FOV_MAX: 72,
   FOV_BOOST: 8,
   // Kamera-States (SPEC_V2 §8, Task 10)
-  CAM_MENU_POS: { x: 1.4, y: 0.95, z: -3.4 },
-  CAM_MENU_LOOK: { x: 0, y: 0.75, z: 0 },
+  CAM_MENU_POS: { x: 1.2, y: 0.5, z: -3.35 }, // tiefe Hero-Perspektive
+  CAM_MENU_LOOK: { x: -0.32, y: 0.86, z: 0.5 },
   CAM_MENU_FOV: 50,
+  MENU_YAW: 0.1, // Bali steht 3/4 schräg zur Kamera
   CAM_START_T: 0.65, // Menü -> Run, Cubic-Ease-In-Out
   CAM_SHOP_R: 3.0, // SPEC 2.6: etwas weiter, damit Bali ganz über das Shop-Panel passt
   CAM_SHOP_H: 0.9,
@@ -126,8 +128,8 @@ export const CFG = {
   CAM_SHOP_DAMP: 8,
   CAM_OVER_T: 0.5,
   CAM_OVER_NEAR: 0.15, // Game Over: 15 % näher
-  CHASER_LURK_Z: 4.5, // Bösewicht im Menü
-  CHASER_LURK_X: -0.35, // neben Bali im Menübild sichtbar
+  CHASER_LURK_Z: 4.9, // Bösewicht im Menü: weiter hinten, seitlich versetzt
+  CHASER_LURK_X: -0.75, // neben Bali im Menübild sichtbar
   MENU_FOG_NEAR: 14, // Menü blickt nach +z: Straßenende im Dunst verstecken
   MENU_FOG_FAR: 38,
 

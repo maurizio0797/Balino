@@ -923,7 +923,14 @@ function buildBali(): VisualRig {
     trails.flicker = state === 'stumble' ? 0.6 : 0;
     const drift = 7 + 9 * s01 + (boost ? 8 : 0); // Welt fließt nach +z
     emitT -= dt;
-    if (emitT <= 0 && state !== 'idle' && state !== 'caught') {
+    if (emitT <= 0 && state === 'ready') {
+      // Menü: einzelne Funken steigen rund um Bali langsam auf
+      emitT = 0.11;
+      pivot.getWorldPosition(_w);
+      const a = Math.random() * TAU;
+      const r = 0.35 + Math.random() * 0.4;
+      trails.emit(_w.x + Math.cos(a) * r, 0.15 + Math.random() * 0.8, _w.z + Math.sin(a) * r, 0, 0.35 + Math.random() * 0.4, 0, 0.8, 0.07 + Math.random() * 0.05, 0.16);
+    } else if (emitT <= 0 && state !== 'idle' && state !== 'caught') {
       if (state === 'roll') {
         // Funken unter der Kugel
         emitT = 0.018;
@@ -966,7 +973,7 @@ function buildBali(): VisualRig {
     const hz = run ? 2.6 + 1.6 * s01 + (boost ? 1.2 : 0) : 0;
     phase += dt * TAU * hz;
     if (phase > TAU * 1000) phase -= TAU * 1000;
-    const wind = state === 'idle' || state === 'caught' ? 0.4 : 1.2 + s01 + (boost ? 1 : 0);
+    const wind = state === 'idle' || state === 'caught' ? 0.4 : state === 'ready' ? 0.9 : 1.2 + s01 + (boost ? 1 : 0);
 
     const kFast = 1 - Math.exp(-30 * dt);
     const kMid = 1 - Math.exp(-14 * dt);
@@ -1028,6 +1035,28 @@ function buildBali(): VisualRig {
       capeBase = 0.55;
       capeChain = 0.22;
       capeAmp = 0.05;
+    } else if (state === 'ready') {
+      // Startblock: Brust tief, Hinterteil hoch, Vorderpfoten nach vorn gestemmt, Kopf hoch, Rute wedelt
+      const bounce = Math.sin(t * 5.2);
+      pivotY = PIVOT_Y - 0.03 + bounce * 0.005;
+      breathe = Math.sin(t * 2.6) * 0.02;
+      pitch = -0.14 + bounce * 0.008;
+      headX = -0.3 + Math.sin(t * 1.1) * 0.04;
+      const ht = t % 5;
+      headZ = ht < 0.9 ? Math.sin((ht / 0.9) * Math.PI) * 0.22 : 0;
+      fl = 0.92; // Vorderpfoten weit nach vorn gestemmt, Gelenk gebeugt
+      fr = 0.8;
+      bl = 0.16; // Hinterbeine fast senkrecht unter dem erhöhten Hinterteil
+      br = 0.06;
+      kf = -1.0;
+      kr = 0.05;
+      earX = -0.35 - 0.1 * Math.sin(t * 3.1);
+      earZ = 0.32 + headZ * 0.6;
+      tailX = 0.2;
+      tailWag = Math.sin(t * 11) * 0.45;
+      capeBase = 0.12;
+      capeChain = 0.12;
+      capeAmp = 0.11;
     } else if (state === 'jump') {
       // gestreckte Flugpose, Ohren nach hinten, Cape weht hoch
       fl = 1.05;
@@ -1142,7 +1171,7 @@ function buildBali(): VisualRig {
 
     // Energie-Blitze: alle ~70 ms neu würfeln (Lage, Größe, Sichtbarkeit) + Glow je nach Tempo
     const moving = state !== 'idle' && state !== 'caught';
-    const energy = boost ? 1 : run ? 0.25 + 0.4 * s01 : moving ? 0.2 : 0.07;
+    const energy = boost ? 1 : run ? 0.25 + 0.4 * s01 : state === 'ready' ? 0.16 : moving ? 0.2 : 0.07;
     arcT -= dt;
     if (arcT <= 0) {
       arcT = 0.07;
@@ -1260,7 +1289,7 @@ export function partMats(): PartMats {
       vertexColors: true,
       map: glowTexture(),
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.62,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -1923,7 +1952,7 @@ function buildChaser(): VisualRig {
       fL = fR = 1.2;
       lL = lR = 0.55;
       kL = kR = 1.05;
-      wind = 0.35;
+      wind = 0.95; // Umhang weht auch im Stand dramatisch
       armZ = 0.35;
     }
 
@@ -1955,7 +1984,7 @@ function buildChaser(): VisualRig {
     // Rauch: an Füßen und Umhang, treibt nach hinten/oben (lokale Koordinaten)
     smokeT -= dt;
     if (smokeT <= 0) {
-      smokeT = caught ? 0.03 : lurk ? 0.12 : 0.05;
+      smokeT = caught ? 0.03 : lurk ? 0.07 : 0.05;
       const drift = lurk ? 0.2 : caught ? 0.8 : 3 + 3 * s01;
       const hi = Math.random() < 0.5;
       smoke.emit(
