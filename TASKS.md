@@ -99,7 +99,7 @@ Regeln: immer nur ein Task. Werte aus `SPEC.md` (Tasks 1–5) und `SPEC_V2.md` (
 - Popups `ZAP! WHOOSH! BOOST! SHIELD! CRASH!` und Speedlines laut §6.6.
 **10-Sekunden-Test:** Die Straße biegt sich sichtbar und schwenkt; nach 450 m kommt ein Banner und neue Kulisse; über eine Rampe aufs Zugdach laufen, zum nächsten Dach springen, am Ende weich landen – ohne falschen Crash.
 
-## [ ] Task 9 – Power-Ups, Gadgets, Anzug-Vorteile, Missions-Tracking
+## [x] Task 9 – Power-Ups, Gadgets, Anzug-Vorteile, Missions-Tracking
 **Ziel:** Alle Systeme aus Task 6 wirken im laufenden Spiel.
 **Dateien:** `src/world.ts`, `src/collision.ts`, `src/player.ts`, `src/input.ts`, `src/main.ts`, `src/fx.ts`, `src/rigs.ts`, `src/ui.ts`
 **Anforderungen:**

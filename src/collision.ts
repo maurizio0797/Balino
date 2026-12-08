@@ -2,7 +2,7 @@
 import { CFG } from './config';
 import type { Player } from './player';
 import type { VisualRig } from './rigs';
-import { obstacles, type Obstacle } from './world';
+import { obstacles, OBS_TOUCHED, OBS_PASSED, OBS_INLANE, OBS_AIR, OBS_ROLL, type Obstacle } from './world';
 
 export type Hit = 'none' | 'stumble' | 'crash' | 'smash';
 
@@ -15,7 +15,7 @@ let prevMaxX = 0;
 let graceT = 0;
 let smashed: Obstacle | null = null;
 
-/** Bei 'smash': das berührte Hindernis (main gibt es per `smashObstacle` an den Pool zurück). */
+/** Das zuletzt getroffene Hindernis (smash/stumble/crash); main gibt es per `smashObstacle` an den Pool zurück. */
 export function smashedObstacle(): Obstacle | null {
   return smashed;
 }
@@ -37,6 +37,7 @@ export function checkCollision(p: Player, boosting: boolean, danger: boolean): H
       // Rampe (ohne Hitbox): seitliches Einscheren unterhalb der Rampenfläche = Side-Clip
       if (walk && o.ramp && rampClip(o, p)) {
         hit = danger ? 'crash' : 'stumble';
+        smashed = o;
         break;
       }
       if (
@@ -60,14 +61,50 @@ export function checkCollision(p: Player, boosting: boolean, danger: boolean): H
       } else {
         hit = 'crash';
       }
+      smashed = o;
       break;
     }
   }
 
+  if (smashed && hit !== 'smash') smashed.flags |= OBS_TOUCHED;
   if (hit === 'stumble') graceT = GRACE_T;
   prevMinX = b.min.x;
   prevMaxX = b.max.x;
   return hit;
+}
+
+// ---- Passieren (Missions-Ereignisse dodge / barrierJump / gateRoll) ----
+/** Zähler seit dem letzten `takePasses` (vorbelegt, keine Allocations). */
+export const passes = { dodge: 0, barrierJump: 0, gateRoll: 0 };
+const WATCH_Z = 15; // ab hier zählt "war in Balis Spur" als Ausweichen
+
+/**
+ * Nach `checkCollision` aufrufen: merkt sich je Hindernis, ob es in Balis Spur lag und ob Bali es
+ * in der Luft / in der Rolle überquert hat; zählt beim Passieren (Hinterkante hinter Bali) unbeschadete.
+ */
+export function trackPasses(p: Player): void {
+  const b = p.box;
+  const air = p.state === 'jump';
+  const roll = p.state === 'roll';
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    if (o.flags & OBS_PASSED) continue;
+    const ob = o.box;
+    if (ob.max.z < -WATCH_Z) continue;
+    if (o.lane === p.lane) o.flags |= OBS_INLANE;
+    // Überlappung in x und z: Luft/Rolle merken
+    if (b.max.x > ob.min.x && b.min.x < ob.max.x && b.max.z > ob.min.z && b.min.z < ob.max.z) {
+      if (air) o.flags |= OBS_AIR;
+      if (roll) o.flags |= OBS_ROLL;
+    }
+    if (ob.min.z > b.max.z) {
+      o.flags |= OBS_PASSED;
+      if (o.flags & OBS_TOUCHED) continue;
+      if (o.flags & OBS_INLANE) passes.dodge++;
+      if (o.type === 'barrier' && o.flags & OBS_AIR) passes.barrierJump++;
+      else if (o.type === 'gate' && o.flags & OBS_ROLL) passes.gateRoll++;
+    }
+  }
 }
 
 /** Spieler wechselt in die Rampenspur und steckt mehr als STEP_MAX unter der Rampenfläche. */
@@ -115,6 +152,7 @@ let dangerT = 0;
 let cx = 0;
 let side = 1;
 let speed01 = 0;
+let survived = 0;
 
 function tweenGap(to: number, dur: number): void {
   gapFrom = gap;
@@ -136,6 +174,7 @@ export function resetChaser(): void {
   gapT = 1;
   dangerT = 0;
   graceT = 0;
+  survived = 0;
   smashed = null;
   cx = 0;
   side = 1;
@@ -154,20 +193,28 @@ export function startChase(): void {
   tweenGap(GAP_AWAY, START_DUR);
 }
 
-/** Danger-State nach Stumble: ran auf 1.8 m, bleibt DANGER_T. */
-export function triggerDanger(): void {
+/** Danger-State nach Stumble: ran auf 1.8 m, bleibt `t` (Anzug Shadow: 4.0 s). */
+export function triggerDanger(t: number = CFG.DANGER_T): void {
   if (mode === 'caught') return;
   mode = 'danger';
-  dangerT = CFG.DANGER_T;
+  dangerT = t;
   tweenGap(GAP_DANGER, DANGER_IN);
 }
 
-/** Boost: Danger-State sofort beenden, Verfolger fällt zurück. */
+/** Boost: Danger-State sofort beenden, Verfolger fällt zurück (zählt als überlebt). */
 export function endDanger(): void {
   if (mode !== 'danger') return;
   dangerT = 0;
   mode = 'chase';
+  survived++;
   tweenGap(GAP_AWAY, DANGER_OUT);
+}
+
+/** Danger-States, die seit dem letzten Aufruf ohne Fang zu Ende gingen (Missions-Ereignis). */
+export function takeDangerSurvived(): number {
+  const n = survived;
+  survived = 0;
+  return n;
 }
 
 export function isDanger(): boolean {
@@ -195,6 +242,7 @@ export function updateChaser(dt: number, p: Player): void {
     if (dangerT <= 0) {
       dangerT = 0;
       mode = 'chase';
+      survived++;
       tweenGap(GAP_AWAY, DANGER_OUT);
     }
   }

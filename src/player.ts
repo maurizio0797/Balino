@@ -15,6 +15,8 @@ export interface Player {
   bank: number;
   /** Bodenhöhe unter Bali (0 Straße, Rampe, ROOF_H auf Zugdach), SPEC_V2 §6.5 */
   groundY: number;
+  /** Dauer eines Spurwechsels (Anzug Shadow: LANE_TIME × 0.85) */
+  laneTime: number;
   box: THREE.Box3;
 }
 
@@ -66,6 +68,7 @@ export function createPlayer(rig: VisualRig): Player {
     fromLane: 0,
     bank: 0,
     groundY: 0,
+    laneTime: CFG.LANE_TIME,
     box: new THREE.Box3(),
     rig,
     vy: 0,
@@ -122,7 +125,7 @@ export function stumblePlayer(pp: Player): void {
   p.laneDir = back < p.lane ? -1 : back > p.lane ? 1 : -p.laneDir;
   p.lane = back;
   p.laneT = 0;
-  p.laneDur = CFG.LANE_TIME * 1.5;
+  p.laneDur = p.laneTime * 1.5;
   p.switching = true;
   p.stumbleT = STUMBLE_T;
   p.state = 'stumble';
@@ -157,7 +160,7 @@ function doAction(p: PlayerInternal, a: Action): void {
     p.lane = target;
     p.laneDir = dir;
     p.laneT = 0;
-    p.laneDur = CFG.LANE_TIME;
+    p.laneDur = p.laneTime;
     p.switching = true;
   } else if (a === 'up') {
     p.rolling = false; // Sprung bricht Rolle ab

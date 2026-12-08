@@ -1,10 +1,12 @@
 // Welt: Chunk-Pool und Fahrbahn (Task 1), Muster-Spawner + Hindernis-Pools (Task 3),
-// Münzen + Power-Up (Task 5), Solarpunk-Kulisse, Zonen, Krümmung, Zugdächer + Rampen (Task 8).
+// Münzen + Power-Up (Task 5), Solarpunk-Kulisse, Zonen, Krümmung, Zugdächer + Rampen (Task 8),
+// 4 Pickup-Typen, Magnet, Headstart-Räumung (Task 9).
 import * as THREE from 'three';
 import { CFG, ZONES } from './config';
 import { CURVE, PartBuilder, applyCurve, partMats, type AssetFactory } from './rigs';
 import type { Player } from './player';
 import { banner } from './fx';
+import { POWER_IDS, type PowerId } from './powerups';
 
 const L = CFG.CHUNK_LEN;
 const HALF_ROAD = CFG.ROAD_W / 2;
@@ -609,7 +611,16 @@ export interface Obstacle {
   phase: number;
   /** Stehender Zug mit Rampe davor (`R`) */
   ramp: boolean;
+  /** Bitfeld OBS_* (Missions-Tracking in collision.ts) */
+  flags: number;
 }
+
+// Hindernis-Flags (collision.ts: dodge / barrierJump / gateRoll)
+export const OBS_TOUCHED = 1; // Bali hat es getroffen (Stumble/Crash/Schild)
+export const OBS_PASSED = 2; // schon gezählt
+export const OBS_INLANE = 4; // lag kurz vor Bali in seiner Spur
+export const OBS_AIR = 8; // Bali war darüber in der Luft
+export const OBS_ROLL = 16; // Bali war darunter in der Rolle
 
 /** Aktive Hindernisse (gepoolt). Kollision (Task 4) liest `type`, `lane`, `z`, `box`. */
 export const obstacles: Obstacle[] = [];
@@ -984,6 +995,7 @@ function initObstacles(scene: THREE.Scene, f: AssetFactory): void {
         halfD,
         phase: 0,
         ramp: false,
+        flags: 0,
       });
     }
   }
@@ -1042,6 +1054,7 @@ function place(type: ObstacleType, lane: number, sFront: number, oncoming: boole
   o.travel = 0;
   o.s = type === 'train' ? sFront + TRAIN_LEN / 2 : sFront;
   o.phase = Math.random() * Math.PI * 2;
+  o.flags = 0;
   obstacles.push(o);
 }
 
@@ -1147,6 +1160,26 @@ export function devSpawn(name: string, dist: number, ahead: number, mirror: numb
   updateObstacles(0, dist);
   updateCoins(0, dist);
   return ok;
+}
+
+/**
+ * Turbo-Headstart: alle Hindernisse entfernen, deren Vorderkante (inkl. Rampe) näher als `m` vor Bali liegt
+ * (auch hinter ihm); der Spawner setzt frühestens bei dist + m wieder ein. Gegenzüge mit Fahrweg-Reserve `onc`.
+ * Gibt die Anzahl entfernter Hindernisse zurück.
+ */
+export function clearAhead(dist: number, m: number, onc = 0): number {
+  let n = 0;
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    const front = o.box.max.z + (o.ramp ? RAMP_LEN : 0) + (o.oncoming ? onc : 0);
+    if (front > -m) {
+      releaseAt(i);
+      n++;
+    }
+  }
+  if (nextStart < dist + m) nextStart = dist + m;
+  if (n > 0) updateObstacles(0, dist);
+  return n;
 }
 
 function updateSpawner(speed: number, dist: number): void {
@@ -1276,13 +1309,45 @@ const coinsFree: Coin[] = [];
 let coinDirty = false;
 let lastCoinS = 0; // letzte vergebene Münz-Streckenposition (Füller schließt daran an)
 
-// Power-Up
-let pu: THREE.Object3D | null = null;
+// Power-Up: ein Modell je Typ (immer höchstens eins aktiv)
+const puModels: Record<PowerId, THREE.Object3D | null> = { boost: null, magnet: null, shield: null, double: null };
+const puSpins: Record<PowerId, THREE.Object3D | null> = { boost: null, magnet: null, shield: null, double: null };
+let pu: THREE.Object3D | null = null; // aktuelles Modell
 let puSpin: THREE.Object3D | null = null;
+let puKind: PowerId = 'boost';
 let puActive = false;
 let puS = 0;
 let puX = 0;
+let powerEvery: number = CFG.POWERUP_EVERY; // Nova-Anzug: ÷ 1.25
 let nextPowerS: number = CFG.POWERUP_EVERY;
+let forcedPower: PowerId | null = null; // nur DEV
+let lastPowerS = -1; // Streckenposition des letzten Pickups (DEV-Messung Abstand)
+
+// Magnet (SPEC_V2 §7)
+const MAGNET_Z = 14;
+const MAGNET_K = 9; // lerp-Rate (1/s)
+
+/** Mindestabstand der Power-Ups (vor `resetWorld` setzen). */
+export function setPowerupEvery(m: number): void {
+  powerEvery = m;
+}
+
+function pickPower(): PowerId {
+  if (import.meta.env.DEV && forcedPower) {
+    const k = forcedPower;
+    forcedPower = null;
+    return k;
+  }
+  return POWER_IDS[Math.min(POWER_IDS.length - 1, Math.floor(Math.random() * POWER_IDS.length))];
+}
+
+function showPower(kind: PowerId): void {
+  if (pu) pu.visible = false;
+  puKind = kind;
+  pu = puModels[kind];
+  puSpin = puSpins[kind];
+  if (pu) pu.visible = true;
+}
 
 // Scratch (keine Allocations im Update)
 const _m = new THREE.Matrix4();
@@ -1329,10 +1394,14 @@ function initCoins(scene: THREE.Scene, f: AssetFactory): void {
   }
   scene.add(coinMesh);
 
-  pu = f.powerup();
-  puSpin = pu.getObjectByName('spin') ?? pu;
-  pu.visible = false;
-  scene.add(pu);
+  for (let i = 0; i < POWER_IDS.length; i++) {
+    const k = POWER_IDS[i];
+    const m = f.powerup(k);
+    m.visible = false;
+    scene.add(m);
+    puModels[k] = m;
+    puSpins[k] = m.getObjectByName('spin') ?? m;
+  }
 }
 
 function releaseCoinAt(i: number): void {
@@ -1350,7 +1419,8 @@ function resetCoins(d0: number): void {
   lastCoinS = d0;
   puActive = false;
   if (pu) pu.visible = false;
-  nextPowerS = d0 + CFG.POWERUP_EVERY;
+  nextPowerS = d0 + powerEvery;
+  lastPowerS = -1;
 }
 
 function addCoin(s: number, x: number, y: number): void {
@@ -1604,7 +1674,7 @@ function spawnPatternCoins(p: Pattern, mirror: number, v: number, base: number):
   const startS = roofLane >= -1 ? pRowS[roofRow] - RAMP_LEN - CFG.COIN_GAP * 3 : base - lead;
   const LW = CFG.LANE_W;
 
-  // Lücke vor dem Muster: Power-Up (frühestens alle POWERUP_EVERY m) + Füller-Gerade auf der Startspur
+  // Lücke vor dem Muster: Power-Up (frühestens alle powerEvery m, Typ gleichverteilt) + Füller-Gerade auf der Startspur
   const gA = Math.max(lastEnd + 2, lastCoinS + CFG.COIN_GAP);
   const gB = startS - CFG.COIN_GAP;
   let puHere = -1e9;
@@ -1617,8 +1687,12 @@ function spawnPatternCoins(p: Pattern, mirror: number, v: number, base: number):
       puS = s;
       puX = l * LW;
       puHere = s;
-      nextPowerS = s + CFG.POWERUP_EVERY;
-      if (pu) pu.visible = true;
+      nextPowerS = s + powerEvery;
+      if (import.meta.env.DEV) {
+        if (lastPowerS >= 0) powerGaps.push(s - lastPowerS);
+        lastPowerS = s;
+      }
+      showPower(pickPower());
       break;
     }
   }
@@ -1701,14 +1775,21 @@ function updateCoins(dt: number, dist: number): void {
  * Sammelt Münzen ein: Abstand Münze <-> Spieler-Mitte < COIN_R. In z wird über den Frame-Weg `dzFrame`
  * gefegt (kein Durchtunneln bei hohem Tempo / dt-Spitzen). Gibt die Anzahl neu eingesammelter Münzen zurück.
  */
-export function collectCoins(p: Player, dist: number, dzFrame: number): number {
+export function collectCoins(p: Player, dist: number, dzFrame: number, magnet = false, dt = 0): number {
   const mx = p.x;
   const my = (p.box.min.y + p.box.max.y) / 2;
   const R = CFG.COIN_R;
+  const k = 1 - Math.exp(-MAGNET_K * dt);
   let n = 0;
   for (let i = 0; i < coinsActive.length; i++) {
     const c = coinsActive[i];
     if (c.popT > 0) continue;
+    // Magnet: Münzen aller Spuren mit |z| < 14 gleiten weich zu Bali (x, Höhe und Strecke)
+    if (magnet && Math.abs(dist - c.s) < MAGNET_Z) {
+      c.x += (mx - c.x) * k;
+      c.y += (my - c.y) * k;
+      c.s += (dist - c.s) * k;
+    }
     const z = dist - c.s;
     if (z < -R - 0.5 || z - dzFrame > R) continue;
     const zc = z < 0 ? z : z - dzFrame > 0 ? z - dzFrame : 0; // nächster Punkt des Frame-Wegs
@@ -1723,17 +1804,53 @@ export function collectCoins(p: Player, dist: number, dzFrame: number): number {
   return n;
 }
 
-/** true, wenn Bali das Power-Up berührt (dann ist es weg). */
-export function collectPowerup(p: Player, dist: number, dzFrame: number): boolean {
-  if (!puActive) return false;
+/** Typ des berührten Power-Ups (dann ist es weg), sonst null. */
+export function collectPowerup(p: Player, dist: number, dzFrame: number): PowerId | null {
+  if (!puActive) return null;
   const z = dist - puS;
   const R = CFG.POWERUP_R;
-  if (z < -R || z - dzFrame > R) return false;
+  if (z < -R || z - dzFrame > R) return null;
   const zc = z < 0 ? z : z - dzFrame > 0 ? z - dzFrame : 0;
   const dx = puX - p.x;
   const dy = CFG.POWERUP_Y - (p.box.min.y + p.box.max.y) / 2;
-  if (dx * dx + dy * dy + zc * zc >= R * R) return false;
+  if (dx * dx + dy * dy + zc * zc >= R * R) return null;
   puActive = false;
   if (pu) pu.visible = false;
-  return true;
+  return puKind;
+}
+
+// ---- Nur DEV: Pickups/Abstände prüfen ----
+export const powerGaps: number[] = []; // gemessene Abstände zwischen gespawnten Power-Ups (nur DEV befüllt)
+
+/** Nur DEV: Pickup `kind` bei dist + ahead auf Spur `lane` setzen (ersetzt ein aktives). */
+export function devPowerup(kind: PowerId, dist: number, ahead: number, lane: number): void {
+  puActive = true;
+  puS = dist + ahead;
+  puX = lane * CFG.LANE_W;
+  showPower(kind);
+  updateCoins(0, dist);
+}
+
+/** Nur DEV: nächstes regulär gespawntes Pickup hat Typ `kind`. */
+export function devForcePower(kind: PowerId | null): void {
+  forcedPower = kind;
+}
+
+/** Nur DEV: Münzen auf Spur `lane` von dist + a bis dist + b (Abstand COIN_GAP), Höhe y. */
+export function devCoins(dist: number, lane: number, a: number, b: number, y: number = CFG.COIN_Y): void {
+  for (let s = dist + a; s <= dist + b; s += CFG.COIN_GAP) addCoin(s, lane * CFG.LANE_W, y);
+  updateCoins(0, dist);
+}
+
+/** Nur DEV: alle Münzen entfernen. */
+export function devClearCoins(): void {
+  for (let i = coinsActive.length - 1; i >= 0; i--) releaseCoinAt(i);
+  updateCoins(0, worldDist);
+}
+
+/** Nur DEV: Anzahl aktiver (nicht eingesammelter) Münzen. */
+export function devCoinCount(): number {
+  let n = 0;
+  for (let i = 0; i < coinsActive.length; i++) if (coinsActive[i].popT <= 0) n++;
+  return n;
 }

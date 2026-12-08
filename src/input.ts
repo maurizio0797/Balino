@@ -1,7 +1,9 @@
-// Eingabe: Swipe (touchmove), Tastatur, Input-Buffer (SPEC §7)
+// Eingabe: Swipe (touchmove), Tastatur, Input-Buffer (SPEC §7), Doppel-Tap + Gadget-Tasten (SPEC_V2 §7)
 import { CFG, type Action } from './config';
+import { createTap, resetTap, tapEnd, tapMove, tapStart } from './powerups';
 
-type MetaKey = 'pause' | 'restart' | 'start';
+/** `shield` = Notfall-Schild (Doppel-Tap / E / Shift), `headstart` = Turbo-Headstart (Q). */
+export type MetaKey = 'pause' | 'restart' | 'start' | 'shield' | 'headstart';
 
 // ---- Buffer: genau eine gepufferte Aktion mit Zeitstempel ----
 let buffered: Action | null = null;
@@ -25,8 +27,12 @@ export function consume(can: (a: Action) => boolean): Action | null {
   return a;
 }
 
+// ---- Doppel-Tap (reine Logik in powerups.ts) ----
+const tap = createTap();
+
 export function clearInput(): void {
   buffered = null;
+  resetTap(tap); // Start-/Resume-Tap zählt nie als erster Tap eines Doppel-Taps
 }
 
 // ---- Touch-Swipe ----
@@ -48,14 +54,21 @@ function findTouch(list: TouchList): Touch | null {
 
 function onTouchStart(e: TouchEvent, onMeta: (k: MetaKey) => void): void {
   if (e.cancelable) e.preventDefault();
+  // HUD-Buttons (z. B. Headstart) bedienen sich selbst: kein Swipe, kein Tap
+  const tg = e.target as Element | null;
+  if (tg && tg.closest && tg.closest('[data-btn]')) return;
+  if (touchId === -1) {
+    const t = e.changedTouches[0];
+    if (t) {
+      touchId = t.identifier;
+      ox = t.clientX;
+      oy = t.clientY;
+      locked = false;
+      tapStart(tap, ox, oy, performance.now());
+    }
+  } else resetTap(tap); // zweiter Finger: keine Tap-Folge
+  // nach tapStart: startet dieser Tap den Run (clearInput), zählt er nicht als Tap
   onMeta('start');
-  if (touchId !== -1) return; // nur ein Finger zählt
-  const t = e.changedTouches[0];
-  if (!t) return;
-  touchId = t.identifier;
-  ox = t.clientX;
-  oy = t.clientY;
-  locked = false;
 }
 
 function onTouchMove(e: TouchEvent): void {
@@ -65,6 +78,7 @@ function onTouchMove(e: TouchEvent): void {
   if (!t) return;
   const x = t.clientX;
   const y = t.clientY;
+  tapMove(tap, x, y);
 
   if (locked) {
     // Projektion auf die gesperrte Richtung; Gegenbewegung ab Peak -> Re-Arm mit neuem Ursprung
@@ -98,11 +112,15 @@ function onTouchMove(e: TouchEvent): void {
   locked = true;
 }
 
-function onTouchEnd(e: TouchEvent): void {
+function onTouchEnd(e: TouchEvent, onMeta: (k: MetaKey) => void): void {
   if (touchId === -1) return;
-  if (findTouch(e.changedTouches)) {
+  const t = findTouch(e.changedTouches);
+  if (t) {
     touchId = -1;
+    const wasSwipe = locked;
     locked = false;
+    if (e.type === 'touchcancel') resetTap(tap);
+    else if (tapEnd(tap, t.clientX, t.clientY, performance.now()) === 'double' && !wasSwipe) onMeta('shield');
   }
 }
 
@@ -139,6 +157,14 @@ function onKey(e: KeyboardEvent, onMeta: (k: MetaKey) => void): void {
     case 'Enter':
       onMeta('start');
       return;
+    case 'KeyE':
+    case 'ShiftLeft':
+    case 'ShiftRight':
+      onMeta('shield');
+      return;
+    case 'KeyQ':
+      onMeta('headstart');
+      return;
     default:
       return;
   }
@@ -151,7 +177,7 @@ export function initInput(el: HTMLElement, onMeta: (k: MetaKey) => void): void {
   const opts: AddEventListenerOptions = { passive: false };
   el.addEventListener('touchstart', (e) => onTouchStart(e, onMeta), opts);
   el.addEventListener('touchmove', onTouchMove, opts);
-  el.addEventListener('touchend', onTouchEnd, opts);
-  el.addEventListener('touchcancel', onTouchEnd, opts);
+  el.addEventListener('touchend', (e) => onTouchEnd(e, onMeta), opts);
+  el.addEventListener('touchcancel', (e) => onTouchEnd(e, onMeta), opts);
   window.addEventListener('keydown', (e) => onKey(e, onMeta));
 }
