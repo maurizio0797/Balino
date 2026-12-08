@@ -581,8 +581,10 @@ function buildRoadMats(): void {
   const map = asphaltTexture([0.5 - lw / 2, 0.5 + lw / 2]);
   map.repeat.set(1, 4);
   roadGeo = new THREE.PlaneGeometry(CFG.ROAD_W, L).rotateX(-Math.PI / 2).translate(0, 0, -L / 2);
-  for (const tint of ROAD_TINT) {
-    const m = applyComic(new THREE.MeshToonMaterial({ color: tint, map }), { halftone: 0.22 });
+  for (let zi = 0; zi < ROAD_TINT.length; zi++) {
+    const tint = ROAD_TINT[zi];
+    // Glanz zum Horizont hin: flach gesehener Asphalt spiegelt das Himmelslicht
+    const m = applyComic(new THREE.MeshToonMaterial({ color: tint, map }), { halftone: 0.22, rim: ZONES[zi].fog, rimStrength: 0.34, rimEdge: 0.86 });
     applyCurve(m);
     roadMats.push(m);
   }

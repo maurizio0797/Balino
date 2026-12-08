@@ -47,6 +47,7 @@ import { initInput, clearInput, isUiTarget, type MetaKey } from './input';
 import { proceduralFactory, toonify, createPowerFx } from './rigs';
 import { setComicDpr } from './visuals/comicMaterial';
 import { initTextures } from './visuals/textures';
+import { createPost } from './visuals/post';
 import { burst, initBursts, resetBursts, updateBursts } from './visuals/burst';
 import { createPlayer, updatePlayer, resetPlayer, stumblePlayer } from './player';
 import {
@@ -136,6 +137,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 initTextures(renderer.capabilities.getMaxAnisotropy());
 frame.prepend(renderer.domElement);
+const post = createPost(renderer);
 
 // ---- Szene ----
 const scene = new THREE.Scene();
@@ -314,6 +316,7 @@ if (import.meta.env.DEV) {
     /** Spiel einfrieren/fortsetzen (für Standbilder) */
     boost: () => startBoost(CFG.BOOST_T),
     burst,
+    post,
     freeze: (on = true) => {
       frozen = on;
     },
@@ -756,6 +759,7 @@ function resize(): void {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CFG.DPR_MAX));
   setComicDpr(renderer.getPixelRatio());
   renderer.setSize(w, h, false);
+  post.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -971,7 +975,7 @@ function loop(now: number): void {
   // Boost-/Turbo-Brummen nur im laufenden Run (Pause, Game Over, Menü: Fade-out)
   hum(state === 'PLAYING' && !frozen && (pw.t.boost > 0 || hs.active || hsEnv > 0));
 
-  renderer.render(scene, camera);
+  post.render(scene, camera, rdt, state === 'PLAYING' && (pw.t.boost > 0 || hs.active) ? 1 : 0);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame((t) => {
