@@ -1,4 +1,4 @@
-// Kamera-Rig + Shake (Task 1), Hitstop + einfaches Popup (Task 4). Partikel/Trails/Comic-Popups: Task 6.
+// Kamera-Rig + Shake (Task 1), Hitstop (Task 4), Comic-Popups, Zonen-Banner, Speedlines (Task 8).
 import * as THREE from 'three';
 import { CFG } from './config';
 
@@ -24,11 +24,20 @@ export function initCamera(aspect: number): THREE.PerspectiveCamera {
   return cam;
 }
 
-export function updateCamera(dt: number, targetX: number, jumpY: number, speed01: number, boost: boolean): void {
+/** `groundY` = Bodenhöhe unter Bali (Rampe/Dach): wird stärker verfolgt als die Sprunghöhe darüber. */
+export function updateCamera(
+  dt: number,
+  targetX: number,
+  jumpY: number,
+  speed01: number,
+  boost: boolean,
+  groundY = 0,
+): void {
   const k = 1 - Math.exp(-CFG.CAM_DAMP * dt); // framerate-unabhaengiges Damping
 
   camX += (targetX * CFG.CAM_X_FOLLOW - camX) * k;
-  camY += (jumpY * CFG.CAM_Y_FOLLOW - camY) * k;
+  const ty = groundY * CFG.CAM_GROUND_FOLLOW + (jumpY - groundY) * CFG.CAM_Y_FOLLOW;
+  camY += (ty - camY) * k;
 
   const s = speed01 < 0 ? 0 : speed01 > 1 ? 1 : speed01;
   const fovTarget = CFG.FOV_BASE + (CFG.FOV_MAX - CFG.FOV_BASE) * s + (boost ? CFG.FOV_BOOST : 0);
@@ -85,38 +94,110 @@ export function resetFx(): void {
   shakeAmp = 0;
 }
 
-// ---- Popup: ein einziges DOM-Element, kurz eingeblendet ----
-// TEMP(Task 6): Comic-Stil (Zacken-Sprechblase, Farben) kommt mit dem Juice-Pass.
-let popEl: HTMLDivElement | null = null;
-let popAnim: Animation | null = null;
+// ---- Comic-Popups (SPEC_V2 §6.6): gepoolte DOM-Elemente, Stil je Wort in style.css ----
+export type PopWord = 'ZAP!' | 'WHOOSH!' | 'BOOST!' | 'SHIELD!' | 'CRASH!';
+const POP_POOL = 4;
+const pops: HTMLDivElement[] = [];
+const popAnims: (Animation | null)[] = [];
+let popHead = 0;
+const POP_CLASS: Record<PopWord, string> = {
+  'ZAP!': 'pop pop-zap',
+  'WHOOSH!': 'pop pop-whoosh',
+  'BOOST!': 'pop pop-boost',
+  'SHIELD!': 'pop pop-shield',
+  'CRASH!': 'pop pop-crash',
+};
+// Keyframes einmalig (keine Allocations pro Popup); --r/--dx variieren über CSS-Variablen
+const POP_KF: Keyframe[] = [
+  { opacity: 0, transform: 'translate(-50%, -50%) translateX(var(--dx)) scale(0.3) rotate(calc(var(--r) - 10deg))' },
+  { opacity: 1, transform: 'translate(-50%, -50%) translateX(var(--dx)) scale(1.2) rotate(var(--r))', offset: 0.14 },
+  { opacity: 1, transform: 'translate(-50%, -50%) translateX(var(--dx)) scale(1) rotate(var(--r))', offset: 0.7 },
+  { opacity: 0, transform: 'translate(-50%, -75%) translateX(var(--dx)) scale(0.95) rotate(var(--r))' },
+];
+const POP_OPTS: KeyframeAnimationOptions = { duration: 720, easing: 'ease-out' };
+const POP_ROT = ['-6deg', '5deg', '-3deg', '7deg'];
+const POP_DX = ['0px', '-34px', '30px', '-12px'];
 
-export function popup(text: string): void {
-  if (!popEl) {
-    const root = document.getElementById('ui');
+function uiRoot(): HTMLElement | null {
+  return document.getElementById('ui');
+}
+
+export function popup(text: PopWord): void {
+  if (!pops.length) {
+    const root = uiRoot();
     if (!root) return;
-    popEl = document.createElement('div');
-    const st = popEl.style;
-    st.position = 'absolute';
-    st.left = '50%';
-    st.top = '32%';
-    st.transform = 'translate(-50%, -50%)';
-    st.font = '900 44px/1 system-ui, sans-serif';
-    st.color = '#ffc93c';
-    st.webkitTextStroke = '2px #0b0b10';
-    st.textShadow = '3px 3px 0 #0b0b10';
-    st.pointerEvents = 'none';
-    st.opacity = '0';
-    root.appendChild(popEl);
+    for (let i = 0; i < POP_POOL; i++) {
+      const el = document.createElement('div');
+      el.className = 'pop';
+      root.appendChild(el);
+      pops.push(el);
+      popAnims.push(null);
+    }
   }
-  popEl.textContent = text;
-  if (popAnim) popAnim.cancel();
-  popAnim = popEl.animate(
-    [
-      { opacity: 0, transform: 'translate(-50%, -50%) scale(0.4) rotate(-8deg)' },
-      { opacity: 1, transform: 'translate(-50%, -50%) scale(1.15) rotate(-4deg)', offset: 0.15 },
-      { opacity: 1, transform: 'translate(-50%, -50%) scale(1) rotate(-4deg)', offset: 0.75 },
-      { opacity: 0, transform: 'translate(-50%, -60%) scale(1) rotate(-4deg)' },
-    ],
-    { duration: 700, easing: 'ease-out' },
-  );
+  const i = popHead;
+  popHead = (popHead + 1) % POP_POOL;
+  const el = pops[i];
+  el.textContent = text;
+  el.className = POP_CLASS[text];
+  el.style.setProperty('--r', POP_ROT[i]);
+  el.style.setProperty('--dx', POP_DX[i]);
+  const a = popAnims[i];
+  if (a) a.cancel();
+  popAnims[i] = el.animate(POP_KF, POP_OPTS);
+}
+
+// ---- Zonen-Banner (Comic-Schild, einmal pro Zonenwechsel) ----
+let bannerEl: HTMLDivElement | null = null;
+let bannerName: HTMLDivElement | null = null;
+let bannerNum: HTMLDivElement | null = null;
+let bannerAnim: Animation | null = null;
+const BANNER_KF: Keyframe[] = [
+  { opacity: 0, transform: 'translateX(-50%) translateY(-30px) rotate(-2deg) scale(0.6)' },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1.08)', offset: 0.1 },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1)', offset: 0.18 },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1)', offset: 0.85 },
+  { opacity: 0, transform: 'translateX(-50%) translateY(-20px) rotate(-2deg) scale(0.9)' },
+];
+const BANNER_OPTS: KeyframeAnimationOptions = { duration: 2600, easing: 'ease-out' };
+
+export function banner(name: string, zone: number): void {
+  if (!bannerEl) {
+    const root = uiRoot();
+    if (!root) return;
+    bannerEl = document.createElement('div');
+    bannerEl.className = 'zone-banner';
+    bannerNum = document.createElement('div');
+    bannerNum.className = 'zone-num';
+    bannerName = document.createElement('div');
+    bannerName.className = 'zone-name';
+    bannerEl.append(bannerNum, bannerName);
+    root.appendChild(bannerEl);
+  }
+  if (bannerNum) bannerNum.textContent = 'ZONE ' + zone;
+  if (bannerName) bannerName.textContent = name;
+  bannerEl.dataset.zone = String(zone);
+  if (bannerAnim) bannerAnim.cancel();
+  bannerAnim = bannerEl.animate(BANNER_KF, BANNER_OPTS);
+}
+
+// ---- Speedlines am Bildrand: Stärke clamp((speed01 − 0.5)·2, 0, 1), im Boost 1 ----
+let speedEl: HTMLDivElement | null = null;
+let speedLast = -1;
+
+export function updateSpeedlines(speed01: number, boost: boolean): void {
+  if (!speedEl) {
+    const root = uiRoot();
+    if (!root) return;
+    speedEl = document.createElement('div');
+    speedEl.className = 'speedlines';
+    root.prepend(speedEl);
+  }
+  let a = boost ? 1 : (speed01 - 0.5) * 2;
+  a = a < 0 ? 0 : a > 1 ? 1 : a;
+  const q = Math.round(a * 20) / 20; // DOM nur bei Änderung anfassen
+  if (q !== speedLast) {
+    speedLast = q;
+    speedEl.style.opacity = q === 0 ? '0' : (0.25 + 0.75 * q).toFixed(2);
+    speedEl.classList.toggle('on', q > 0);
+  }
 }

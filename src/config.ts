@@ -61,6 +61,10 @@ export const CFG = {
     hit: { w: 1.75, h: 3.0, d: 11.6 },
   },
   TRAIN_ONCOMING_V: 6,
+  // Zugdach & Rampe (SPEC_V2 §6.5)
+  ROOF_H: 3.0,
+  RAMP_LEN: 6.0,
+  STEP_MAX: 0.45,
   /** Entgegenkommender Zug faehrt erst los, wenn seine Front naeher als dies ist (m). */
   TRAIN_ONCOMING_ACT: 45,
 
@@ -98,10 +102,21 @@ export const CFG = {
   CAM_LOOK: { x: 0, y: 1.2, z: -8 },
   CAM_X_FOLLOW: 0.65,
   CAM_Y_FOLLOW: 0.25,
+  CAM_GROUND_FOLLOW: 0.7, // Anteil Bodenhöhe (Rampe/Zugdach), Task 8
   CAM_DAMP: 10,
   FOV_BASE: 62,
   FOV_MAX: 72,
   FOV_BOOST: 8,
+
+  // Horizont-Krümmung, nur Optik (SPEC_V2 §6.2)
+  BEND_Y: 0.0009,
+  BEND_X: 0.0006,
+  BEND_EVERY_MIN: 25,
+  BEND_EVERY_MAX: 35,
+  BEND_BLEND_T: 4,
+  // Zonen (SPEC_V2 §6.3)
+  ZONE_LEN: 450,
+  ZONE_BLEND: 40,
 
   DT_MAX: 0.05,
   DPR_MAX: 2,
@@ -138,6 +153,60 @@ export const CFG = {
     warnRed: 0xff3b30,
     headlight: 0xfff3b0,
     desktopBg: 0x14121f,
+    hoverBlue: 0x38bdf8,
   },
 } as const;
+
+/** Zonen-Paletten (SPEC_V2 §6.3) + Lichtstimmung je Zone. */
+export interface ZoneDef {
+  name: string;
+  skyTop: number;
+  skyHorizon: number;
+  fog: number;
+  building: readonly [number, number];
+  accent: readonly [number, number];
+  hemiSky: number;
+  hemiGround: number;
+  sun: number;
+  sunI: number;
+}
+
+export const ZONES: readonly ZoneDef[] = [
+  {
+    name: 'SUNSPIRE BOULEVARD',
+    skyTop: 0x5ec8f2,
+    skyHorizon: 0xeaf7ff,
+    fog: 0xeaf7ff,
+    building: [0xf4efe6, 0xd9c5a0],
+    accent: [0x38bdf8, 0xfb923c],
+    hemiSky: 0x9fdcf5,
+    hemiGround: 0x4f7a45,
+    sun: 0xffffff,
+    sunI: 2.0,
+  },
+  {
+    name: 'CANOPY OVERPASS',
+    skyTop: 0x4fb8d9,
+    skyHorizon: 0xd8f5e4,
+    fog: 0xd8f5e4,
+    building: [0xe8f1ec, 0x7fd4e8],
+    accent: [0x22c55e, 0x15803d],
+    hemiSky: 0x9fe3d0,
+    hemiGround: 0x2f6b3c,
+    sun: 0xfffbe8,
+    sunI: 1.9,
+  },
+  {
+    name: 'BIO-NEON CORE',
+    skyTop: 0x3b2f6b,
+    skyHorizon: 0xfdba74,
+    fog: 0xf0a878,
+    building: [0xc9b8e8, 0x5b4b8a],
+    accent: [0x22d3ee, 0xf472b6],
+    hemiSky: 0xb7a3e8,
+    hemiGround: 0x5b3b5a,
+    sun: 0xffc59a,
+    sunI: 1.7,
+  },
+];
 

@@ -1,11 +1,23 @@
-// Bootstrap, Renderer, Game-Loop, State-Machine (Task 1/2/4), Münzen/Boost/Score/Tempo (Task 5)
+// Bootstrap, Renderer, Game-Loop, State-Machine (Task 1/2/4), Münzen/Boost/Score/Tempo (Task 5),
+// Toon/Krümmung, Zonen-Licht, Speedlines, Dach-Kamera (Task 8)
 import './style.css';
 import * as THREE from 'three';
 import { CFG, type GameState } from './config';
-import { initWorld, updateWorld, resetWorld, collectCoins, collectPowerup, smashObstacle } from './world';
-import { initCamera, updateCamera, shake, hitstop, stepHitstop, popup, resetFx } from './fx';
+import {
+  initWorld,
+  updateWorld,
+  resetWorld,
+  collectCoins,
+  collectPowerup,
+  smashObstacle,
+  setBend,
+  zoneAt,
+  devSpawn,
+  obstacles,
+} from './world';
+import { initCamera, updateCamera, shake, hitstop, stepHitstop, popup, resetFx, updateSpeedlines } from './fx';
 import { initInput, clearInput } from './input';
-import { proceduralFactory } from './rigs';
+import { proceduralFactory, toonify } from './rigs';
 import { createPlayer, updatePlayer, resetPlayer, stumblePlayer } from './player';
 import {
   checkCollision,
@@ -61,7 +73,7 @@ sun.position.set(4, 10, 6);
 scene.add(sun);
 
 const camera = initCamera(9 / 16);
-initWorld(scene, proceduralFactory);
+initWorld(scene, proceduralFactory, { hemi, sun, frame });
 
 // ---- Bali ----
 const bali = proceduralFactory.bali();
@@ -76,6 +88,9 @@ const chaser = proceduralFactory.chaser();
 scene.add(chaser.root);
 initChaser(chaser);
 
+// Gradient-Map + Horizont-Krümmung auf alles in der Szene (Partikel krümmen sich selbst)
+toonify(scene);
+
 // ---- State-Machine (SPEC §6) ----
 let state: GameState = 'MENU';
 let dist = 0;
@@ -88,6 +103,9 @@ let best = 0;
 let newBest = false;
 let overT = 0; // Zeit seit Game Over (Tap-Sperre, Nachlauf-Animation)
 let swallowT = 0; // kurz nach Start/Resume: Eingaben verwerfen (Start-Tap löst keine Aktion aus)
+let roofPopT = 0; // Sperre für WHOOSH! beim Erreichen eines Dachs
+let god = false; // nur DEV: unverwundbar
+let frozen = false; // nur DEV: Standbild ohne Overlay
 const RESTART_LOCK_T = 0.5;
 const SWALLOW_T = 0.12;
 const OVER_ANIM_T = 1.5;
@@ -109,6 +127,42 @@ if (import.meta.env.DEV) {
     suit: (id: SuitId) => bali.setSuit(id),
     get calls() {
       return renderer.info.render.calls;
+    },
+    // Sicht-/Logik-Tests (Task 8)
+    get dist() {
+      return dist;
+    },
+    get state() {
+      return state;
+    },
+    get player() {
+      return player;
+    },
+    get zone() {
+      return zoneAt(dist);
+    },
+    obstacles,
+    scene,
+    renderer,
+    camera,
+    /** Distanz setzen (Welt neu aufbauen), z. B. __bali.warp(440) */
+    warp: (d: number) => {
+      dist = d;
+      resetWorld(d);
+      resetPlayer(player);
+    },
+    /** Seitenkurve erzwingen: -1 / 0 / +1 */
+    curve: (dir: number) => setBend(dir),
+    /** Muster an Abstand `ahead` (m) spawnen, Strecke davor leeren */
+    spawn: (name: string, ahead = 30, mirror = 1) => devSpawn(name, dist, ahead, mirror),
+    /** Unverwundbar (Kollisionen ignorieren) */
+    god: (on = true) => {
+      god = on;
+    },
+    /** Spiel einfrieren/fortsetzen (für Standbilder) */
+    boost: () => startBoost(),
+    freeze: (on = true) => {
+      frozen = on;
     },
   };
 }
@@ -167,6 +221,8 @@ function startRun(): void {
   startChase();
   setState('PLAYING');
 }
+
+let lastGround = 0;
 
 function gameOver(): void {
   shake(CFG.SHAKE_CRASH);
@@ -243,7 +299,7 @@ function loop(now: number): void {
 
   if (state === 'MENU') {
     bali.update(rdt, 'idle', 0);
-  } else if (state === 'PLAYING') {
+  } else if (state === 'PLAYING' && !frozen) {
     if (swallowT > 0) {
       swallowT -= rdt;
       clearInput();
@@ -270,7 +326,8 @@ function loop(now: number): void {
       updateWorld(dt, speed, dist);
       updatePlayer(player, dt);
 
-      const hit = checkCollision(player, boostT > 0 || boostGraceT > 0, isDanger());
+      let hit = checkCollision(player, boostT > 0 || boostGraceT > 0, isDanger());
+      if (import.meta.env.DEV && god && hit !== 'smash') hit = 'none';
       if (hit === 'smash') {
         const o = smashedObstacle();
         if (o) smashObstacle(o);
@@ -293,11 +350,20 @@ function loop(now: number): void {
         score = Math.floor(dist) + coins * 10;
       }
 
+      // Aufs Dach gelaufen: WHOOSH!
+      if (roofPopT > 0) roofPopT -= dt;
+      if (player.groundY >= CFG.ROOF_H && player.y >= CFG.ROOF_H - 0.01 && roofPopT <= 0 && player.state !== 'jump') {
+        if (lastGround < CFG.ROOF_H - 0.01) popup('WHOOSH!');
+        roofPopT = 2.5;
+      }
+      lastGround = player.groundY;
+
       updateChaser(dt, player);
       bali.update(dt, boostT > 0 && player.state === 'run' ? 'boost' : player.state, speed01);
     }
     setHud(score, dist, coins, boostT / CFG.BOOST_T);
-    updateCamera(dt, player.x, player.y, speed01, boostT > 0);
+    updateSpeedlines(speed01, boostT > 0);
+    updateCamera(dt, player.x, player.y, speed01, boostT > 0, player.groundY);
   } else if (state === 'GAME_OVER') {
     // Nachlauf: Shake klingt ab, Verfolger packt zu, Bali erstarrt vor Schreck
     overT += rdt;
@@ -305,7 +371,8 @@ function loop(now: number): void {
       updateChaser(rdt, player);
       bali.update(rdt, 'caught', 0);
     }
-    updateCamera(rdt, player.x, player.y, 0, false);
+    updateCamera(rdt, player.x, player.y, 0, false, player.groundY);
+    updateSpeedlines(0, false);
   }
 
   renderer.render(scene, camera);

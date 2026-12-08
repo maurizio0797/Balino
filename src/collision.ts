@@ -31,6 +31,14 @@ export function checkCollision(p: Player, boosting: boolean, danger: boolean): H
       const o = obstacles[i];
       const ob = o.box;
       if (ob.max.z < -CHECK_Z || ob.min.z > CHECK_Z) continue;
+      // Begehbarer Zug (T/R, nicht O): wer auf/über dem Dach ist, kollidiert nicht (SPEC_V2 §6.5)
+      const walk = o.type === 'train' && !o.oncoming;
+      if (walk && b.min.y >= ob.max.y - CFG.STEP_MAX) continue;
+      // Rampe (ohne Hitbox): seitliches Einscheren unterhalb der Rampenfläche = Side-Clip
+      if (walk && o.ramp && rampClip(o, p)) {
+        hit = danger ? 'crash' : 'stumble';
+        break;
+      }
       if (
         b.max.x <= ob.min.x ||
         b.min.x >= ob.max.x ||
@@ -60,6 +68,21 @@ export function checkCollision(p: Player, boosting: boolean, danger: boolean): H
   prevMinX = b.min.x;
   prevMaxX = b.max.x;
   return hit;
+}
+
+/** Spieler wechselt in die Rampenspur und steckt mehr als STEP_MAX unter der Rampenfläche. */
+function rampClip(o: Obstacle, p: Player): boolean {
+  if (!p.switching || o.lane !== p.lane) return false;
+  const b = p.box;
+  const hw = CFG.TRAIN.hit.w / 2;
+  const x = o.lane * CFG.LANE_W;
+  if (b.max.x <= x - hw || b.min.x >= x + hw) return false;
+  if (prevMaxX > x - hw && prevMinX < x + hw) return false; // war schon drin (kein Einscheren)
+  // Rampenhöhe unter Balis Mitte (z = 0), wie getGroundHeight
+  const front = o.box.max.z;
+  if (front >= 0 || front + CFG.RAMP_LEN <= 0) return false;
+  const h = CFG.ROOF_H * (1 + front / CFG.RAMP_LEN);
+  return b.min.y < h - CFG.STEP_MAX;
 }
 
 // =====================================================================
