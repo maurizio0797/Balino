@@ -1607,7 +1607,14 @@ function obstacleShared(): ObstacleShared {
     .translate(0, BV2, 0);
   const strip = stripGeometry();
   const t = new PartBuilder(0.045);
-  t.add('toon', C.trainWhite, bodyGeo, 0, hover, 0, 1, 1, 1, 0, 0, 0, true);
+  // Schatten-Transporter des Bösewichts: dunkle Panzerung, rote Krallen-Schlitze, böse Augen am Bug.
+  // Rot = Gefahr (Seiten/Front), Blau = sicherer Weg (Dach).
+  const DARK = 0x2a3044;
+  const DEEP = 0x161a26;
+  const PLATE = 0x3a4259;
+  const STEEL = 0x66728c;
+  const RED = 0xff2d3d;
+  t.add('toon', DARK, bodyGeo, 0, hover, 0, 1, 1, 1, 0, 0, 0, true);
   // Bug-Flanken: Mitte, Außen-Normale und Drehung
   const fx = (TV.w / 2 + TIP) / 2;
   const fz = (NOSE_Z + half) / 2;
@@ -1617,55 +1624,58 @@ function obstacleShared(): ObstacleShared {
   const fry = Math.atan2(nx, nz);
   const SIDE_LEN = NOSE_Z + half - 0.5; // gerade Flanke (Heck bis Bug-Ansatz)
   const SIDE_Z = (NOSE_Z - half + 0.5) / 2;
-  // Schürze + Neon-Zierstreifen (scharfer Kern + weicher Schein)
-  t.add('toon', 0xdde5ee, sh.box, 0, hover + 0.3, SIDE_Z, TV.w + 0.02, 0.36, SIDE_LEN);
-  t.add('glow', 0xc9f1ff, sh.box, 0, hover + 0.52, SIDE_Z, TV.w + 0.04, 0.05, SIDE_LEN);
+  t.add('toon', DEEP, sh.box, 0, hover + 0.3, SIDE_Z, TV.w + 0.02, 0.36, SIDE_LEN); // Panzer-Schürze
   for (const s of [-1, 1]) {
-    t.add('neon', HB, strip, s * (TV.w / 2 + 0.035), hover + 0.52, SIDE_Z, 0.6, 1, SIDE_LEN, 0, 0, Math.PI / 2);
-    t.add('glow', C.laneOrange, sh.box, s * (TV.w / 2 + 0.012), 2.62, SIDE_Z, 0.02, 0.05, SIDE_LEN - 0.6); // Dachkanten-Linie
-  }
-  // Abgesetzte Seitenfenster mit Rahmen (je Seite 4), Heckscheibe
-  for (const s of [-1, 1]) {
+    const sx = s * (TV.w / 2);
+    t.add('glow', RED, sh.box, sx + s * 0.015, hover + 0.52, SIDE_Z, 0.02, 0.05, SIDE_LEN); // rote Lichtkante
+    t.add('neon', RED, strip, sx + s * 0.035, hover + 0.52, SIDE_Z, 0.6, 1, SIDE_LEN, 0, 0, Math.PI / 2);
+    t.add('toon', STEEL, sh.box, sx + s * 0.012, 2.66, SIDE_Z, 0.03, 0.1, SIDE_LEN - 0.6); // Stahlkante am Dach
+    // Panzerplatten: je 3 schräge Krallen-Schlitze, mittlere Platte mit Bösewicht-Kern
     for (let i = 0; i < 4; i++) {
       const z = -4.2 + i * 2;
-      t.add('toon', 0x334155, sh.box, s * (TV.w / 2 + 0.005), 2.0, z, 0.02, 0.86, 1.52);
-      t.add('toon', 0x1e3a5f, sh.box, s * (TV.w / 2 + 0.015), 2.0, z, 0.02, 0.7, 1.36);
-      t.add('glow', 0xbfe9ff, sh.box, s * (TV.w / 2 + 0.022), 2.17, z - 0.35, 0.01, 0.1, 0.42, 0.6); // Glanz
+      t.add('toon', PLATE, sh.box, sx + s * 0.012, 1.8, z, 0.03, 1.2, 1.64);
+      t.add('toon', STEEL, sh.box, sx + s * 0.02, 1.215, z, 0.03, 0.05, 1.64);
+      if (i === 2) {
+        t.add('toon', DEEP, sh.octa, sx + s * 0.03, 1.82, z, 0.02, 0.46, 0.4);
+        t.add('glow', RED, sh.octa, sx + s * 0.04, 1.82, z, 0.02, 0.3, 0.24);
+      } else {
+        for (let k = -1; k <= 1; k++) t.add('glow', RED, sh.box, sx + s * 0.03, 1.82 + k * 0.05, z + k * 0.34, 0.012, 0.07, 0.86, 0.75);
+      }
     }
-    // Leuchtend getönte Frontscheibe auf den schrägen Bug-Flanken: Rahmen, Glas, Glanzstreifen
-    const px = s * (fx + nx * 0.012);
-    const pz = fz + nz * 0.012;
-    t.add('toon', 0x16263f, sh.box, px, 2.0, pz, fl * 0.86, 0.92, 0.02, 0, s * fry, 0);
-    t.add('glow', 0x5ccbf7, sh.box, s * (fx + nx * 0.024), 2.0, fz + nz * 0.024, fl * 0.78, 0.76, 0.02, 0, s * fry, 0);
-    t.add('glow', 0xe4f8ff, sh.box, s * (fx + nx * 0.034), 2.2, fz + nz * 0.034, fl * 0.5, 0.07, 0.02, 0, s * fry, 0.12 * s);
-    // Scheinwerfer unten auf der Flanke + weicher Lichtschein
-    t.add('glow', C.headlight, sh.sphere, s * (fx + nx * 0.03), 1.05, fz + nz * 0.03, 0.2, 0.11, 0.06, 0, s * fry, 0);
-    t.add('neon', C.headlight, plane, s * (fx + nx * 0.1), 1.05, fz + nz * 0.1, 1.1, 1, 0.8, Math.PI / 2, 0, 0);
+    // Böse Augen auf den Bug-Flanken: dunkle Braue, schräger roter Schlitz, Lichthof
+    const px = s * (fx + nx * 0.014);
+    const pz = fz + nz * 0.014;
+    t.add('toon', DEEP, sh.box, px, 2.02, pz, fl * 0.9, 0.62, 0.02, 0, s * fry, 0);
+    t.add('glow', RED, sh.box, s * (fx + nx * 0.03), 1.98, fz + nz * 0.03, fl * 0.7, 0.2, 0.02, 0, s * fry, s * 0.3);
+    t.add('glow', 0xffd9dc, sh.box, s * (fx + nx * 0.04), 1.98, fz + nz * 0.04, fl * 0.42, 0.06, 0.02, 0, s * fry, s * 0.3);
+    t.add('neon', RED, plane, s * (fx + nx * 0.1), 1.98, fz + nz * 0.1, 1.5, 1, 0.9, Math.PI / 2, 0, 0);
+    t.add('toon', STEEL, sh.box, s * (fx + nx * 0.02), 1.0, fz + nz * 0.02, fl * 0.9, 0.5, 0.03, 0, s * fry, 0); // Ramm-Platte
     t.add('glow', 0xff6b6b, sh.box, s * 0.62, 1.05, -half - 0.01, 0.3, 0.1, 0.03); // Rücklicht
+    // Fledermaus-Finnen an den Dachkanten (außerhalb der Lauffläche), nach hinten gezogen
+    for (const z of [NOSE_Z - 0.5, -half + 1.2]) t.add('toon', DEEP, sh.cone, s * 0.93, CFG.ROOF_H + 0.22, z, 0.1, 0.7, 0.34, -0.5, 0, -s * 0.18, true);
   }
-  t.add('toon', 0x16263f, sh.box, 0, 2.0, half + 0.006, 2 * TIP - 0.08, 0.92, 0.02); // Scheibe an der Bugspitze
-  t.add('glow', 0x5ccbf7, sh.box, 0, 2.0, half + 0.016, 2 * TIP - 0.2, 0.76, 0.02);
-  t.add('glow', HB, sh.box, 0, 1.38, half + 0.012, 2 * TIP - 0.1, 0.06, 0.02); // Bug-Lichtleiste
-  t.add('toon', 0x1e3a5f, sh.box, 0, 2.0, -half - 0.005, 1.5, 0.78, 0.02); // Heckscheibe
-  // Solar-Dach (Lauffläche) mit Leuchtkanten; vorderste Platte schmaler (Bug)
+  t.add('toon', STEEL, sh.box, 0, 1.25, half + 0.01, 2 * TIP - 0.06, 1.7, 0.04); // Ramm-Klinge an der Bugspitze
+  t.add('glow', RED, sh.box, 0, 1.25, half + 0.035, 0.06, 1.5, 0.02);
+  t.add('toon', PLATE, sh.box, 0, 2.0, -half - 0.005, 1.5, 0.78, 0.02); // Heckklappe
+  // Dach (Lauffläche): dunkle Platten mit blauen Leuchtkanten = sicherer Weg
   for (let i = 0; i < 6; i++) {
-    t.add('toon', 0x1e3a8a, sh.box, 0, CFG.ROOF_H + 0.005, -4.6 + i * 1.84, i === 5 ? 0.86 : 1.36, 0.03, 1.62);
+    t.add('toon', 0x1c2740, sh.box, 0, CFG.ROOF_H + 0.005, -4.6 + i * 1.84, i === 5 ? 0.86 : 1.36, 0.03, 1.62);
   }
-  for (const s of [-1, 1]) t.add('glow', HB, sh.box, s * 0.8, CFG.ROOF_H + 0.01, SIDE_Z, 0.06, 0.03, SIDE_LEN - 0.4);
-  // Blauer Hover-Boden: Kufen + weicher Lichtschein auf dem Asphalt
-  for (const z of [-3.8, 0, 3.8]) t.add('glow', HB, sh.cyl, 0, hover - 0.06, z, 0.62, 0.08, 0.62);
-  t.add('glow', 0xc9f1ff, sh.box, 0, hover - 0.02, 0, TV.w * 0.5, 0.05, TV.d - 2.8);
-  t.add('neon', HB, plane, 0, 0.04, 0, TV.w * 2.3, 1, TV.d + 2.4);
+  for (const s of [-1, 1]) t.add('glow', HB, sh.box, s * 0.72, CFG.ROOF_H + 0.012, SIDE_Z, 0.06, 0.03, SIDE_LEN - 0.4);
+  // Roter Hover-Antrieb: Düsen + Schein auf dem Asphalt
+  for (const z of [-3.8, 0, 3.8]) t.add('glow', RED, sh.cyl, 0, hover - 0.06, z, 0.62, 0.08, 0.62);
+  t.add('glow', 0xffc2c7, sh.box, 0, hover - 0.02, 0, TV.w * 0.5, 0.05, TV.d - 2.8);
+  t.add('neon', RED, plane, 0, 0.04, 0, TV.w * 2.3, 1, TV.d + 2.4);
 
-  // Nur entgegenkommend: rote Warnstreifen, Front-Chevrons, Lichtkegel am Boden (Front = +z)
+  // Nur entgegenkommend: rote Warnstreifen, Front-Chevrons, glühende Augen, Lichtkegel am Boden (Front = +z)
   const o = new PartBuilder();
-  for (const s of [-1, 1]) o.add('glow', C.warnRed, sh.box, s * (TV.w / 2 + 0.03), 1.25, 0, 0.02, 0.16, TV.d - 1.4);
+  for (const s of [-1, 1]) o.add('glow', C.warnRed, sh.box, s * (TV.w / 2 + 0.03), 2.5, 0, 0.02, 0.1, TV.d - 1.4);
   for (let i = 0; i < 3; i++) {
-    const y = 1.35 + i * 0.22;
-    for (const s of [-1, 1]) o.add('glow', C.warnRed, sh.box, s * 0.14, y - 0.1, half + 0.03, 0.32, 0.07, 0.02, 0, 0, s * 0.55);
+    const y = 0.75 + i * 0.22;
+    for (const s of [-1, 1]) o.add('glow', 0xfde047, sh.box, s * 0.14, y - 0.1, half + 0.05, 0.32, 0.07, 0.02, 0, 0, s * 0.55);
   }
-  for (const s of [-1, 1]) o.add('glow', 0xffffff, sh.sphere, s * (fx + nx * 0.05), 1.05, fz + nz * 0.05, 0.13, 0.08, 0.04, 0, s * fry, 0);
-  o.add('glass', C.headlight, plane, 0, 0.05, half + 3.4, TV.w * 0.9, 1, 6.4);
+  for (const s of [-1, 1]) o.add('glow', 0xffffff, sh.box, s * (fx + nx * 0.05), 1.98, fz + nz * 0.05, fl * 0.5, 0.1, 0.02, 0, s * fry, s * 0.3);
+  o.add('glass', 0xff5a5a, plane, 0, 0.05, half + 3.4, TV.w * 0.9, 1, 6.4);
 
   // ---- Rampe vor dem stehenden Zug: von (z = vorn + RAMP_LEN, y 0) bis (z = Hitbox-Front, y ROOF_H) ----
   const zTop = CFG.TRAIN.hit.d / 2;
