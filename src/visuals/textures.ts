@@ -1,0 +1,312 @@
+// Prozedurale Canvas-Texturen (Visual-1). Jede Textur entsteht genau einmal (Cache);
+// `initTextures()` erzeugt alle beim Start, damit im Spiel nichts nachlädt.
+import * as THREE from 'three';
+
+let aniso = 4;
+const cache = new Map<string, THREE.Texture>();
+
+// Deterministischer Zufall: Texturen sehen bei jedem Start gleich aus
+let seed = 7;
+const rnd = (): number => {
+  seed = (seed * 16807) % 2147483647;
+  return (seed - 1) / 2147483646;
+};
+const rr = (a: number, b: number): number => a + (b - a) * rnd();
+
+function make(key: string, w: number, h: number, color: boolean, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture {
+  const hit = cache.get(key);
+  if (hit) return hit as THREE.CanvasTexture;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  seed = 7 + key.length * 131 + key.charCodeAt(0);
+  draw(g, w, h);
+  const t = new THREE.CanvasTexture(c);
+  if (color) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = aniso;
+  cache.set(key, t);
+  return t;
+}
+
+/** Feines Rauschen über die ganze Fläche (± amp Helligkeit). */
+function grain(g: CanvasRenderingContext2D, w: number, h: number, amp: number): void {
+  const img = g.getImageData(0, 0, w, h);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (rnd() - 0.5) * 2 * amp;
+    d[i] = Math.max(0, Math.min(255, d[i] + n));
+    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+  }
+  g.putImageData(img, 0, 0);
+}
+
+/**
+ * Asphalt: u = Fahrbahnbreite (0..1), v = Laufrichtung (kachelbar).
+ * `laneU` = u-Positionen der Spur-Übergänge.
+ */
+export function asphaltTexture(laneU: readonly number[] = [0.351, 0.649]): THREE.CanvasTexture {
+  return make('asphalt', 512, 512, true, (g, w, h) => {
+    g.fillStyle = '#2B3242';
+    g.fillRect(0, 0, w, h);
+    // Fahrspuren: Mitte minimal heller, Reifenspuren minimal dunkler
+    const lanes = [0, ...laneU, 1];
+    for (let i = 0; i < lanes.length - 1; i++) {
+      const x0 = lanes[i] * w;
+      const x1 = lanes[i + 1] * w;
+      const gr = g.createLinearGradient(x0, 0, x1, 0);
+      gr.addColorStop(0, 'rgba(0,0,0,0.10)');
+      gr.addColorStop(0.28, 'rgba(0,0,0,0.05)');
+      gr.addColorStop(0.5, 'rgba(120,140,180,0.07)');
+      gr.addColorStop(0.72, 'rgba(0,0,0,0.05)');
+      gr.addColorStop(1, 'rgba(0,0,0,0.10)');
+      g.fillStyle = gr;
+      g.fillRect(x0, 0, x1 - x0, h);
+    }
+    grain(g, w, h, 9);
+    // Grobe Körnung: helle und dunkle Sprenkel
+    for (let i = 0; i < 1400; i++) {
+      g.fillStyle = rnd() < 0.5 ? 'rgba(150,165,200,0.10)' : 'rgba(8,10,18,0.16)';
+      const s = rr(1, 2.6);
+      g.fillRect(rnd() * w, rnd() * h, s, s);
+    }
+    // Längs-Speed-Streifen (in v kachelbar: doppelt gezeichnet)
+    for (let i = 0; i < 46; i++) {
+      const x = rnd() * w;
+      const y = rnd() * h;
+      const len = rr(0.25, 0.7) * h;
+      const lw = rr(1, 2.4);
+      const gr = g.createLinearGradient(0, y, 0, y + len);
+      const a = rr(0.04, 0.1);
+      const col = rnd() < 0.7 ? '170,190,230' : '10,12,22';
+      gr.addColorStop(0, `rgba(${col},0)`);
+      gr.addColorStop(0.5, `rgba(${col},${a})`);
+      gr.addColorStop(1, `rgba(${col},0)`);
+      for (const oy of [0, -h]) {
+        g.save();
+        g.translate(0, oy);
+        g.fillStyle = gr;
+        g.fillRect(x, y, lw, len);
+        g.restore();
+      }
+    }
+    // Spur-Übergänge: feine dunkle Fuge mit hellem Rand
+    for (const u of laneU) {
+      g.fillStyle = 'rgba(8,10,18,0.35)';
+      g.fillRect(u * w - 1.5, 0, 3, h);
+      g.fillStyle = 'rgba(160,175,210,0.10)';
+      g.fillRect(u * w + 1.5, 0, 1.5, h);
+    }
+  });
+}
+
+/** Solarpunk-Fassade: Creme-/Sandgold-Platten, bläuliche Fensterreihen, Fugen, warme Innenlichter. Kachel = 4 Fenster × 4 Etagen. */
+export function facadeTexture(): THREE.CanvasTexture {
+  return make('facade', 512, 512, true, (g, w, h) => {
+    g.fillStyle = '#F4ECDA';
+    g.fillRect(0, 0, w, h);
+    const cols = 4;
+    const rows = 4;
+    const cw = w / cols;
+    const ch = h / rows;
+    for (let r = 0; r < rows; r++) {
+      // Brüstungsband in Sandgold
+      g.fillStyle = r % 2 ? '#E9D3A2' : '#EFDDB6';
+      g.fillRect(0, r * ch + ch * 0.78, w, ch * 0.22);
+      g.fillStyle = 'rgba(255,255,255,0.55)';
+      g.fillRect(0, r * ch + ch * 0.78, w, 3);
+      g.fillStyle = 'rgba(120,90,40,0.28)';
+      g.fillRect(0, (r + 1) * ch - 3, w, 3);
+      for (let c = 0; c < cols; c++) {
+        const x = c * cw + cw * 0.14;
+        const y = r * ch + ch * 0.12;
+        const ww = cw * 0.72;
+        const wh = ch * 0.58;
+        const warm = rnd() < 0.22;
+        // Rahmen
+        g.fillStyle = '#C9B48A';
+        g.fillRect(x - 4, y - 4, ww + 8, wh + 8);
+        const gr = g.createLinearGradient(x, y, x, y + wh);
+        if (warm) {
+          gr.addColorStop(0, '#FFE9A8');
+          gr.addColorStop(1, '#FFB65C');
+        } else {
+          gr.addColorStop(0, '#BFEFFF');
+          gr.addColorStop(0.55, '#5FB6E6');
+          gr.addColorStop(1, '#2F7FC2');
+        }
+        g.fillStyle = gr;
+        g.fillRect(x, y, ww, wh);
+        // Spiegelung: schräger Glanzstreifen
+        g.save();
+        g.beginPath();
+        g.rect(x, y, ww, wh);
+        g.clip();
+        g.fillStyle = warm ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.42)';
+        g.beginPath();
+        g.moveTo(x + ww * 0.15, y);
+        g.lineTo(x + ww * 0.45, y);
+        g.lineTo(x + ww * 0.05, y + wh);
+        g.lineTo(x - ww * 0.25, y + wh);
+        g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.18)';
+        g.beginPath();
+        g.moveTo(x + ww * 0.6, y);
+        g.lineTo(x + ww * 0.7, y);
+        g.lineTo(x + ww * 0.3, y + wh);
+        g.lineTo(x + ww * 0.2, y + wh);
+        g.fill();
+        g.restore();
+        // Sprosse
+        g.fillStyle = '#C9B48A';
+        g.fillRect(x + ww / 2 - 1.5, y, 3, wh);
+      }
+    }
+    // Plattenfugen
+    g.fillStyle = 'rgba(110,85,45,0.30)';
+    for (let c = 0; c <= cols; c++) g.fillRect(c * cw - 1, 0, 2, h);
+    grain(g, w, h, 4);
+  });
+}
+
+function curls(g: CanvasRenderingContext2D, w: number, h: number, n: number, tones: readonly string[], lw: number): void {
+  g.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const r = rr(5, 11);
+    const a0 = rnd() * Math.PI * 2;
+    g.strokeStyle = tones[i % tones.length];
+    g.lineWidth = lw * rr(0.7, 1.3);
+    // an den Rändern gespiegelt zeichnen -> kachelbar
+    for (const ox of [0, -w, w]) {
+      for (const oy of [0, -h, h]) {
+        if ((ox && (x + ox < -r || x + ox > w + r)) || (oy && (y + oy < -r || y + oy > h + r))) continue;
+        g.beginPath();
+        g.arc(x + ox, y + oy, r, a0, a0 + rr(2.6, 4.6));
+        g.stroke();
+      }
+    }
+  }
+}
+
+/** Fell: Apricot-/Kupfer-Locken als Farbkarte. */
+export function furTexture(): THREE.CanvasTexture {
+  return make('fur', 256, 256, true, (g, w, h) => {
+    g.fillStyle = '#D48A48';
+    g.fillRect(0, 0, w, h);
+    curls(g, w, h, 520, ['#A85922', '#C97838', '#DF9753', '#EBB076', '#B96A2C'], 3.2);
+    grain(g, w, h, 5);
+  });
+}
+
+/** Fell: passende Bump-Karte (hell = erhaben). */
+export function furBumpTexture(): THREE.CanvasTexture {
+  return make('furBump', 256, 256, false, (g, w, h) => {
+    g.fillStyle = '#6a6a6a';
+    g.fillRect(0, 0, w, h);
+    curls(g, w, h, 520, ['#3c3c3c', '#8c8c8c', '#c8c8c8', '#f0f0f0', '#5a5a5a'], 3.2);
+  });
+}
+
+/** Rüstung: mattschwarzes Metall, Panel-Linien, stahlgraue Kanten-Highlights. */
+export function armorTexture(): THREE.CanvasTexture {
+  return make('armor', 256, 256, true, (g, w, h) => {
+    g.fillStyle = '#161922';
+    g.fillRect(0, 0, w, h);
+    grain(g, w, h, 5);
+    // gebürstetes Metall: feine waagrechte Striche
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = rnd() < 0.5 ? 'rgba(46,53,71,0.30)' : 'rgba(0,0,0,0.25)';
+      g.fillRect(rnd() * w, rnd() * h, rr(12, 60), 1);
+    }
+    const line = (x0: number, y0: number, x1: number, y1: number): void => {
+      g.strokeStyle = '#07080c';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x1, y1);
+      g.stroke();
+      g.strokeStyle = '#2E3547';
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.moveTo(x0 + 2, y0 + 2);
+      g.lineTo(x1 + 2, y1 + 2);
+      g.stroke();
+    };
+    // Panel-Raster mit abgeschrägten Ecken (kachelbar: Linien laufen über den Rand)
+    line(0, 64, w, 64);
+    line(0, 192, w, 192);
+    line(128, 0, 128, 64);
+    line(64, 64, 64, 192);
+    line(192, 64, 192, 192);
+    line(128, 192, 128, h);
+    line(64, 128, 96, 96);
+    line(192, 128, 160, 160);
+    // Nieten
+    for (const [x, y] of [[20, 20], [236, 20], [20, 236], [236, 236], [128, 128]] as const) {
+      g.fillStyle = '#2E3547';
+      g.beginPath();
+      g.arc(x, y, 3.2, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#5b667f';
+      g.beginPath();
+      g.arc(x - 1, y - 1, 1.2, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+}
+
+/** Radialer Soft-Glow (weiß -> transparent) für AdditiveBlending: Auren, Scheinwerfer, Augen, Energie-Spuren. */
+export function glowTexture(): THREE.CanvasTexture {
+  const t = make('glow', 128, 128, true, (g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.18, 'rgba(255,255,255,0.75)');
+    gr.addColorStop(0.45, 'rgba(255,255,255,0.22)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+/** Weicher Kontakt-Schatten: 'round' unter Figuren, 'box' unter langen Hindernissen (Zug). */
+export function shadowTexture(kind: 'round' | 'box'): THREE.CanvasTexture {
+  const t = make('shadow-' + kind, 64, 64, false, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    if (kind === 'round') {
+      const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      gr.addColorStop(0, 'rgba(255,255,255,1)');
+      gr.addColorStop(0.45, 'rgba(255,255,255,0.78)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    } else {
+      // weiche Kanten ringsum, Mitte voll (gestapelte Rechtecke, kein Canvas-Filter nötig)
+      g.fillStyle = 'rgba(255,255,255,0.14)';
+      for (let i = 0; i < 12; i++) {
+        const m = 2 + i * 1.6;
+        g.fillRect(m, m, w - 2 * m, h - 2 * m);
+      }
+    }
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+/** Alle Texturen einmalig beim Start erzeugen. */
+export function initTextures(maxAnisotropy: number): void {
+  aniso = Math.max(1, Math.min(8, maxAnisotropy));
+  asphaltTexture();
+  facadeTexture();
+  furTexture();
+  furBumpTexture();
+  armorTexture();
+  glowTexture();
+  shadowTexture('round');
+  shadowTexture('box');
+}

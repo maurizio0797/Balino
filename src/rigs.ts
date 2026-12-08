@@ -6,6 +6,10 @@ import { CFG, type RigState } from './config';
 import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
+import { CURVE, RIM, applyComic, applyCurve, comicGradient } from './visuals/comicMaterial';
+import { glowTexture, shadowTexture } from './visuals/textures';
+
+export { CURVE, applyCurve };
 
 /** Naht für spätere .glb-Modelle (SPEC_V2 §5). */
 export interface VisualRig {
@@ -33,6 +37,9 @@ interface Shared {
   bolt: THREE.ExtrudeGeometry;
   belt: THREE.TorusGeometry;
   shadow: THREE.CircleGeometry;
+  shadowPlane: THREE.PlaneGeometry; // Kontakt-Schatten unter Hindernissen
+  shadowBoxMat: THREE.MeshBasicMaterial;
+  glowMat: THREE.SpriteMaterial; // roter Augen-Halo (additiv)
   curl: THREE.IcosahedronGeometry; // Locke (Detail 1)
   cone: THREE.ConeGeometry;
   dodeca: THREE.DodecahedronGeometry;
@@ -57,7 +64,7 @@ function shared(): Shared {
   s.lineTo(0.05, 0.12);
   const bolt = new THREE.ExtrudeGeometry(s, { depth: 0.015, bevelEnabled: false });
 
-  const shadow = new THREE.CircleGeometry(0.42, 24);
+  const shadow = new THREE.CircleGeometry(0.5, 24);
   shadow.rotateX(-Math.PI / 2);
 
   S = {
@@ -72,64 +79,27 @@ function shared(): Shared {
     dodeca: new THREE.DodecahedronGeometry(1, 0),
     octa: new THREE.OctahedronGeometry(1, 0),
     disc: new THREE.CylinderGeometry(1, 1, 1, 18),
-    shadowMat: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }),
+    shadowPlane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    // Weiche Kontakt-Schatten (Textur mit Alpha-Verlauf statt harter Scheibe)
+    shadowMat: new THREE.MeshBasicMaterial({ color: 0x05070d, map: shadowTexture('round'), transparent: true, opacity: 0.55, depthWrite: false }),
+    shadowBoxMat: new THREE.MeshBasicMaterial({ color: 0x05070d, map: shadowTexture('box'), transparent: true, opacity: 0.5, depthWrite: false }),
+    glowMat: new THREE.SpriteMaterial({
+      color: CFG.COLORS.villainEyes,
+      map: glowTexture(),
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    }),
     // Inverted Hull: Rückseiten einer leicht vergrößerten Kopie (SPEC_V2 §6.1)
     outline: new THREE.MeshBasicMaterial({ color: CFG.COLORS.nose, side: THREE.BackSide }),
   };
   return S;
 }
 
-// ---- Toon-Gradient (SPEC_V2 §6.1): 4 Stufen, NearestFilter, von allen Toon-Materialien geteilt ----
-let gradient: THREE.DataTexture | null = null;
-
-export function toonGradient(): THREE.DataTexture {
-  if (gradient) return gradient;
-  const steps = [0.35, 0.6, 0.85, 1.0];
-  const d = new Uint8Array(4 * 4);
-  for (let i = 0; i < 4; i++) {
-    const v = Math.round(steps[i] * 255);
-    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v;
-    d[i * 4 + 3] = 255;
-  }
-  gradient = new THREE.DataTexture(d, 4, 1, THREE.RGBAFormat);
-  gradient.minFilter = THREE.NearestFilter;
-  gradient.magFilter = THREE.NearestFilter;
-  gradient.generateMipmaps = false;
-  gradient.needsUpdate = true;
-  return gradient;
-}
-
-// ---- Horizont-Krümmung (SPEC_V2 §6.2): rein im Vertex-Shader, Logik bleibt gerade ----
-/** Geteiltes Uniform: x = Seitenkurve (wird von world.ts animiert), y = Abfall zum Horizont. */
-export const CURVE = { uBend: { value: new THREE.Vector2(0, CFG.BEND_Y) } };
-
-const CURVE_HEAD = 'uniform vec2 uBend;\n';
-function curveBody(maxDist: number): string {
-  const cz = maxDist > 0 ? `max(min(0.0, mvPosition.z), ${(-maxDist).toFixed(1)})` : 'min(0.0, mvPosition.z)';
-  return (
-    '#include <project_vertex>\n' +
-    `float cz = ${cz};\n` +
-    'mvPosition.y -= uBend.y * cz * cz;\n' +
-    'mvPosition.x += uBend.x * cz * cz;\n' +
-    'gl_Position = projectionMatrix * mvPosition;\n'
-  );
-}
-
-/**
- * Hängt die Krümmung hinter `#include <project_vertex>` (idempotent).
- * `maxDist` > 0 deckelt die Tiefe (ferne Kulisse/Wolken sollen nicht unter den Horizont sacken).
- */
-export function applyCurve(mat: THREE.Material, maxDist = 0): void {
-  if (mat.userData.curved) return;
-  mat.userData.curved = true;
-  const body = curveBody(maxDist);
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uBend = CURVE.uBend;
-    sh.vertexShader = CURVE_HEAD + sh.vertexShader.replace('#include <project_vertex>', body);
-  };
-  mat.customProgramCacheKey = () => 'curve' + maxDist;
-  mat.needsUpdate = true;
-}
+/** 4-Stufen-Gradient (jetzt in visuals/comicMaterial.ts). */
+export const toonGradient = comicGradient;
 
 /** Gradient-Map auf Toon-Materialien, Krümmung auf alle Materialien, Frustum-Culling aus (Krümmung verschiebt Vertices). */
 export function toonify(root: THREE.Object3D): void {
@@ -140,7 +110,7 @@ export function toonify(root: THREE.Object3D): void {
     const mats = Array.isArray(m.material) ? m.material : [m.material];
     for (const mat of mats) {
       const t = mat as THREE.MeshToonMaterial;
-      if (t.isMeshToonMaterial && !t.gradientMap) t.gradientMap = toonGradient();
+      if (t.isMeshToonMaterial && !t.userData.comic) applyComic(t); // Cel-Stufen + Halftone
       applyCurve(mat);
     }
   });
@@ -397,12 +367,13 @@ function buildBali(): VisualRig {
   const OW = 0.012;
 
   // Materialien: Anzug-Materialien werden von setSuit umgefärbt (eine Bali-Instanz)
-  const fur = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true });
-  const main = new THREE.MeshToonMaterial({ color: 0xd62828 });
-  const accent = new THREE.MeshToonMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.2 });
-  const cape = new THREE.MeshToonMaterial({ color: 0xb3161c, side: THREE.DoubleSide });
+  const rim = { rim: RIM.bali, rimStrength: 0.5 }; // warmes Konturlicht
+  const fur = applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true }), rim);
+  const main = applyComic(new THREE.MeshToonMaterial({ color: 0xd62828 }), rim);
+  const accent = applyComic(new THREE.MeshToonMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.2 }), rim);
+  const cape = applyComic(new THREE.MeshToonMaterial({ color: 0xb3161c, side: THREE.DoubleSide }));
   const emblem = new THREE.MeshBasicMaterial({ color: 0xffd166 }); // leuchtend
-  const white = new THREE.MeshToonMaterial({ color: 0xf6f7fb });
+  const white = applyComic(new THREE.MeshToonMaterial({ color: 0xf6f7fb }), rim);
   const black = new THREE.MeshPhongMaterial({ color: C.nose, specular: 0xffffff, shininess: 80 }); // glänzend
   const glint = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const glowOpts = { transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false };
@@ -826,7 +797,7 @@ function buildBali(): VisualRig {
     // (Boden = userData.groundY: Straße 0, Rampe/Zugdach höher; setzt player.ts)
     const rz = root.rotation.z;
     const h = root.position.y - ((root.userData.groundY as number | undefined) ?? 0);
-    const oy = -h + 0.015;
+    const oy = -h + 0.024;
     shadowMesh.position.set((oy * Math.sin(rz)) / root.scale.x, (oy * Math.cos(rz)) / root.scale.y, 0);
     shadowMesh.rotation.set(0, 0, -rz);
     const shrink = 1 - Math.min(0.6, (h / CFG.JUMP_H) * 0.6);
@@ -873,7 +844,7 @@ let PM: PartMats | null = null;
 export function partMats(): PartMats {
   if (PM) return PM;
   PM = {
-    toon: new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: toonGradient() }),
+    toon: applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true }), { halftone: 0.14 }),
     glow: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }),
     glass: new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -979,6 +950,27 @@ export class PartBuilder {
     }
     return out;
   }
+}
+
+/** Weicher Kontakt-Schatten am Boden (knapp über der Fahrbahn, kein Z-Fighting). */
+function groundShadow(parent: THREE.Object3D, w: number, d: number): void {
+  const sh = shared();
+  const m = new THREE.Mesh(sh.shadowPlane, sh.shadowBoxMat);
+  m.position.y = 0.022;
+  m.scale.set(w, 1, d);
+  m.renderOrder = -1;
+  parent.add(m);
+}
+
+/** Echte Schatten: nur die festen Toon-Teile werfen (keine Outlines, kein Glühen, keine Partikel). */
+function castShadows<T extends THREE.Object3D>(root: T): T {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh) return;
+    const mat = m.material as THREE.MeshToonMaterial;
+    if (!Array.isArray(mat) && mat.isMeshToonMaterial && !mat.transparent) m.castShadow = true;
+  });
+  return root;
 }
 
 function instantiate(parts: MergedPart[], parent: THREE.Object3D): void {
@@ -1182,6 +1174,7 @@ function buildBarrier(): THREE.Object3D {
   const root = new THREE.Group();
   root.name = 'barrier';
   instantiate(obstacleShared().barrier, root);
+  groundShadow(root, CFG.BARRIER.vis.w + 0.5, 1.3);
   return root;
 }
 
@@ -1190,6 +1183,7 @@ function buildGate(): THREE.Object3D {
   const root = new THREE.Group();
   root.name = 'gate';
   instantiate(obstacleShared().gate, root);
+  groundShadow(root, CFG.GATE.w + 0.9, 1.1);
   return root;
 }
 
@@ -1215,6 +1209,7 @@ function buildTrain(): THREE.Object3D {
   ramp.visible = false;
   instantiate(os.ramp, ramp);
   root.add(ramp);
+  groundShadow(root, CFG.TRAIN.vis.w + 0.7, CFG.TRAIN.vis.d + 1.0);
   return root;
 }
 
@@ -1233,11 +1228,11 @@ function chaserShared(): ChaserShared {
   if (CS) return CS;
   const C = CFG.COLORS;
   CS = {
-    armor: new THREE.MeshToonMaterial({ color: C.villain }),
+    armor: applyComic(new THREE.MeshToonMaterial({ color: C.villain }), { rim: RIM.villain, rimStrength: 0.42, rimEdge: 0.7 }),
     // Kanten-Highlights: leicht selbstleuchtend, damit die Segmente auch im Schatten lesbar bleiben
-    edge: new THREE.MeshToonMaterial({ color: C.villainEdge, emissive: C.villainEdge, emissiveIntensity: 0.45 }),
+    edge: applyComic(new THREE.MeshToonMaterial({ color: C.villainEdge, emissive: C.villainEdge, emissiveIntensity: 0.45 }), { rim: RIM.villainHot, rimStrength: 0.55 }),
     eyes: new THREE.MeshBasicMaterial({ color: C.villainEyes, fog: false }),
-    cloak: new THREE.MeshToonMaterial({ color: C.villainCloak, side: THREE.DoubleSide }),
+    cloak: applyComic(new THREE.MeshToonMaterial({ color: C.villainCloak, side: THREE.DoubleSide }), { rim: RIM.villain, rimStrength: 0.3, rimEdge: 0.7 }),
     smoke: new THREE.MeshBasicMaterial({ color: 0x0e0c12, transparent: true, opacity: 0.5, depthWrite: false }),
   };
   return CS;
@@ -1255,7 +1250,7 @@ function buildChaser(): VisualRig {
 
   const shadowMesh = new THREE.Mesh(sh.shadow, sh.shadowMat);
   shadowMesh.scale.set(1.5, 1, 1.3);
-  shadowMesh.position.y = 0.015;
+  shadowMesh.position.y = 0.024;
   shadowMesh.renderOrder = -1;
   root.add(shadowMesh);
 
@@ -1310,6 +1305,11 @@ function buildChaser(): VisualRig {
     spike(A, sx * 0.19, 0.09, 0.03, 0.045, 0.24, 0, -sx * 1.0); // Helm-Flossen
   }
   spike(E, 0, -0.17, -0.13, 0.05, 0.1, Math.PI, 0); // Kinnspitze
+  // Additiver Glow-Halo vor den Augen (ein Sprite, vom Helm verdeckt wenn man von hinten schaut)
+  const eyeGlow = new THREE.Sprite(sh.glowMat);
+  eyeGlow.position.set(0, 0.012, -0.2);
+  eyeGlow.scale.set(0.42, 0.17, 1);
+  head.add(eyeGlow);
   for (let i = 0; i < 4; i++) spike(i === 0 ? E : A, 0, 0.2 - i * 0.03, -0.1 + i * 0.09, 0.045, 0.2 - i * 0.02, 0.25 + i * 0.3, 0);
   b.build(head);
 
@@ -1772,11 +1772,19 @@ export function createPowerFx(root: THREE.Object3D): PowerFx {
 }
 
 export const proceduralFactory: AssetFactory = {
-  bali: buildBali,
-  chaser: buildChaser,
-  barrier: buildBarrier,
-  gate: buildGate,
-  train: buildTrain,
+  bali: () => {
+    const r = buildBali();
+    castShadows(r.root);
+    return r;
+  },
+  chaser: () => {
+    const r = buildChaser();
+    castShadows(r.root);
+    return r;
+  },
+  barrier: () => castShadows(buildBarrier()),
+  gate: () => castShadows(buildGate()),
+  train: () => castShadows(buildTrain()),
   coin: buildCoin,
   powerup: buildPowerup,
 };

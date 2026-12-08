@@ -7,6 +7,9 @@ import { CURVE, PartBuilder, applyCurve, partMats, type AssetFactory } from './r
 import type { Player } from './player';
 import { banner } from './fx';
 import { POWER_IDS, type PowerId } from './powerups';
+import { applyComic } from './visuals/comicMaterial';
+import { asphaltTexture } from './visuals/textures';
+import { createSky, type Sky } from './visuals/sky';
 
 const L = CFG.CHUNK_LEN;
 const HALF_ROAD = CFG.ROAD_W / 2;
@@ -25,6 +28,7 @@ interface ChunkSet {
 }
 interface Chunk {
   group: THREE.Group;
+  road: THREE.Mesh; // Asphalt mit Textur, empfängt die echten Schatten
   toon: THREE.Mesh;
   glow: THREE.Mesh;
   glass: THREE.Mesh;
@@ -62,11 +66,9 @@ type PB = PartBuilder;
 /** Fahrbahn, Gehweg, Leitplanke mit Pflanzenkästen, Solar-Laternen (alle Zonen, Farben je Zone). */
 function buildRoad(b: PB, zi: number): void {
   const Z = ZONES[zi];
-  const asphalt = [CFG.COLORS.asphalt, 0x48504f, 0x3d3950][zi];
   const walk = [0xe9dfc9, 0xd3e6d8, 0x9b8cc4][zi];
   const ground = [0x8fcf6e, 0x4fae5a, 0x5a4b8f][zi];
   const zc = -L / 2;
-  b.add('toon', asphalt, U.plane, 0, 0, zc, CFG.ROAD_W, 1, L);
   for (const s of [-1, 1]) {
     b.add('toon', walk, U.box, s * (HALF_ROAD + 1.9), 0.06, zc, 3.8, 0.12, L); // Gehweg
     b.add('toon', 0xbfb6a6, U.box, s * (HALF_ROAD + 0.05), 0.08, zc, 0.12, 0.16, L); // Bordstein
@@ -316,8 +318,26 @@ function buildSet(zi: number, v: number): ChunkSet {
 
 const EMPTY = new THREE.BufferGeometry();
 
+// Asphalt: eine Fläche je Chunk (u = Breite, v = 4 Kacheln je Chunk), Material je Zone leicht getönt
+const ROAD_TINT = [0xffffff, 0xe6fff0, 0xead9ff];
+const roadMats: THREE.MeshToonMaterial[] = [];
+let roadGeo: THREE.BufferGeometry = EMPTY;
+
+function buildRoadMats(): void {
+  const lw = CFG.LANE_W / CFG.ROAD_W;
+  const map = asphaltTexture([0.5 - lw / 2, 0.5 + lw / 2]);
+  map.repeat.set(1, 4);
+  roadGeo = new THREE.PlaneGeometry(CFG.ROAD_W, L).rotateX(-Math.PI / 2).translate(0, 0, -L / 2);
+  for (const tint of ROAD_TINT) {
+    const m = applyComic(new THREE.MeshToonMaterial({ color: tint, map }), { halftone: 0.22 });
+    applyCurve(m);
+    roadMats.push(m);
+  }
+}
+
 function setChunkZone(c: Chunk, zi: number, v: number): void {
   const set = zoneSets[zi][v];
+  c.road.material = roadMats[zi];
   c.toon.geometry = set.toon ?? EMPTY;
   c.glow.geometry = set.glow ?? EMPTY;
   c.glass.geometry = set.glass ?? EMPTY;
@@ -375,57 +395,34 @@ function buildSkyline(zi: number): THREE.BufferGeometry {
 function buildClouds(): THREE.BufferGeometry {
   seed = 4242;
   const b = new PartBuilder();
-  for (let i = 0; i < 14; i++) {
-    const x = rr(-200, 200);
-    const y = rr(32, 75);
-    const z = rr(-260, -150);
-    const s = rr(6, 12);
-    for (let k = 0; k < 5; k++) {
-      const ox = (k - 2) * s * 0.55;
-      const r = s * (k === 2 ? 0.75 : k % 2 ? 0.6 : 0.45);
-      b.add('glow', 0xffffff, U.sphere, x + ox, y + r * 0.3, z, r, r * 0.8, r * 0.6);
+  // Flache Comic-Wolken: breite, gestauchte Bäusche auf gerader, leicht bläulicher Unterkante
+  for (let i = 0; i < 18; i++) {
+    const x = rr(-210, 210);
+    const y = rr(30, 78);
+    const z = rr(-270, -150);
+    const s = rr(7, 14);
+    const n = 4 + Math.floor(rnd() * 3);
+    for (let k = 0; k < n; k++) {
+      const u = n > 1 ? k / (n - 1) - 0.5 : 0;
+      const r = s * (0.75 - Math.abs(u) * 0.7) * rr(0.85, 1.1);
+      b.add('glow', 0xffffff, U.dome, x + u * s * 2.6, y, z, r * 1.25, r * 0.62, r * 0.5);
     }
-    b.add('glow', 0xd6e9f5, U.box, x, y - s * 0.15, z + 0.5, s * 2.6, s * 0.25, s * 0.5);
+    b.add('glow', 0xffffff, U.box, x, y - s * 0.06, z, s * 3.0, s * 0.14, s * 0.5);
+    b.add('glow', 0xcfe6f7, U.box, x, y - s * 0.17, z + 0.5, s * 2.7, s * 0.1, s * 0.45);
   }
   return b.build()[0].geo;
 }
 
-// ---- Zonen-Stimmung: Himmel (CSS-Verlauf), Fog, Licht mischen über ZONE_BLEND m ----
+// ---- Zonen-Stimmung: Himmels-Dom, Fog, Licht mischen über ZONE_BLEND m ----
 interface Env {
   hemi: THREE.HemisphereLight;
   sun: THREE.DirectionalLight;
-  frame: HTMLElement;
 }
 let env: Env | null = null;
-const SKY_STEPS = 24;
-const skyCss: string[][] = []; // [Übergang von Zone i][Schritt]
-let lastSky = '';
+let sky: Sky | null = null;
 let lastZone = -1;
 const _ca = new THREE.Color();
 const _cb = new THREE.Color();
-
-function buildSkyCss(): void {
-  const a = new THREE.Color();
-  const b = new THREE.Color();
-  const top = new THREE.Color();
-  const hor = new THREE.Color();
-  const mid = new THREE.Color();
-  for (let i = 0; i < ZONES.length; i++) {
-    const A = ZONES[i];
-    const B = ZONES[(i + 1) % ZONES.length];
-    const row: string[] = [];
-    for (let k = 0; k <= SKY_STEPS; k++) {
-      const t = k / SKY_STEPS;
-      top.copy(a.set(A.skyTop)).lerp(b.set(B.skyTop), t);
-      hor.copy(a.set(A.skyHorizon)).lerp(b.set(B.skyHorizon), t);
-      mid.copy(top).lerp(hor, 0.5);
-      row.push(
-        `linear-gradient(180deg, #${top.getHexString()} 0%, #${mid.getHexString()} 24%, #${hor.getHexString()} 42%, #${hor.getHexString()} 100%)`,
-      );
-    }
-    skyCss.push(row);
-  }
-}
 
 const smooth01 = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -449,11 +446,11 @@ function updateZoneEnv(dist: number, fog: THREE.Fog | null): void {
     env.hemi.groundColor.copy(_ca.set(A.hemiGround)).lerp(_cb.set(B.hemiGround), t);
     env.sun.color.copy(_ca.set(A.sun)).lerp(_cb.set(B.sun), t);
     env.sun.intensity = A.sunI + (B.sunI - A.sunI) * t;
-    const css = skyCss[from][Math.round(t * SKY_STEPS)];
-    if (css !== lastSky) {
-      lastSky = css;
-      env.frame.style.background = css;
-    }
+  }
+  if (sky) {
+    sky.top.copy(_ca.set(A.skyTop)).lerp(_cb.set(B.skyTop), t);
+    sky.mid.copy(_ca.set(A.skyMid)).lerp(_cb.set(B.skyMid), t);
+    sky.horizon.copy(_ca.set(A.skyHorizon)).lerp(_cb.set(B.skyHorizon), t);
   }
   if (cloudMat) cloudMat.color.copy(_ca.set(from === 2 ? 0xffc9b0 : 0xffffff)).lerp(_cb.set(to === 2 ? 0xffc9b0 : 0xffffff), t);
   const zNow = t < 0.5 ? from : to;
@@ -508,14 +505,17 @@ export function initWorld(scene: THREE.Scene, f: AssetFactory, e?: Env): void {
     for (let v = 0; v < VARIANTS; v++) row.push(buildSet(zi, v));
     zoneSets.push(row);
   }
+  buildRoadMats();
   for (let i = 0; i < CFG.CHUNK_COUNT; i++) {
     const g = new THREE.Group();
+    const road = new THREE.Mesh(roadGeo, roadMats[0]);
+    road.receiveShadow = true;
     const toon = new THREE.Mesh(EMPTY, pm.toon);
     const glow = new THREE.Mesh(EMPTY, pm.glow);
     const glass = new THREE.Mesh(EMPTY, pm.glass);
     glass.renderOrder = 1;
-    g.add(toon, glow, glass);
-    chunks.push({ group: g, toon, glow, glass });
+    g.add(toon, glow, glass, road); // Boden zuletzt (Early-Z spart Füllrate)
+    chunks.push({ group: g, road, toon, glow, glass });
     scene.add(g);
   }
   for (let zi = 0; zi < ZONES.length; zi++) skyGeos.push(buildSkyline(zi));
@@ -531,7 +531,8 @@ export function initWorld(scene: THREE.Scene, f: AssetFactory, e?: Env): void {
   clouds.frustumCulled = false;
   clouds.renderOrder = -2;
   scene.add(clouds);
-  buildSkyCss();
+  sky = createSky();
+  scene.add(sky.mesh);
   for (const k of Object.keys(U) as (keyof typeof U)[]) U[k].dispose();
 
   validateAllPatterns();
