@@ -1,0 +1,200 @@
+// Kollision (SPEC §8) + Verfolger-Logik Chase/Danger (SPEC §9). Keine Allocations im Update.
+import { CFG } from './config';
+import type { Player } from './player';
+import type { VisualRig } from './rigs';
+import { obstacles, type Obstacle } from './world';
+
+export type Hit = 'none' | 'stumble' | 'crash' | 'smash';
+
+const CHECK_Z = 8; // nur Hindernisse mit |z| < 8
+const GRACE_T = 0.4; // Schonzeit nach Stumble
+
+// Spieler-x-Ausdehnung im Vorframe (Hindernisse bewegen sich nicht in x -> reicht für "Vorframe-Überlappung")
+let prevMinX = 0;
+let prevMaxX = 0;
+let graceT = 0;
+let smashed: Obstacle | null = null;
+
+/** Bei 'smash': das berührte Hindernis (main gibt es per `smashObstacle` an den Pool zurück). */
+export function smashedObstacle(): Obstacle | null {
+  return smashed;
+}
+
+/** Prüft Bali gegen aktive Hindernisse. `boosting` -> unverwundbar, Berührung = 'smash'. */
+export function checkCollision(p: Player, boosting: boolean, danger: boolean): Hit {
+  const b = p.box;
+  let hit: Hit = 'none';
+  smashed = null;
+
+  if (graceT <= 0) {
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      const ob = o.box;
+      if (ob.max.z < -CHECK_Z || ob.min.z > CHECK_Z) continue;
+      if (
+        b.max.x <= ob.min.x ||
+        b.min.x >= ob.max.x ||
+        b.max.y <= ob.min.y ||
+        b.min.y >= ob.max.y ||
+        b.max.z <= ob.min.z ||
+        b.min.z >= ob.max.z
+      )
+        continue;
+
+      if (boosting) {
+        hit = 'smash';
+        smashed = o;
+        break;
+      }
+      const prevOverlapX = prevMaxX > ob.min.x && prevMinX < ob.max.x;
+      if (p.switching && o.lane === p.lane && !prevOverlapX) {
+        hit = danger ? 'crash' : 'stumble';
+      } else {
+        hit = 'crash';
+      }
+      break;
+    }
+  }
+
+  if (hit === 'stumble') graceT = GRACE_T;
+  prevMinX = b.min.x;
+  prevMaxX = b.max.x;
+  return hit;
+}
+
+// =====================================================================
+// Verfolger (SPEC §9)
+// =====================================================================
+const GAP_START = 2.2;
+const GAP_AWAY = 9;
+const GAP_DANGER = 1.8;
+const GAP_CATCH = 0.6;
+const START_DUR = 2.5;
+const DANGER_IN = 0.25;
+const DANGER_OUT = 1.0;
+const CATCH_DUR = 0.3;
+const VISIBLE_GAP = 6; // weiter weg = hinter der Kamera (z 6.5) -> ausblenden
+// Seitlicher Versatz, damit der 2.1-m-Verfolger Bali im Kamerabild nicht verdeckt
+const SIDE_OFFSET = 1.15;
+const SIDE_OFFSET_CATCH = 0.55;
+const X_DAMP = 6;
+
+type ChaseMode = 'idle' | 'chase' | 'danger' | 'caught';
+
+let rig: VisualRig | null = null;
+let mode: ChaseMode = 'idle';
+let gap = GAP_AWAY;
+let gapFrom = GAP_AWAY;
+let gapTo = GAP_AWAY;
+let gapT = 1;
+let gapDur = 1;
+let dangerT = 0;
+let cx = 0;
+let side = 1;
+let speed01 = 0;
+
+function tweenGap(to: number, dur: number): void {
+  gapFrom = gap;
+  gapTo = to;
+  gapT = 0;
+  gapDur = dur;
+}
+
+/** Verfolger-Rig registrieren (einmal beim Start). */
+export function initChaser(r: VisualRig): void {
+  rig = r;
+  resetChaser();
+}
+
+/** Zurück in Ruhe: unsichtbar, keine Gefahr, keine Schonzeit. */
+export function resetChaser(): void {
+  mode = 'idle';
+  gap = gapFrom = gapTo = GAP_AWAY;
+  gapT = 1;
+  dangerT = 0;
+  graceT = 0;
+  smashed = null;
+  cx = 0;
+  side = 1;
+  prevMinX = -CFG.PLAYER_BOX.w / 2;
+  prevMaxX = CFG.PLAYER_BOX.w / 2;
+  if (rig) {
+    rig.root.visible = false;
+    rig.root.position.set(0, 0, GAP_AWAY);
+  }
+}
+
+/** Start-Jagd: sichtbar bei 2.2 m, fällt in 2.5 s auf 9 m zurück. */
+export function startChase(): void {
+  mode = 'chase';
+  gap = GAP_START;
+  tweenGap(GAP_AWAY, START_DUR);
+}
+
+/** Danger-State nach Stumble: ran auf 1.8 m, bleibt DANGER_T. */
+export function triggerDanger(): void {
+  if (mode === 'caught') return;
+  mode = 'danger';
+  dangerT = CFG.DANGER_T;
+  tweenGap(GAP_DANGER, DANGER_IN);
+}
+
+/** Boost: Danger-State sofort beenden, Verfolger fällt zurück. */
+export function endDanger(): void {
+  if (mode !== 'danger') return;
+  dangerT = 0;
+  mode = 'chase';
+  tweenGap(GAP_AWAY, DANGER_OUT);
+}
+
+export function isDanger(): boolean {
+  return mode === 'danger';
+}
+
+/** Game Over: Verfolger fängt Bali (gap -> 0.6, Fang-Pose). */
+export function catchPlayer(): void {
+  mode = 'caught';
+  dangerT = 0;
+  tweenGap(GAP_CATCH, CATCH_DUR);
+}
+
+/** Optional: Tempo für die Laufanimation (0..1). */
+export function setChaserSpeed01(s: number): void {
+  speed01 = s;
+}
+
+/** Bewegt den Verfolger hinter Bali (z = +gap) und zählt Danger/Schonzeit herunter. */
+export function updateChaser(dt: number, p: Player): void {
+  if (graceT > 0) graceT -= dt;
+
+  if (mode === 'danger') {
+    dangerT -= dt;
+    if (dangerT <= 0) {
+      dangerT = 0;
+      mode = 'chase';
+      tweenGap(GAP_AWAY, DANGER_OUT);
+    }
+  }
+
+  if (gapT < 1) {
+    gapT = Math.min(1, gapT + dt / gapDur);
+    const e = gapT * gapT * (3 - 2 * gapT);
+    gap = gapFrom + (gapTo - gapFrom) * e;
+  }
+
+  if (!rig) return;
+  const r = rig.root;
+  r.visible = mode !== 'idle' && gap < VISIBLE_GAP;
+
+  // Seite wählen: Richtung Fahrbahnmitte (Spur +1 -> links, sonst rechts)
+  if (p.lane > 0) side = -1;
+  else if (p.lane < 0) side = 1;
+  const off = mode === 'caught' ? SIDE_OFFSET_CATCH : SIDE_OFFSET;
+  const tx = p.x + side * off;
+  cx += (tx - cx) * (1 - Math.exp(-X_DAMP * dt));
+  r.position.set(cx, 0, gap);
+  // leicht zu Bali hindrehen
+  r.rotation.y = mode === 'caught' ? side * 0.35 : side * 0.12;
+
+  if (r.visible || mode === 'caught') rig.update(dt, mode === 'caught' ? 'stumble' : 'run', speed01);
+}

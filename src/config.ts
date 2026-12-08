@@ -1,0 +1,126 @@
+// Alle Konstanten und Typen (SPEC §4 / §11)
+
+export type GameState = 'MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
+export type Action = 'left' | 'right' | 'up' | 'down';
+export type RigState = 'run' | 'jump' | 'roll' | 'stumble' | 'boost';
+
+const GRAVITY = 42;
+const JUMP_H = 2.1;
+
+export const CFG = {
+  LANE_W: 2.2,
+  ROAD_W: 7.4,
+  CHUNK_LEN: 30,
+  CHUNK_COUNT: 7,
+
+  BASE_SPEED: 13,
+  MAX_SPEED: 30,
+  SPEED_DIST: 6000,
+  SPEED_K: 350,
+
+  LANE_TIME: 0.11,
+  JUMP_H,
+  GRAVITY,
+  JUMP_V: Math.sqrt(2 * GRAVITY * JUMP_H), // = 13.28
+  FASTFALL_V: -24,
+  FASTFALL_G: 3.0,
+  ROLL_TIME: 0.65,
+
+  SWIPE_PX: 30,
+  SWIPE_REARM_PX: 22,
+  BUFFER_T: 0.18,
+
+  /** Hitbox B×H×T (Modell ≈ 0.9 × 1.1 × 1.2) */
+  PLAYER_BOX: { w: 0.7, h: 0.9, d: 0.9 },
+  PLAYER_ROLL_H: 0.45,
+
+  BARRIER: {
+    vis: { w: 2.0, h: 0.8, d: 0.4 },
+    hit: { w: 1.7, h: 0.65, d: 0.3 },
+  },
+  GATE: {
+    visBottom: 0.7,
+    hitMinY: 0.75,
+    w: 1.7,
+    d: 0.3,
+    top: 3.0,
+  },
+  TRAIN: {
+    vis: { w: 2.0, h: 3.0, d: 12 },
+    hit: { w: 1.75, h: 3.0, d: 11.6 },
+  },
+  TRAIN_ONCOMING_V: 6,
+  /** Entgegenkommender Zug faehrt erst los, wenn seine Front naeher als dies ist (m). */
+  TRAIN_ONCOMING_ACT: 45,
+
+  // Spawner (SPEC §10)
+  SPAWN_AHEAD: 150, // Muster werden so weit voraus gesetzt (im Fog)
+  REACT_BUFFER: 10, // Reaktionspuffer nach SAFE_START (m)
+  ROW_GAP_MIN: 9,
+  ROW_GAP_K: 0.55,
+  PATTERN_GAP_MIN: 14,
+  PATTERN_GAP_K: 0.9,
+  LAND_TRAP_K: 0.75, // Regel 4: nach B frühestens speed·K das nächste B/G
+
+  SAFE_START_T: 2.75,
+  DANGER_T: 6.0,
+  HITSTOP_T: 0.05,
+  SHAKE_STUMBLE: 0.25,
+  SHAKE_CRASH: 0.6,
+  SHAKE_DECAY_T: 0.35,
+  BOOST_T: 5.0,
+  BOOST_MULT: 1.6,
+
+  COIN_GAP: 1.6,
+  COIN_R: 0.9,
+  COIN_Y: 0.4, // Mitte einer Boden-Münze (Oberkante 0.72 < Tor-Hitbox 0.75)
+  COIN_POOL: 160,
+  POWERUP_EVERY: 350, // frühestens alle 350 m (SPEC §10)
+  POWERUP_Y: 0.95,
+  POWERUP_R: 1.1, // Einsammel-Radius Power-Up
+  BOOST_IN: 0.35, // weiches Hochfahren des Tempofaktors (s)
+  BOOST_OUT: 0.6, // weiches Abklingen (s)
+  BOOST_GRACE_T: 1.0, // Schonzeit nach Boost-Ende (Abweichung, siehe Task-5-Bericht)
+  SHAKE_SMASH: 0.12,
+
+  CAM_POS: { x: 0, y: 3.4, z: 6.5 },
+  CAM_LOOK: { x: 0, y: 1.2, z: -8 },
+  CAM_X_FOLLOW: 0.65,
+  CAM_Y_FOLLOW: 0.25,
+  CAM_DAMP: 10,
+  FOV_BASE: 62,
+  FOV_MAX: 72,
+  FOV_BOOST: 8,
+
+  DT_MAX: 0.05,
+  DPR_MAX: 2,
+  FOG_NEAR: 40,
+  FOG_FAR: 170,
+
+  COLORS: {
+    skyTop: 0x5ec8f2,
+    skyHorizon: 0xeaf7ff,
+    asphalt: 0x4a4f5a,
+    laneBlue: 0x37d7ff,
+    laneOrange: 0xff9a2e,
+    rail: 0xc9d2da,
+    towerLight: 0xf2ead8,
+    glass: 0x7fd4e8,
+    green1: 0x3fa34d,
+    green2: 0x2c7a3a,
+    baliFur: 0xc98a4b,
+    baliSuit: 0xd7261e,
+    baliGold: 0xffc93c,
+    gold: 0xffc93c,
+    baliCape: 0xe2331f,
+    villain: 0x15161a,
+    villainEyes: 0xff2a2a,
+    outline: 0x0b0b10,
+    metal: 0x2b3140,
+    trainWhite: 0xf4f6f8,
+    warnRed: 0xff3b30,
+    headlight: 0xfff3b0,
+    desktopBg: 0x14121f,
+  },
+} as const;
+
