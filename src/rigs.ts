@@ -649,11 +649,12 @@ const SPRING_K = 90;
 const SPRING_D = 9;
 
 // ---- Anzug-Optik (Haupt/Akzent aus economy.SUITS, Rest hier) ----
-const SUIT_LOOK: Record<SuitId, { cape: number; trail: number; emblem: number }> = {
-  classic: { cape: 0xb3161c, trail: 0xffc93c, emblem: 0xffd166 },
-  solar: { cape: 0x0b7a55, trail: 0xa3e635, emblem: 0xfacc15 },
-  shadow: { cape: 0x155e75, trail: 0x22d3ee, emblem: 0x06b6d4 },
-  nova: { cape: 0xf59e0b, trail: 0xffa31a, emblem: 0xfbbf24 },
+// capeGlow = Leuchtfarbe des Cape-Emblems, glow = Leuchtkraft der Akzente (Gürtel, Manschetten, Sohlen)
+const SUIT_LOOK: Record<SuitId, { cape: number; trail: number; emblem: number; capeGlow: number; glow: number }> = {
+  classic: { cape: 0xb3161c, trail: 0xffc93c, emblem: 0xffd166, capeGlow: 0xffd166, glow: 0.2 },
+  solar: { cape: 0x0a6b4a, trail: 0xa3e635, emblem: 0xfde047, capeGlow: 0xd9f99d, glow: 0.3 },
+  shadow: { cape: 0x0c2a3a, trail: 0x22d3ee, emblem: 0x22e6ff, capeGlow: 0x22e6ff, glow: 0.75 },
+  nova: { cape: 0xd9480f, trail: 0xffa31a, emblem: 0xf59e0b, capeGlow: 0xfff1c2, glow: 0.35 },
 };
 
 // ---- Bali: Zwergpudel im Superhelden-Anzug (Blick nach -z, Füße bei y = 0) ----
@@ -1264,7 +1265,8 @@ function buildBali(): VisualRig {
     accent.emissive.set(def.accent);
     cape.color.setHex(look.cape);
     emblem.color.setHex(look.emblem);
-    cape.emissive.setHex(look.emblem);
+    cape.emissive.setHex(look.capeGlow);
+    accent.emissiveIntensity = look.glow;
     trailMat.color.setHex(look.trail);
     arcMat.color.setHex(look.trail);
     haloMat.color.setHex(look.trail);
