@@ -1,6 +1,6 @@
 # BALI RUN – TASKS
 
-Regeln: immer nur ein Task. Werte aus `SPEC.md`. Vor Abschluss: `npx tsc --noEmit` und `npm run build` fehlerfrei. Dann abhaken und stoppen.
+Regeln: immer nur ein Task. Werte aus `SPEC.md` (Tasks 1–5) und `SPEC_V2.md` (Tasks 6–11). Vor Abschluss: `npx tsc --noEmit` und `npm run build` fehlerfrei. Dann abhaken und stoppen.
 
 ## [x] Task 1 – Setup, Viewport, Kamera, Fahrbahn
 **Ziel:** Lauffähiges Projekt mit 9:16-Frame, Touch-Lock und endlos scrollender 3-Spur-Fahrbahn unter dynamischer Kamera.
@@ -56,23 +56,85 @@ Regeln: immer nur ein Task. Werte aus `SPEC.md`. Vor Abschluss: `npx tsc --noEmi
 - Highscore in `localStorage` (try/catch). Minimal-HUD als Text.
 **10-Sekunden-Test:** Münzen zählen hoch, Power-Up sprengt einen Zug, Tempo steigt spürbar, Highscore bleibt nach Neuladen.
 
-## [ ] Task 6 – Solarpunk-Comic-Welt & Juice
-**Ziel:** Das Spiel sieht aus wie ein Superhelden-Comic in einer grünen Zukunftsstadt.
-**Dateien:** `src/world.ts`, `src/rigs.ts`, `src/fx.ts`, `src/style.css`
+## [ ] Task 6 – SaveSystem, Economy, Missionen (Logik-Schicht)
+**Ziel:** Speicherstand v2, Shop-Datenmodell und Missions-Engine stehen als reine, getestete Logik.
+**Dateien:** `src/save.ts`, `src/economy.ts`, `src/missions.ts`, `src/*.test.ts`, `src/ui.ts`, `src/main.ts`, `package.json`
 **Anforderungen:**
-- Toon-Material mit 4-Stufen-Gradient, Inverted-Hull-Outlines auf Bali, Verfolger, Hindernissen.
-- Kulisse je Chunk (gepoolt): helle Türme, Glas, Hängegärten, Bäume, Ranken, Brücken.
-- Blitz-Trails (Gold), Schatten-Aura des Verfolgers, Partikel-Pool.
-- Speedlines am Rand ab hohem Tempo, Comic-Popups `ZAP! WHOOSH! BOOST! CRASH!`.
-- FOV-Weitung im Boost.
-**10-Sekunden-Test:** Standbild wirkt wie ein Comic-Panel (schwarze Konturen, grüne Türme); Boost zeigt Speedlines + Blitze; weiter flüssig.
+- `save.ts` laut SPEC_V2 §2: Schema `SaveV2`, Key `bali_run_save_v2`, Migration von `bali-run-best`, Reparatur Feld für Feld, defekte Daten sichern und neu starten, RAM-Fallback ohne `localStorage`.
+- `economy.ts` laut SPEC_V2 §3: Kataloge für 4 Upgrades, 4 Anzüge, 2 Gadgets; Kostenkurve `100/220/400/650`; Kauf-API mit `ok/reason`; `suitEffects`; `upgradeValue`; `creditRun` (Auszahlung, Highscore, Statistik).
+- `missions.ts` laut SPEC_V2 §4: 9 Missionstypen, 3 Slots, Sets mit Skalierung, `+50` Blitze je Mission, Multiplikator `+1` je Set (max 10), `run`-Missionen fallen am Run-Ende auf 0.
+- Kein Three.js und kein DOM in diesen drei Dateien.
+- Tests (`npm test`): Migration, defekter Save, Reparatur, alle Käufe (ok / zu wenig / max / schon gekauft), Auszahlung mit Solar-Bonus, Missions-Abschluss, Set-Wechsel, Multiplikator-Deckel.
+- Minimale Anbindung: Highscore in `ui.ts` läuft über den Save; am Run-Ende schreibt `creditRun` die Münzen als Blitze gut. Noch kein Shop-UI.
+- Nur in DEV: `window.__bali` gibt Save, Economy und Missionen für die Konsole frei.
+**10-Sekunden-Test:** Alter Highscore ist nach dem Laden noch da; ein Run mit Münzen erhöht `blitz` im Speicher (`localStorage` → `bali_run_save_v2`); `npm test` ist grün.
 
-## [ ] Task 7 – Audio, UI, Feinschliff
-**Ziel:** Fertiger Prototyp mit Sound, vollständigem Comic-UI und stabiler Mobile-Performance.
-**Dateien:** `src/audio.ts`, `src/ui.ts`, `src/style.css`, `src/main.ts`, `index.html`
+## [ ] Task 7 – Comic-Charaktere (Bali & Bösewicht)
+**Ziel:** Bali und der Bösewicht sind detaillierte, lebendige Comic-Figuren mit allen Zuständen.
+**Dateien:** `src/rigs.ts`, `src/config.ts`, `src/player.ts`, `src/collision.ts`, `src/main.ts`
 **Anforderungen:**
-- Web Audio prozedural: Swipe-Whoosh, Münz-Combo-Pitch, Sprung, Stumble, Boost-Brummen, Crash. Entsperren beim ersten Tap, Mute-Button.
-- Start-Overlay (Titel, Highscore, Tap/Space), HUD (Score, Distanz, Münzen, Boost-Balken, Mute, Pause), Pause-Overlay, Game-Over (Score, „NEW BEST“, Restart).
-- Auto-Pause bei `visibilitychange`.
-- Performance-Check: keine Allocations im Update, Draw-Calls prüfen, DPR-Deckel.
-**10-Sekunden-Test:** Kompletter Run mit Ton vom Start bis Game Over und Restart; Tab wechseln pausiert; am Handy flüssig.
+- `VisualRig` laut SPEC_V2 §5: `update(dt, state, speedRatio)`, `setSuit(suitId)`; `RigState` erweitert.
+- Bali: Locken-Cluster-Kopf in 3 Fell-Tönen, Schnauze, Nase, Augen mit Glanzpunkt, Brustkrause.
+- Schlappohren und Schwanz mit Feder-Dämpfer (wippen bei Galopp, Spurwechsel, Sprung).
+- Anzug mit Pfoten-Blitz-Emblem, 4 angelenkte Beine, Sneaker, Fell-Bündchen.
+- Cape aus ≥ 4 verketteten Segmenten: flattert mit Tempo, weht im Sprung hoch, liegt in der Rolle an.
+- Zustände `idle, run, jump, roll, stumble, boost, caught` laut Tabelle.
+- `setSuit` färbt Anzug, Emblem, Cape und Trails für alle 4 Anzüge; aktiver Anzug kommt aus dem Save.
+- Gepoolte Blitz-Trails an Pfoten und Körper.
+- Bösewicht: Helm, rote Augen, segmentierte Rüstung mit grauen Highlights, Schulterpanzer, 4-Segment-Umhang, gepoolte Rauch-Aura; Zustände `lurk, chase, catch`.
+- Keine Allocations in `update()`.
+**10-Sekunden-Test:** Bali hat erkennbare Locken, Ohren und Cape wippen beim Spurwechsel nach; `__bali` Anzug wechseln färbt ihn sofort um; der Bösewicht ist trotz Schwarz klar lesbar.
+
+## [ ] Task 8 – Solarpunk-Welt, Krümmung, Zonen, Zug-Rampen
+**Ziel:** Die Strecke sieht aus wie ein Comic, krümmt sich am Horizont, wechselt Zonen und hat begehbare Zugdächer.
+**Dateien:** `src/world.ts`, `src/rigs.ts`, `src/fx.ts`, `src/collision.ts`, `src/player.ts`, `src/config.ts`, `src/style.css`
+**Anforderungen:**
+- Geteilte 4-Stufen-Gradient-Map, Inverted-Hull-Outlines laut SPEC_V2 §6.1.
+- `applyCurve(material)` mit geteiltem Uniform laut §6.2; Kurvenwechsel alle 25–35 s; Logik bleibt gerade.
+- 3 Zonen laut §6.3 mit eigener gepoolter Deko, Übergang über 40 m, Comic-Banner beim Wechsel.
+- Veredelte Hindernisse laut §6.4 (Zug, Laser-Barriere, Ranken-Tor).
+- Rampen-Zug (`R`), `getGroundHeight(lane, z)`, Dach-Lauf, Dach-zu-Dach-Sprung, weiches Herunterfallen laut §6.5.
+- `validatePattern()` kennt `R` und Dächer; mindestens 3 neue Muster mit Rampe.
+- Leitplanken mit Pflanzenkästen, Solar-Laternen, ferne Skyline, Comic-Wolken (alles gepoolt).
+- Popups `ZAP! WHOOSH! BOOST! SHIELD! CRASH!` und Speedlines laut §6.6.
+**10-Sekunden-Test:** Die Straße biegt sich sichtbar und schwenkt; nach 450 m kommt ein Banner und neue Kulisse; über eine Rampe aufs Zugdach laufen, zum nächsten Dach springen, am Ende weich landen – ohne falschen Crash.
+
+## [ ] Task 9 – Power-Ups, Gadgets, Anzug-Vorteile, Missions-Tracking
+**Ziel:** Alle Systeme aus Task 6 wirken im laufenden Spiel.
+**Dateien:** `src/world.ts`, `src/collision.ts`, `src/player.ts`, `src/input.ts`, `src/main.ts`, `src/fx.ts`, `src/rigs.ts`, `src/ui.ts`
+**Anforderungen:**
+- 4 Pickups (Boost, Magnet, Schild, 2x) mit eigenen Modellen; Dauer aus `upgradeValue`; Timer unabhängig.
+- Boost-Bonus `+25 × Level` je gesprengtem Hindernis.
+- Magnet zieht Münzen aller Spuren an; Schild schluckt 1 Treffer mit Schockwelle + 1.2 s Schutz; 2x verdoppelt.
+- Notfall-Schild: Doppel-Tap laut SPEC_V2 §7 oder `E`/`Shift`; verbraucht 1 Stück; blaue Kuppel 10 s.
+- Turbo-Headstart: in den ersten 3.5 s per Button/`Q`; 350 m unverwundbar, sicherer Auslauf.
+- Anzug-Vorteile aus `suitEffects` (Auszahlung, Danger-Timer, Spurwechsel, Spawnchance, Multiplikator).
+- Score mit Multiplikator laut §3.
+- Alle 9 Missions-Ereignisse feuern; Abschluss zeigt Toast und schreibt `+50` gut.
+- Einfache Timer-Anzeige im HUD (finales HUD kommt in Task 10).
+**10-Sekunden-Test:** Magnet zieht Münzen von den Nachbarspuren; ein Schild rettet einen Frontal-Crash; Doppel-Tap zündet das Notfall-Schild und der Bestand sinkt; eine Mission meldet sich als erledigt.
+
+## [ ] Task 10 – 3D-Hauptmenü, Shop-Kamera, Comic-UI
+**Ziel:** Vom Start bis Game Over ein durchgehendes Comic-Erlebnis mit Shop und Missionen.
+**Dateien:** `src/ui.ts`, `src/style.css`, `src/main.ts`, `src/fx.ts`, `src/input.ts`, `src/config.ts`, `index.html`
+**Anforderungen:**
+- Kamera-States laut SPEC_V2 §8; `GameState` erweitert.
+- Menü: Bali `idle` in der Welt, Bösewicht `lurk` dahinter.
+- `SPIELEN`/`Space`: 0.65 s Kamerafahrt (Cubic-Ease), Bösewicht hechtet vor, Bali sprintet los – ohne Schnitt.
+- Shop: Kamera fährt heran, Bali per Drag 360° drehbar; Klick auf Anzug zeigt ihn sofort am Modell (auch ungekauft, mit „Kaufen“); Verlassen ohne Kauf stellt den aktiven Anzug wieder her.
+- Shop-Tabs: Upgrades (5-Stufen-Balken, Preis), Anzüge, Gadgets (Bestand). Käufe über `economy.ts`.
+- Missions-Ansicht: 3 Slots mit Fortschritt, aktueller Multiplikator.
+- HUD, Pause, Game Over laut §9. Sofort-Neustart `R`/Tap, direkter Shop-Button.
+- Comic-Stil laut §9, gut lesbar auf 9:16.
+**10-Sekunden-Test:** Start zeigt Bali von vorn; `SPIELEN` fährt weich in den Run; im Shop Bali drehen, Anzug antippen, kaufen – er trägt ihn im nächsten Run; Game Over zeigt verdiente Blitze.
+
+## [ ] Task 11 – Audio, Balancing, Mobile-Feinschliff
+**Ziel:** Fertiges Spiel mit Ton, stimmiger Economy und stabilen 60 FPS am Handy.
+**Dateien:** `src/audio.ts`, `src/main.ts`, `src/ui.ts`, `src/config.ts`, `src/world.ts`
+**Anforderungen:**
+- Web Audio laut SPEC_V2 §10: alle Sounds prozedural, Entsperren beim ersten Tap, Mute im Save.
+- Münz-Combo mit steigender Tonhöhe; Boost-Brummen startet und stoppt sauber.
+- Balancing: 60–90 s Run ≈ 80–150 Blitze (Münzdichte messen und einstellen); Tempo-Kurve und Musterabstände prüfen.
+- Auto-Pause bei `visibilitychange`; Audio pausiert mit.
+- Performance: keine Allocations im Update, Draw-Calls < 150, DPR ≤ 2, Pools geprüft.
+**10-Sekunden-Test:** Kompletter Run mit Ton; Mute bleibt nach Neuladen; Tab wechseln pausiert Spiel und Ton; ein normaler Run bringt rund 100 Blitze; am Handy flüssig.
