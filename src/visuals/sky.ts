@@ -40,6 +40,9 @@ export function createSky(): Sky {
         // warmes Gegenlicht tief am Horizont in Laufrichtung
         float s = max(dot(d, uGlowDir), 0.0);
         c += uHor * (pow(s, 48.0) * 0.35 + pow(s, 7.0) * 0.10);
+        // schwächeres Gegenstück hinter dem Menü-Bild (Blick nach +z): rahmt den Bösewicht ein
+        float s2 = max(dot(d, vec3(-uGlowDir.x, uGlowDir.y, -uGlowDir.z)), 0.0);
+        c += uHor * (pow(s2, 30.0) * 0.22 + pow(s2, 6.0) * 0.08);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,

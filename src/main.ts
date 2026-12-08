@@ -538,8 +538,8 @@ function menuScene(menuFog: boolean): void {
   clearToasts();
   clearInput();
   updateSpeedlines(0, false);
-  baliYaw = yawTarget = 0;
-  bali.root.rotation.y = 0;
+  baliYaw = yawTarget = CFG.MENU_YAW;
+  bali.root.rotation.y = baliYaw;
   dist = 0;
   fog.near = menuFog ? CFG.MENU_FOG_NEAR : CFG.FOG_NEAR;
   fog.far = menuFog ? CFG.MENU_FOG_FAR : CFG.FOG_FAR;
@@ -775,12 +775,12 @@ function loop(now: number): void {
       // kürzester Weg zurück nach vorn
       yawTarget = Math.atan2(Math.sin(yawTarget), Math.cos(yawTarget));
       baliYaw = Math.atan2(Math.sin(baliYaw), Math.cos(baliYaw));
-      yawTarget = 0;
+      yawTarget = CFG.MENU_YAW; // Cover-Pose: 3/4 schräg nach vorn
     }
     const kd = state === 'SHOP' ? CFG.CAM_SHOP_DAMP : YAW_BACK_DAMP;
     baliYaw += (yawTarget - baliYaw) * (1 - Math.exp(-kd * rdt));
     bali.root.rotation.y = baliYaw;
-    bali.update(rdt, 'idle', 0);
+    bali.update(rdt, state === 'SHOP' ? 'idle' : 'ready', 0);
     updateChaser(rdt, player);
     updateCamera(rdt, 0, 0, 0, false);
   } else if (state === 'STARTING') {
