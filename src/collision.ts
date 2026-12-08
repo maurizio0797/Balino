@@ -196,5 +196,5 @@ export function updateChaser(dt: number, p: Player): void {
   // leicht zu Bali hindrehen
   r.rotation.y = mode === 'caught' ? side * 0.35 : side * 0.12;
 
-  if (r.visible || mode === 'caught') rig.update(dt, mode === 'caught' ? 'stumble' : 'run', speed01);
+  if (r.visible || mode === 'caught') rig.update(dt, mode === 'caught' ? 'catch' : 'chase', speed01);
 }

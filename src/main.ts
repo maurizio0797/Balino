@@ -20,7 +20,7 @@ import {
   smashedObstacle,
 } from './collision';
 import { initUI, setHud, setHudVisible, loadBest } from './ui';
-import { getSave } from './save';
+import { getSave, type SuitId } from './save';
 import * as economy from './economy';
 import * as missions from './missions';
 
@@ -67,6 +67,9 @@ initWorld(scene, proceduralFactory);
 const bali = proceduralFactory.bali();
 scene.add(bali.root);
 const player = createPlayer(bali);
+// Aktiver Anzug aus dem Save; Wechsel (Shop/Konsole) wird pro Frame übernommen
+let suit = getSave().data.suits.active;
+bali.setSuit(suit);
 
 // ---- Verfolger ----
 const chaser = proceduralFactory.chaser();
@@ -102,6 +105,11 @@ if (import.meta.env.DEV) {
     },
     economy,
     missions,
+    /** Anzug nur optisch setzen (ohne Kauf), z. B. __bali.suit('nova') */
+    suit: (id: SuitId) => bali.setSuit(id),
+    get calls() {
+      return renderer.info.render.calls;
+    },
   };
 }
 const overlay = document.createElement('div');
@@ -227,7 +235,15 @@ function loop(now: number): void {
   const rdt = Math.min((now - last) / 1000, CFG.DT_MAX);
   last = now;
 
-  if (state === 'PLAYING') {
+  const su = getSave().data.suits.active;
+  if (su !== suit) {
+    suit = su;
+    bali.setSuit(su);
+  }
+
+  if (state === 'MENU') {
+    bali.update(rdt, 'idle', 0);
+  } else if (state === 'PLAYING') {
     if (swallowT > 0) {
       swallowT -= rdt;
       clearInput();
@@ -283,11 +299,11 @@ function loop(now: number): void {
     setHud(score, dist, coins, boostT / CFG.BOOST_T);
     updateCamera(dt, player.x, player.y, speed01, boostT > 0);
   } else if (state === 'GAME_OVER') {
-    // Nachlauf: Shake klingt ab, Verfolger packt zu, Bali zappelt kurz
+    // Nachlauf: Shake klingt ab, Verfolger packt zu, Bali erstarrt vor Schreck
     overT += rdt;
     if (overT < OVER_ANIM_T) {
       updateChaser(rdt, player);
-      bali.update(rdt, 'stumble', 0);
+      bali.update(rdt, 'caught', 0);
     }
     updateCamera(rdt, player.x, player.y, 0, false);
   }

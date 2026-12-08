@@ -69,7 +69,7 @@ Regeln: immer nur ein Task. Werte aus `SPEC.md` (Tasks 1–5) und `SPEC_V2.md` (
 - Nur in DEV: `window.__bali` gibt Save, Economy und Missionen für die Konsole frei.
 **10-Sekunden-Test:** Alter Highscore ist nach dem Laden noch da; ein Run mit Münzen erhöht `blitz` im Speicher (`localStorage` → `bali_run_save_v2`); `npm test` ist grün.
 
-## [ ] Task 7 – Comic-Charaktere (Bali & Bösewicht)
+## [x] Task 7 – Comic-Charaktere (Bali & Bösewicht)
 **Ziel:** Bali und der Bösewicht sind detaillierte, lebendige Comic-Figuren mit allen Zuständen.
 **Dateien:** `src/rigs.ts`, `src/config.ts`, `src/player.ts`, `src/collision.ts`, `src/main.ts`
 **Anforderungen:**
