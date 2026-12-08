@@ -1,11 +1,15 @@
-// VisualRig + AssetFactory, prozedurale Modelle (SPEC §11). Outlines/Toon-Gradient folgen in Task 6.
+// VisualRig + AssetFactory, prozedurale Modelle (SPEC §11, SPEC_V2 §5). Toon-Gradient/Krümmung folgen in Task 8.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CFG, type RigState } from './config';
+import type { SuitId } from './save';
+import { SUITS } from './economy';
 
+/** Naht für spätere .glb-Modelle (SPEC_V2 §5). */
 export interface VisualRig {
   root: THREE.Object3D;
-  update(dt: number, state: RigState, speed01: number): void;
+  update(dt: number, state: RigState, speedRatio: number): void;
+  setSuit(suitId: SuitId): void; // Bösewicht: leer
 }
 
 export interface AssetFactory {
@@ -18,7 +22,7 @@ export interface AssetFactory {
   powerup(): THREE.Object3D;
 }
 
-// ---- Geteilte Geometrien / Materialien (lazy, einmalig) ----
+// ---- Geteilte Geometrien (lazy, einmalig) ----
 interface Shared {
   sphere: THREE.SphereGeometry;
   cyl: THREE.CylinderGeometry;
@@ -26,18 +30,18 @@ interface Shared {
   bolt: THREE.ExtrudeGeometry;
   belt: THREE.TorusGeometry;
   shadow: THREE.CircleGeometry;
-  fur: THREE.MeshToonMaterial;
-  suit: THREE.MeshToonMaterial;
-  gold: THREE.MeshToonMaterial;
-  cape: THREE.MeshToonMaterial;
-  dark: THREE.MeshToonMaterial;
+  curl: THREE.IcosahedronGeometry; // Locke (Detail 1)
+  cone: THREE.ConeGeometry;
+  dodeca: THREE.DodecahedronGeometry;
+  octa: THREE.OctahedronGeometry;
+  disc: THREE.CylinderGeometry; // flache Scheibe (Fläche in XZ)
   shadowMat: THREE.MeshBasicMaterial;
+  outline: THREE.MeshBasicMaterial;
 }
 let S: Shared | null = null;
 
 function shared(): Shared {
   if (S) return S;
-  const C = CFG.COLORS;
 
   // Blitz (Fläche in XY, Extrusion +z)
   const s = new THREE.Shape();
@@ -60,33 +64,21 @@ function shared(): Shared {
     bolt,
     belt: new THREE.TorusGeometry(0.235, 0.028, 6, 22),
     shadow,
-    fur: new THREE.MeshToonMaterial({ color: C.baliFur }),
-    suit: new THREE.MeshToonMaterial({ color: C.baliSuit }),
-    gold: new THREE.MeshToonMaterial({ color: C.baliGold, emissive: C.baliGold, emissiveIntensity: 0.15 }),
-    cape: new THREE.MeshToonMaterial({ color: C.baliCape, side: THREE.DoubleSide }),
-    dark: new THREE.MeshToonMaterial({ color: C.outline }),
+    curl: new THREE.IcosahedronGeometry(1, 1),
+    cone: new THREE.ConeGeometry(1, 1, 7),
+    dodeca: new THREE.DodecahedronGeometry(1, 0),
+    octa: new THREE.OctahedronGeometry(1, 0),
+    disc: new THREE.CylinderGeometry(1, 1, 1, 18),
     shadowMat: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }),
+    // Inverted Hull: Rückseiten einer leicht vergrößerten Kopie (SPEC_V2 §6.1)
+    outline: new THREE.MeshBasicMaterial({ color: CFG.COLORS.nose, side: THREE.BackSide }),
   };
   return S;
 }
 
-function part(
-  parent: THREE.Object3D,
-  geo: THREE.BufferGeometry,
-  mat: THREE.Material,
-  x: number,
-  y: number,
-  z: number,
-  sx = 1,
-  sy = sx,
-  sz = sx,
-): THREE.Mesh {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x, y, z);
-  m.scale.set(sx, sy, sz);
-  parent.add(m);
-  return m;
-}
+const TAU = Math.PI * 2;
+const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+const damp = (cur: number, target: number, k: number): number => cur + (target - cur) * k;
 
 function group(parent: THREE.Object3D, x: number, y: number, z: number): THREE.Group {
   const g = new THREE.Group();
@@ -95,22 +87,258 @@ function group(parent: THREE.Object3D, x: number, y: number, z: number): THREE.G
   return g;
 }
 
-/** Lockiger Fellbausch aus mehreren kleinen Kugeln. */
-function puff(parent: THREE.Object3D, x: number, y: number, z: number, r: number, n: number, spread: number): void {
-  const sh = shared();
-  part(parent, sh.sphere, sh.fur, x, y, z, r);
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + 0.4;
-    const b = (i % 2 === 0 ? 0.5 : -0.4) * spread;
-    part(parent, sh.sphere, sh.fur, x + Math.cos(a) * spread, y + b, z + Math.sin(a) * spread, r * 0.78);
+// ---- Charakter-Builder: pro Knochen eine Geometrie je Material + eine Outline-Hülle ----
+// Nur beim Bau benutzt (Allocations erlaubt); im update() wird nichts erzeugt.
+const _bm = new THREE.Matrix4();
+const _bq = new THREE.Quaternion();
+const _be = new THREE.Euler();
+const _bp = new THREE.Vector3();
+const _bs = new THREE.Vector3();
+const _bc = new THREE.Color();
+const halfCache = new Map<THREE.BufferGeometry, THREE.Vector3>();
+
+/** Halbe Ausdehnung einer Einheits-Geometrie -> Outline-Dicke unabhängig von der Skalierung. */
+function halfOf(geo: THREE.BufferGeometry): THREE.Vector3 {
+  let h = halfCache.get(geo);
+  if (!h) {
+    geo.computeBoundingBox();
+    const b = geo.boundingBox as THREE.Box3;
+    h = new THREE.Vector3().subVectors(b.max, b.min).multiplyScalar(0.5);
+    halfCache.set(geo, h);
+  }
+  return h;
+}
+
+interface Xf {
+  x: number;
+  y: number;
+  z: number;
+  sx: number;
+  sy: number;
+  sz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+}
+const xf: Xf = { x: 0, y: 0, z: 0, sx: 1, sy: 1, sz: 1, rx: 0, ry: 0, rz: 0 };
+
+class CharBuilder {
+  private readonly lists = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  private readonly hull: THREE.BufferGeometry[] = [];
+  constructor(private readonly ow: number) {}
+
+  private place(geo: THREE.BufferGeometry, grow: number): THREE.BufferGeometry {
+    const h = halfOf(geo);
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    _be.set(xf.rx, xf.ry, xf.rz);
+    _bq.setFromEuler(_be);
+    _bp.set(xf.x, xf.y, xf.z);
+    _bs.set(xf.sx + grow / h.x, xf.sy + grow / h.y, xf.sz + grow / h.z);
+    g.applyMatrix4(_bm.compose(_bp, _bq, _bs));
+    return g;
+  }
+
+  /** Teil hinzufügen; `tint` = Vertex-Farbe (nur für Vertex-Color-Materialien). */
+  add(
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+    sx: number,
+    sy = sx,
+    sz = sx,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+    outline = true,
+    tint = -1,
+  ): this {
+    xf.x = x;
+    xf.y = y;
+    xf.z = z;
+    xf.sx = sx;
+    xf.sy = sy;
+    xf.sz = sz;
+    xf.rx = rx;
+    xf.ry = ry;
+    xf.rz = rz;
+    const g = this.place(geo, 0);
+    if (tint >= 0) {
+      _bc.set(tint);
+      const n = g.getAttribute('position').count;
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        arr[i * 3] = _bc.r;
+        arr[i * 3 + 1] = _bc.g;
+        arr[i * 3 + 2] = _bc.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    }
+    let list = this.lists.get(mat);
+    if (!list) {
+      list = [];
+      this.lists.set(mat, list);
+    }
+    list.push(g);
+    if (outline) {
+      const hg = this.place(geo, this.ow);
+      hg.deleteAttribute('uv');
+      this.hull.push(hg);
+    }
+    return this;
+  }
+
+  /** Alles zu wenigen Meshes verschmelzen und an `parent` hängen. */
+  build(parent: THREE.Object3D): void {
+    this.lists.forEach((list, mat) => {
+      const geo = mergeGeometries(list);
+      if (!geo) throw new Error('rigs: Charakter-Merge fehlgeschlagen');
+      for (const g of list) g.dispose();
+      parent.add(new THREE.Mesh(geo, mat));
+    });
+    if (this.hull.length) {
+      const geo = mergeGeometries(this.hull);
+      if (!geo) throw new Error('rigs: Outline-Merge fehlgeschlagen');
+      for (const g of this.hull) g.dispose();
+      parent.add(new THREE.Mesh(geo, shared().outline));
+    }
+    this.lists.clear();
+    this.hull.length = 0;
   }
 }
 
-const damp = (cur: number, target: number, k: number): number => cur + (target - cur) * k;
+// ---- Partikel-Pool (InstancedMesh, Weltkoordinaten, Helligkeit = Fade) ----
+const _pm = new THREE.Matrix4();
+const _pc = new THREE.Color();
 
-// ---- Bali: Zwergpudel im Speedster-Anzug (Blick nach -z, Füße bei y = 0) ----
+class ParticlePool {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly pos: Float32Array;
+  private readonly vel: Float32Array;
+  private readonly life: Float32Array;
+  private readonly max: Float32Array;
+  private readonly w: Float32Array;
+  private readonly len: Float32Array;
+  private readonly grav: Float32Array;
+  private head = 0;
+  flicker = 0; // 0..1: zufälliges Ausblenden (Stumble)
+
+  constructor(
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    readonly n: number,
+    private readonly puff: boolean, // true: wächst und schrumpft (Rauch), sonst schrumpft (Trail)
+  ) {
+    this.mesh = new THREE.InstancedMesh(geo, mat, n);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
+    this.pos = new Float32Array(n * 3);
+    this.vel = new Float32Array(n * 3);
+    this.life = new Float32Array(n);
+    this.max = new Float32Array(n).fill(1);
+    this.w = new Float32Array(n);
+    this.len = new Float32Array(n);
+    this.grav = new Float32Array(n);
+    _pm.makeScale(0, 0, 0);
+    _pc.setRGB(1, 1, 1);
+    for (let i = 0; i < n; i++) {
+      this.mesh.setMatrixAt(i, _pm);
+      this.mesh.setColorAt(i, _pc);
+    }
+  }
+
+  /** Hängt den Pool in die Welt (Eltern des Rigs), sobald es eine gibt. */
+  attach(root: THREE.Object3D): boolean {
+    const p = root.parent;
+    if (!p) return false;
+    if (this.mesh.parent !== p) p.add(this.mesh);
+    return true;
+  }
+
+  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, w: number, len: number, g = 0): void {
+    const i = this.head;
+    this.head = (i + 1) % this.n;
+    const j = i * 3;
+    this.pos[j] = x;
+    this.pos[j + 1] = y;
+    this.pos[j + 2] = z;
+    this.vel[j] = vx;
+    this.vel[j + 1] = vy;
+    this.vel[j + 2] = vz;
+    this.life[i] = life;
+    this.max[i] = life;
+    this.w[i] = w;
+    this.len[i] = len;
+    this.grav[i] = g;
+  }
+
+  update(dt: number): void {
+    const m = this.mesh;
+    for (let i = 0; i < this.n; i++) {
+      if (this.life[i] <= 0) continue;
+      this.life[i] -= dt;
+      const j = i * 3;
+      if (this.life[i] <= 0) {
+        _pm.makeScale(0, 0, 0);
+        m.setMatrixAt(i, _pm);
+        continue;
+      }
+      this.vel[j + 1] -= this.grav[i] * dt;
+      this.pos[j] += this.vel[j] * dt;
+      this.pos[j + 1] += this.vel[j + 1] * dt;
+      this.pos[j + 2] += this.vel[j + 2] * dt;
+      const f = this.life[i] / this.max[i]; // 1 -> 0
+      const sc = this.puff ? Math.sin(Math.PI * Math.sqrt(1 - f)) * (0.6 + 0.6 * (1 - f)) : 0.35 + 0.65 * f;
+      const w = this.w[i] * sc;
+      _pm.makeScale(w, this.puff ? w : 1, this.puff ? w : this.len[i] * (0.5 + 0.5 * f));
+      _pm.setPosition(this.pos[j], this.pos[j + 1], this.pos[j + 2]);
+      m.setMatrixAt(i, _pm);
+      const b = this.puff ? 1 : f * (this.flicker > 0 && Math.random() < this.flicker ? 0.1 : 1);
+      _pc.setRGB(b, b, b);
+      m.setColorAt(i, _pc);
+    }
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }
+}
+
+// ---- Feder-Dämpfer auf Winkeln (Ohren, Schwanz, Cape) ----
+const SPRING_K = 90;
+const SPRING_D = 9;
+
+// ---- Anzug-Optik (Haupt/Akzent aus economy.SUITS, Rest hier) ----
+const SUIT_LOOK: Record<SuitId, { cape: number; trail: number; emblem: number }> = {
+  classic: { cape: 0xb3161c, trail: 0xffc93c, emblem: 0xffd166 },
+  solar: { cape: 0x0b7a55, trail: 0xa3e635, emblem: 0xfacc15 },
+  shadow: { cape: 0x155e75, trail: 0x22d3ee, emblem: 0x06b6d4 },
+  nova: { cape: 0xf59e0b, trail: 0xffa31a, emblem: 0xfbbf24 },
+};
+
+// ---- Bali: Zwergpudel im Superhelden-Anzug (Blick nach -z, Füße bei y = 0) ----
 function buildBali(): VisualRig {
   const sh = shared();
+  const C = CFG.COLORS;
+  const F1 = C.furMid;
+  const F2 = C.furDark;
+  const F3 = C.furLight;
+  const OW = 0.012;
+
+  // Materialien: Anzug-Materialien werden von setSuit umgefärbt (eine Bali-Instanz)
+  const fur = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true });
+  const main = new THREE.MeshToonMaterial({ color: 0xd62828 });
+  const accent = new THREE.MeshToonMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.2 });
+  const cape = new THREE.MeshToonMaterial({ color: 0xb3161c, side: THREE.DoubleSide });
+  const emblem = new THREE.MeshBasicMaterial({ color: 0xffd166 }); // leuchtend
+  const white = new THREE.MeshToonMaterial({ color: 0xf6f7fb });
+  const black = new THREE.MeshPhongMaterial({ color: C.nose, specular: 0xffffff, shininess: 80 }); // glänzend
+  const glint = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const glowOpts = { transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false };
+  const trailMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const coneMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, side: THREE.DoubleSide, ...glowOpts });
+  const auraMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, ...glowOpts });
+
   const root = new THREE.Group();
   root.name = 'bali';
 
@@ -123,114 +351,228 @@ function buildBali(): VisualRig {
   const PIVOT_Y = 0.5;
   const pivot = group(root, 0, PIVOT_Y, 0);
   const body = group(pivot, 0, -PIVOT_Y, 0);
+  const b = new CharBuilder(OW);
 
-  // Rumpf (Anzug)
-  part(body, sh.sphere, sh.suit, 0, 0.56, 0.04, 0.25, 0.22, 0.4);
-  part(body, sh.sphere, sh.suit, 0, 0.62, -0.2, 0.24, 0.24, 0.24);
-  // Gürtel + Schnalle
-  part(body, sh.belt, sh.gold, 0, 0.56, 0.14, 1.06, 0.96, 1);
-  part(body, sh.box, sh.gold, 0, 0.78, 0.14, 0.11, 0.035, 0.08);
-  // Blitze an den Flanken
+  /** Emblem Pfote + Blitz auf schwarzer Plakette; liegt in der lokalen XZ-Ebene (Normale +y). */
+  const badge = (cb: CharBuilder, x: number, y: number, z: number, r: number, rx: number, fv: number): void => {
+    // Punkte in der Plakettenebene -> mit rx um X gedreht; fv = -1 spiegelt (Zehen oben)
+    const cs = Math.cos(rx);
+    const sn = Math.sin(rx);
+    const at = (u: number, v: number, h: number): [number, number, number] => {
+      v *= fv;
+      return [x + u, y + h * cs - v * sn, z + h * sn + v * cs];
+    };
+    let p = at(0, 0, 0);
+    cb.add(sh.disc, black, p[0], p[1], p[2], r, 0.02, r, rx);
+    p = at(0, r * 0.18, 0.012);
+    cb.add(sh.sphere, emblem, p[0], p[1], p[2], r * 0.42, 0.012, r * 0.36, rx, 0, 0, false); // Ballen
+    for (let k = 0; k < 4; k++) {
+      const a = -0.95 + k * 0.63;
+      p = at(Math.sin(a) * r * 0.62, -Math.cos(a) * r * 0.52 + r * 0.05, 0.012);
+      cb.add(sh.sphere, emblem, p[0], p[1], p[2], r * 0.17, 0.012, r * 0.2, rx, 0, 0, false); // Zehen
+    }
+    // Blitz quer über den Ballen (Bolt-Fläche XY -> in die Plakettenebene gelegt)
+    p = at(0.004, r * 0.2, 0.02);
+    cb.add(sh.bolt, glint, p[0], p[1], p[2], r * 4.2, r * 2.6, 1, rx - Math.PI / 2, 0, 0.35, false);
+  };
+
+  // Rumpf im Anzug
+  b.add(sh.sphere, main, 0, 0.56, 0.04, 0.24, 0.22, 0.38);
+  b.add(sh.sphere, main, 0, 0.62, -0.2, 0.23);
+  // Gürtel (Akzent) + leuchtende Blitze an den Flanken
+  b.add(sh.belt, accent, 0, 0.56, 0.04, 1.06, 0.98, 0.7);
   for (const sx of [-1, 1]) {
-    const b = new THREE.Mesh(sh.bolt, sh.gold);
-    b.position.set(sx * 0.245, 0.6, -0.1);
-    b.rotation.y = sx * Math.PI * 0.5;
-    b.scale.setScalar(1.15);
-    body.add(b);
+    b.add(sh.bolt, emblem, sx * 0.236, 0.6, -0.1, 1.2, 1.2, 1, 0, sx * Math.PI * 0.5, 0, false);
+    b.add(sh.sphere, accent, sx * 0.2, 0.79, -0.23, 0.042); // Cape-Schließen
   }
-  // Fellkragen
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    part(body, sh.sphere, sh.fur, Math.cos(a) * 0.12, 0.74 + Math.sin(a) * 0.06, -0.3, 0.085);
-  }
+  // Brust-Emblem (nach vorn)
+  badge(b, 0, 0.56, -0.415, 0.1, -Math.PI / 2 + 0.25, -1);
+  // Brustkrause + Nackenlocken
+  b.add(sh.curl, fur, 0, 0.71, -0.37, 0.085, 0.085, 0.085, 0, 0, 0, true, F3);
+  b.add(sh.curl, fur, -0.09, 0.67, -0.38, 0.07, 0.07, 0.07, 0, 0, 0, true, F1);
+  b.add(sh.curl, fur, 0.09, 0.67, -0.38, 0.07, 0.07, 0.07, 0, 0, 0, true, F1);
+  b.add(sh.curl, fur, 0, 0.64, -0.43, 0.06, 0.06, 0.06, 0, 0, 0, true, F3);
+  b.add(sh.curl, fur, 0, 0.84, -0.27, 0.09, 0.09, 0.09, 0, 0, 0, true, F2);
+  b.build(body);
 
-  // Beine: Pivot an Hüfte/Schulter, Länge 0.40
+  // Beine: Pivot an Hüfte/Schulter, Länge 0.40, Fell-Bündchen + Sneaker
   const HIP_Y = 0.4;
   const legs: THREE.Group[] = [];
+  const feet: THREE.Object3D[] = [];
   const legDefs = [
-    [-0.14, -0.26],
-    [0.14, -0.26],
-    [-0.14, 0.28],
-    [0.14, 0.28],
+    [-0.13, -0.26],
+    [0.13, -0.26],
+    [-0.13, 0.27],
+    [0.13, 0.27],
   ];
   for (const [lx, lz] of legDefs) {
     const leg = group(body, lx, HIP_Y, lz);
-    part(leg, sh.cyl, sh.suit, 0, -0.12, 0, 0.062, 0.24, 0.062);
-    // Pfoten-Puschel (Pudel-Pompon) über dem Stiefel
-    puff(leg, 0, -0.21, 0, 0.06, 4, 0.04);
-    part(leg, sh.cyl, sh.gold, 0, -0.27, 0, 0.078, 0.05, 0.078); // goldene Stulpe
-    part(leg, sh.sphere, sh.suit, 0, -0.345, -0.025, 0.08, 0.065, 0.11); // roter Stiefel
-    part(leg, sh.box, sh.gold, 0, -0.392, -0.025, 0.13, 0.016, 0.19); // goldene Sohle
+    b.add(sh.cyl, main, 0, -0.11, 0, 0.058, 0.24, 0.058);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * TAU + 0.4;
+      b.add(sh.curl, fur, Math.cos(a) * 0.045, -0.235 + (k % 2) * 0.012, Math.sin(a) * 0.045, 0.042, 0.042, 0.042, 0, 0, 0, true, k % 2 ? F1 : F3);
+    }
+    b.add(sh.sphere, accent, 0, -0.325, -0.03, 0.074, 0.062, 0.115); // Sneaker
+    b.add(sh.box, white, 0, -0.38, -0.035, 0.15, 0.035, 0.23); // Sohle
+    b.add(sh.sphere, white, 0, -0.34, -0.125, 0.052, 0.04, 0.04); // Kappe
+    b.add(sh.box, white, 0, -0.29, -0.06, 0.1, 0.018, 0.03, 0.5, 0, 0, false); // Schnürung
+    b.build(leg);
+    feet.push(group(leg, 0, -0.37, 0));
     legs.push(leg);
   }
 
-  // Kopf
-  const head = group(body, 0, 0.86, -0.38);
-  part(head, sh.sphere, sh.fur, 0, 0, 0, 0.17, 0.16, 0.17);
-  // Lockiger Haarknoten
-  puff(head, 0, 0.15, 0.02, 0.085, 5, 0.065);
-  // Schnauze, Nase, Augen
-  part(head, sh.sphere, sh.fur, 0, -0.05, -0.16, 0.085, 0.075, 0.12);
-  part(head, sh.sphere, sh.dark, 0, -0.02, -0.28, 0.038);
-  for (const sx of [-1, 1]) part(head, sh.sphere, sh.dark, sx * 0.075, 0.035, -0.14, 0.024);
-  // Rote Heldenmaske
-  part(head, sh.box, sh.suit, 0, 0.04, -0.12, 0.28, 0.05, 0.08);
-  // Große flauschige Schlappohren
+  // Kopf: Locken-Cluster auf Schädel und Wangen, Schnauze, Nase, Augen
+  const head = group(body, 0, 0.88, -0.38);
+  b.add(sh.sphere, fur, 0, 0, 0, 0.15, 0.15, 0.15, 0, 0, 0, true, F1);
+  b.add(sh.curl, fur, 0, 0.15, 0.01, 0.095, 0.095, 0.095, 0, 0, 0, true, F3); // Haarknoten
+  b.add(sh.curl, fur, -0.075, 0.12, 0.05, 0.075, 0.075, 0.075, 0, 0, 0, true, F1);
+  b.add(sh.curl, fur, 0.075, 0.12, 0.05, 0.075, 0.075, 0.075, 0, 0, 0, true, F1);
+  b.add(sh.curl, fur, 0, 0.12, -0.075, 0.07, 0.07, 0.07, 0, 0, 0, true, F3);
+  b.add(sh.curl, fur, 0, 0.1, 0.11, 0.075, 0.075, 0.075, 0, 0, 0, true, F2);
+  b.add(sh.curl, fur, -0.085, 0.02, 0.1, 0.08, 0.08, 0.08, 0, 0, 0, true, F2); // Hinterkopf
+  b.add(sh.curl, fur, 0.085, 0.02, 0.1, 0.08, 0.08, 0.08, 0, 0, 0, true, F2);
+  b.add(sh.curl, fur, -0.1, -0.06, -0.07, 0.072, 0.072, 0.072, 0, 0, 0, true, F1); // Wangen
+  b.add(sh.curl, fur, 0.1, -0.06, -0.07, 0.072, 0.072, 0.072, 0, 0, 0, true, F1);
+  b.add(sh.sphere, fur, 0, -0.055, -0.17, 0.07, 0.06, 0.115, 0, 0, 0, true, F3); // Schnauze
+  b.add(sh.sphere, fur, 0, -0.1, -0.13, 0.055, 0.035, 0.065, 0, 0, 0, true, F1); // Kinn
+  b.add(sh.sphere, black, 0, -0.03, -0.278, 0.038, 0.03, 0.03); // Nase
+  b.add(sh.sphere, glint, 0.012, -0.016, -0.302, 0.009, 0.009, 0.009, 0, 0, 0, false);
+  for (const sx of [-1, 1]) {
+    b.add(sh.sphere, black, sx * 0.066, 0.03, -0.126, 0.036, 0.042, 0.026); // große dunkle Augen
+    b.add(sh.sphere, glint, sx * 0.066 + 0.012, 0.047, -0.149, 0.012, 0.012, 0.008, 0, 0, 0, false);
+    b.add(sh.sphere, glint, sx * 0.066 - 0.01, 0.017, -0.151, 0.006, 0.006, 0.005, 0, 0, 0, false);
+  }
+  b.build(head);
+
+  // Schlappohren an seitlichen Pivots, je 3 Locken
   const ears: THREE.Group[] = [];
   for (const sx of [-1, 1]) {
-    const ear = group(head, sx * 0.16, 0.06, 0.01);
-    part(ear, sh.sphere, sh.fur, 0, -0.03, 0, 0.085);
-    part(ear, sh.sphere, sh.fur, sx * 0.025, -0.12, 0.01, 0.1);
-    part(ear, sh.sphere, sh.fur, sx * 0.02, -0.21, 0.02, 0.098);
-    part(ear, sh.sphere, sh.fur, sx * 0.045, -0.18, -0.04, 0.075);
-    part(ear, sh.sphere, sh.fur, 0, -0.28, 0, 0.08);
+    const ear = group(head, sx * 0.16, 0.06, 0.02);
+    b.add(sh.curl, fur, sx * 0.03, -0.05, 0, 0.075, 0.075, 0.075, 0, 0, 0, true, F2);
+    b.add(sh.curl, fur, sx * 0.05, -0.15, 0.01, 0.09, 0.09, 0.09, 0, 0, 0, true, F2);
+    b.add(sh.curl, fur, sx * 0.045, -0.255, 0, 0.085, 0.085, 0.085, 0, 0, 0, true, F1);
+    b.build(ear);
     ears.push(ear);
   }
 
-  // Schwanz mit Pompon
-  const tail = group(body, 0, 0.7, 0.4);
-  const stick = part(tail, sh.cyl, sh.fur, 0, 0.07, 0.03, 0.03, 0.16, 0.03);
-  stick.rotation.x = 0.4;
-  puff(tail, 0, 0.17, 0.07, 0.07, 6, 0.05);
+  // Schwanz: Stiel + Locken-Pompon
+  const tail = group(body, 0, 0.66, 0.4);
+  b.add(sh.cyl, fur, 0, 0.08, 0, 0.026, 0.17, 0.026, 0, 0, 0, true, F1);
+  b.add(sh.curl, fur, 0, 0.2, 0, 0.065, 0.065, 0.065, 0, 0, 0, true, F3);
+  b.add(sh.curl, fur, -0.045, 0.18, 0.02, 0.05, 0.05, 0.05, 0, 0, 0, true, F1);
+  b.add(sh.curl, fur, 0.045, 0.18, 0.02, 0.05, 0.05, 0.05, 0, 0, 0, true, F2);
+  b.add(sh.curl, fur, 0, 0.25, 0.03, 0.045, 0.045, 0.045, 0, 0, 0, true, F1);
+  b.build(tail);
 
-  // Cape: Kette aus Segmenten, Anker an den Schultern, weht nach +z
-  part(body, sh.sphere, sh.gold, -0.2, 0.78, -0.24, 0.04);
-  part(body, sh.sphere, sh.gold, 0.2, 0.78, -0.24, 0.04);
+  // Cape: 4 verkettete Segmente ab den Schultern, weht nach +z
   const capeSegs: THREE.Group[] = [];
   const SEG_N = 4;
-  const SEG_L = 0.18;
-  let capeParent: THREE.Object3D = group(body, 0, 0.8, -0.24);
+  const SEG_L = 0.17;
+  let capeParent: THREE.Object3D = group(body, 0, 0.8, -0.22);
   for (let i = 0; i < SEG_N; i++) {
     const seg = group(capeParent, 0, 0, i === 0 ? 0 : SEG_L);
-    const w = 0.44 + i * 0.045;
-    part(seg, sh.box, sh.cape, 0, 0, SEG_L / 2, w, 0.015, SEG_L + 0.01);
-    if (i === 1) {
-      const b = new THREE.Mesh(sh.bolt, sh.gold);
-      b.position.set(0, 0.012, SEG_L * 0.55);
-      b.rotation.set(-Math.PI / 2, 0, 0);
-      b.scale.setScalar(1.25);
-      seg.add(b);
+    const w = 0.46 + i * 0.06;
+    b.add(sh.box, cape, 0, 0, SEG_L / 2, w, 0.016, SEG_L + 0.012);
+    if (i === SEG_N - 1) {
+      // Saum mit drei Zipfeln
+      for (let k = -1; k <= 1; k++) b.add(sh.cone, cape, k * w * 0.33, 0, SEG_L + 0.04, 0.07, 0.09, 0.008, Math.PI / 2, 0, 0);
     }
+    if (i === 1) badge(b, 0, 0.012, SEG_L * 0.65, 0.095, 0, 1);
+    b.build(seg);
     capeSegs.push(seg);
     capeParent = seg;
   }
 
-  // ---- Animation ----
+  // Boost: Blitz-Kegel + Aura (Root-Kinder, nur im Boost sichtbar)
+  const coneGeo = new THREE.ConeGeometry(0.62, 1.5, 14, 1, true).rotateX(-Math.PI / 2);
+  const boostCone = new THREE.Mesh(coneGeo, coneMat);
+  boostCone.position.set(0, 0.58, -0.35);
+  boostCone.visible = false;
+  root.add(boostCone);
+  const aura = new THREE.Mesh(sh.sphere, auraMat);
+  aura.position.set(0, 0.6, 0);
+  aura.scale.set(0.55, 0.55, 0.75);
+  aura.visible = false;
+  root.add(aura);
+
+  // Blitz-Trails: flach liegender Zickzack-Streifen (Länge 1 entlang +z)
+  const trailGeo = sh.bolt.clone();
+  trailGeo.center();
+  trailGeo.scale(1 / 0.1, 1 / 0.24, 1);
+  trailGeo.rotateX(-Math.PI / 2);
+  const trails = new ParticlePool(trailGeo, trailMat, 72, false);
+
+  // ---- Animation (nur Instanz-Scratch, keine Allocations) ----
   let phase = 0;
-  let wind = 0;
   let spin = 0;
   let pitchCur = 0;
   let t = 0;
-  const TAU = Math.PI * 2;
+  let lastX = 0;
+  let lastY = 0;
+  let emitT = 0;
+  let pawI = 0;
+  let boostV = 0;
+  // Federn: 0/1 Ohr x, 2/3 Ohr z, 4/5 Schwanz x/z, 6 Cape-Gier
+  const sp = new Float32Array(7);
+  const sv = new Float32Array(7);
+  const _w = new THREE.Vector3();
+  const spring = (i: number, target: number, dt: number): number => {
+    sv[i] += (SPRING_K * (target - sp[i]) - SPRING_D * sv[i]) * dt;
+    sp[i] += sv[i] * dt;
+    return sp[i];
+  };
 
-  function update(dt: number, state: RigState, speed01: number): void {
-    t += dt;
-    const s01 = speed01 < 0 ? 0 : speed01 > 1 ? 1 : speed01;
+  function emitTrails(dt: number, state: RigState, s01: number): void {
+    if (!trails.attach(root)) return;
     const boost = state === 'boost';
-    const hz = state === 'roll' ? 0 : 2.6 + 1.6 * s01 + (boost ? 1.2 : 0);
+    const run = state === 'run' || boost;
+    trails.flicker = state === 'stumble' ? 0.6 : 0;
+    const drift = 7 + 9 * s01 + (boost ? 8 : 0); // Welt fließt nach +z
+    emitT -= dt;
+    if (emitT <= 0 && state !== 'idle' && state !== 'caught') {
+      if (state === 'roll') {
+        // Funken unter der Kugel
+        emitT = 0.018;
+        pivot.getWorldPosition(_w);
+        const a = Math.random() * TAU;
+        trails.emit(_w.x + Math.cos(a) * 0.2, 0.08, _w.z + 0.15, Math.cos(a) * 2.5, 2 + Math.random() * 2.5, drift * 0.6, 0.32, 0.16, 0.25, 14);
+      } else {
+        emitT = boost ? 0.016 : run ? 0.04 : 0.07;
+        // Pfote (abwechselnd) + Körper-Streifen
+        feet[pawI].getWorldPosition(_w);
+        pawI = (pawI + 1) % 4;
+        const sc = boost ? 1.5 : 1;
+        trails.emit(_w.x, _w.y + 0.03, _w.z + 0.18, 0, 0, drift, boost ? 0.32 : 0.22, 0.16 * sc, 0.55 * sc);
+        if (run || state === 'jump' || state === 'stumble') {
+          pivot.getWorldPosition(_w);
+          const off = (Math.random() - 0.5) * 0.3;
+          trails.emit(_w.x + off, _w.y + 0.05 + off * 0.5, _w.z + 0.45, 0, 0, drift, boost ? 0.3 : 0.18, 0.22 * sc, 0.8 * sc);
+        }
+      }
+    }
+    trails.update(dt);
+  }
+
+  function update(dt: number, state: RigState, speedRatio: number): void {
+    if (dt <= 0) return;
+    t += dt;
+    const s01 = clamp(speedRatio, 0, 1);
+    const boost = state === 'boost';
+    const run = state === 'run' || boost;
+
+    // Root-Geschwindigkeit (Spurwechsel/Sprung) -> Nachwippen der Federn
+    const px = root.position.x;
+    const py = root.position.y;
+    let vx = (px - lastX) / dt;
+    let vy = (py - lastY) / dt;
+    if (Math.abs(px - lastX) > 1.5 || Math.abs(py - lastY) > 1.5) vx = vy = 0; // Reset-Sprung
+    lastX = px;
+    lastY = py;
+
+    const hz = run ? 2.6 + 1.6 * s01 + (boost ? 1.2 : 0) : 0;
     phase += dt * TAU * hz;
     if (phase > TAU * 1000) phase -= TAU * 1000;
-    wind = 1.2 + s01 + (boost ? 1 : 0);
+    const wind = state === 'idle' || state === 'caught' ? 0.4 : 1.2 + s01 + (boost ? 1 : 0);
 
     const kFast = 1 - Math.exp(-30 * dt);
     const kMid = 1 - Math.exp(-14 * dt);
@@ -238,11 +580,16 @@ function buildBali(): VisualRig {
     // Zielwerte
     let pivotY = PIVOT_Y;
     let pivotScale = 1;
+    let breathe = 0;
     let pitch = 0;
     let headX = 0;
+    let headZ = 0;
     let earX = -0.35;
     let earZ = 0.2;
-    let capeBase = -0.08;
+    let tailX = 0.55;
+    let tailWag = 0;
+    let capeBase = -0.08; // erstes Segment
+    let capeChain = 0.1; // Folgesegmente relativ (positiv = hängt durch)
     let capeAmp = 0.12 + 0.06 * wind;
     let rollZ = 0;
     let fl = 0;
@@ -250,28 +597,52 @@ function buildBali(): VisualRig {
     let bl = 0;
     let br = 0;
 
-    if (state === 'run' || boost) {
-      const a = boost ? 1.05 : 0.85;
-      fl = Math.sin(phase) * a;
-      fr = Math.sin(phase + 0.45) * a;
-      bl = Math.sin(phase + Math.PI) * a;
-      br = Math.sin(phase + Math.PI + 0.45) * a;
-      pivotY = PIVOT_Y + Math.abs(Math.sin(phase)) * 0.06;
-      pitch = Math.sin(phase) * 0.08 + (boost ? -0.18 : 0);
-      headX = -Math.sin(phase) * 0.06;
-      earX = (boost ? -1.0 : -0.4) - 0.25 * Math.sin(phase * 2 + 0.6);
-      earZ = 0.2 + 0.12 * Math.sin(phase * 2 + 1.2);
-      if (boost) capeBase = -0.22;
+    if (run) {
+      // Galopp: vorne/hinten gegenphasig, rechts leicht versetzt
+      const a = boost ? 0.35 : 0.85;
+      fl = Math.sin(phase) * a + (boost ? 0.9 : 0);
+      fr = Math.sin(phase + 0.45) * a + (boost ? 0.8 : 0);
+      bl = Math.sin(phase + Math.PI) * a - (boost ? 0.9 : 0);
+      br = Math.sin(phase + Math.PI + 0.45) * a - (boost ? 0.8 : 0);
+      pivotY = PIVOT_Y + Math.abs(Math.sin(phase)) * (boost ? 0.03 : 0.06) + (boost ? 0.08 : 0);
+      pitch = Math.sin(phase) * 0.08 + (boost ? -0.12 : 0);
+      headX = -Math.sin(phase) * 0.06 + (boost ? 0.12 : 0);
+      earX = (boost ? -1.15 : -0.45 - 0.3 * s01) - 0.25 * Math.sin(phase * 2 + 0.6);
+      earZ = 0.25 + 0.12 * Math.sin(phase * 2 + 1.2);
+      tailWag = Math.sin(phase * 2) * 0.35;
+      tailX = 0.75 + 0.2 * Math.sin(phase * 2 + 0.8);
+      rollZ = clamp(-vx * 0.012, -0.2, 0.2); // Banking in die Kurve
+      capeBase = boost ? -0.12 : -0.02;
+      capeChain = boost ? 0 : 0.08;
+      capeAmp = boost ? 0.1 : 0.06 + 0.03 * wind;
+    } else if (state === 'idle') {
+      // Federn, Atmen, alle ~4 s Kopf neigen
+      pivotY = PIVOT_Y + Math.sin(t * 3.1) * 0.012;
+      breathe = Math.sin(t * 2.2) * 0.025;
+      const ht = t % 4;
+      headZ = ht < 1 ? Math.sin((ht / 1) * Math.PI) * 0.35 : 0;
+      headX = -0.08 + Math.sin(t * 0.9) * 0.04;
+      fl = fr = 0.05;
+      bl = br = -0.05;
+      earX = -0.1;
+      earZ = 0.25 + headZ * 0.6;
+      tailWag = Math.sin(t * 6) * 0.3;
+      capeBase = 0.55;
+      capeChain = 0.22;
+      capeAmp = 0.05;
     } else if (state === 'jump') {
-      fl = 1.05; // vorne gestreckt
+      // gestreckte Flugpose, Ohren nach hinten, Cape weht hoch
+      fl = 1.05;
       fr = 0.95;
-      bl = -1.1; // hinten gestreckt
+      bl = -1.1;
       br = -1.0;
-      pitch = -0.12;
+      pitch = -0.12 + clamp(-vy * 0.015, -0.15, 0.2);
       headX = 0.1;
-      earX = -1.25 - 0.15 * Math.sin(t * 18);
+      earX = -1.3 - 0.15 * Math.sin(t * 18);
       earZ = 0.45;
-      capeBase = 0.05;
+      tailX = 1.1;
+      capeBase = -0.25 - clamp(-vy * 0.03, 0, 0.3);
+      capeChain = -0.06;
     } else if (state === 'roll') {
       fl = -1.4; // eingerollt
       fr = -1.4;
@@ -282,8 +653,25 @@ function buildBali(): VisualRig {
       headX = 0.6;
       earX = -0.2;
       earZ = 0.1;
-      capeBase = 0.55; // wickelt sich um den Körper
-      capeAmp = 0.05;
+      tailX = 1.3;
+      capeBase = 0.25; // liegt am Rücken an
+      capeChain = 0.45;
+      capeAmp = 0.02;
+    } else if (state === 'caught') {
+      // Schreck-Pose: aufgerichtet, Pfoten hoch, Ohren abstehend, zittert
+      fl = 1.3;
+      fr = 1.1;
+      bl = -0.35;
+      br = -0.25;
+      pitch = 0.42;
+      rollZ = Math.sin(t * 45) * 0.03;
+      headX = -0.35;
+      earX = -0.5;
+      earZ = 1.15;
+      tailX = -0.1;
+      capeBase = 0.7;
+      capeChain = 0.25;
+      capeAmp = 0.03;
     } else {
       // stumble: zurückgeworfen, strampelnd, Kopfschütteln
       fl = Math.sin(t * 28) * 1.1;
@@ -293,8 +681,12 @@ function buildBali(): VisualRig {
       pitch = 0.3;
       rollZ = Math.sin(t * 30) * 0.2;
       headX = -0.2;
+      headZ = Math.sin(t * 34) * 0.35;
       earX = -1.1;
       earZ = 0.6 + 0.2 * Math.sin(t * 30);
+      tailWag = Math.sin(t * 34) * 0.5;
+      capeBase = 0.2;
+      capeChain = 0.15;
     }
 
     // Rolle: Drehung nach vorn; danach auf nächstes Vielfaches von 2π zurück
@@ -307,34 +699,57 @@ function buildBali(): VisualRig {
 
     pivot.position.y = damp(pivot.position.y, pivotY, kMid);
     const ps = damp(pivot.scale.x, pivotScale, kMid);
-    pivot.scale.set(ps, ps, ps);
+    pivot.scale.set(ps, ps * (1 + breathe), ps);
     pitchCur = damp(pitchCur, pitch, kFast);
     pivot.rotation.x = spin + pitchCur;
     pivot.rotation.z = damp(pivot.rotation.z, rollZ, kFast);
     head.rotation.x = damp(head.rotation.x, headX, kFast);
+    head.rotation.z = damp(head.rotation.z, headZ, kMid);
 
     legs[0].rotation.x = damp(legs[0].rotation.x, fl, kFast);
     legs[1].rotation.x = damp(legs[1].rotation.x, fr, kFast);
     legs[2].rotation.x = damp(legs[2].rotation.x, bl, kFast);
     legs[3].rotation.x = damp(legs[3].rotation.x, br, kFast);
 
+    // Ohren/Schwanz: Feder-Dämpfer, Spurwechsel und Sprung wirken als Fahrtwind
+    const lat = clamp(vx * 0.035, -0.75, 0.75);
+    const lift = clamp(-vy * 0.04, -0.25, 0.5);
     for (let i = 0; i < 2; i++) {
       const sx = i === 0 ? -1 : 1;
       const e = ears[i];
-      e.rotation.x = damp(e.rotation.x, earX + 0.08 * Math.sin(t * 11 + i), kFast);
-      e.rotation.z = damp(e.rotation.z, sx * earZ, kFast);
+      e.rotation.x = spring(i, earX + 0.06 * Math.sin(t * 11 + i), dt);
+      e.rotation.z = spring(2 + i, sx * (earZ + lift) - lat, dt);
     }
+    tail.rotation.x = spring(4, tailX + clamp(vy * 0.04, -0.5, 0.5), dt);
+    tail.rotation.z = spring(5, tailWag + lat * 0.8, dt);
 
-    tail.rotation.z = Math.sin(phase * 2) * 0.35;
-    tail.rotation.x = state === 'roll' ? 0.8 : -0.1;
-
+    // Cape: Segmentkette, jedes folgt dem Vorgänger verzögert (Wanderwelle + Feder-Gier)
+    const yaw = spring(6, -lat * 0.8, dt);
     for (let i = 0; i < capeSegs.length; i++) {
       const flutter = Math.sin(t * (7 + 3 * wind) - i * 1.1) * capeAmp * (0.6 + i * 0.25);
-      const target = (i === 0 ? capeBase : capeBase * 0.6) + flutter;
+      const target = (i === 0 ? capeBase : capeChain) + flutter;
       const seg = capeSegs[i];
-      seg.rotation.x = damp(seg.rotation.x, target, kFast);
+      const k = 1 - Math.exp(-(26 - i * 5) * dt);
+      seg.rotation.x = damp(seg.rotation.x, target, k);
+      seg.rotation.y = yaw * (i === 0 ? 1 : 0.3);
       seg.rotation.z = Math.sin(t * 9 - i * 0.8) * 0.04 * wind;
     }
+
+    // Boost: Kegel + Aura blenden weich ein/aus
+    boostV = damp(boostV, boost ? 1 : 0, 1 - Math.exp(-8 * dt));
+    const bv = boostV > 0.01;
+    boostCone.visible = bv;
+    aura.visible = bv;
+    if (bv) {
+      const pulse = 1 + Math.sin(t * 22) * 0.06;
+      coneMat.opacity = 0.3 * boostV;
+      auraMat.opacity = 0.22 * boostV;
+      boostCone.scale.set(pulse, pulse, 1 + Math.sin(t * 15) * 0.08);
+      boostCone.rotation.z = t * 6;
+      aura.scale.set(0.58 * pulse, 0.55 * pulse, 0.8 * pulse);
+    }
+
+    emitTrails(dt, state, s01);
 
     // Blob-Schatten: Root-Transform (Höhe, Banking, Squash) kompensieren -> bleibt flach am Boden
     const rz = root.rotation.z;
@@ -346,7 +761,21 @@ function buildBali(): VisualRig {
     shadowMesh.scale.set(shrink / root.scale.x, 1, shrink / root.scale.z);
   }
 
-  return { root, update };
+  function setSuit(id: SuitId): void {
+    const def = SUITS[id] ?? SUITS.classic;
+    const look = SUIT_LOOK[def.id];
+    main.color.set(def.main);
+    accent.color.set(def.accent);
+    accent.emissive.set(def.accent);
+    cape.color.setHex(look.cape);
+    emblem.color.setHex(look.emblem);
+    trailMat.color.setHex(look.trail);
+    coneMat.color.setHex(look.trail);
+    auraMat.color.setHex(look.trail);
+  }
+  setSuit('classic');
+
+  return { root, update, setSuit };
 }
 
 // ---- Hindernis-Modelle (Task 3) ----
@@ -580,14 +1009,14 @@ function buildTrain(): THREE.Object3D {
   return root;
 }
 
-// ---- Verfolger: dunkler Anti-Held, ca. 2.1 m (Blick nach -z, Füße bei y = 0) ----
-// Rig-State: 'stumble' = Fang-Pose (Sprung nach vorn, Klauen greifen), alles andere = Rennen.
+// ---- Bösewicht: gepanzerter Anti-Held, ca. 2.1 m (Blick nach -z, Füße bei y = 0) ----
+// States: 'lurk' (Menü, geduckt), 'catch' (Griff nach vorn), alles andere = 'chase' (Sprint).
 interface ChaserShared {
-  cone: THREE.ConeGeometry;
   armor: THREE.MeshToonMaterial;
-  plate: THREE.MeshToonMaterial;
+  edge: THREE.MeshToonMaterial;
   eyes: THREE.MeshBasicMaterial;
   cloak: THREE.MeshToonMaterial;
+  smoke: THREE.MeshBasicMaterial;
 }
 let CS: ChaserShared | null = null;
 
@@ -595,11 +1024,12 @@ function chaserShared(): ChaserShared {
   if (CS) return CS;
   const C = CFG.COLORS;
   CS = {
-    cone: new THREE.ConeGeometry(1, 1, 7),
     armor: new THREE.MeshToonMaterial({ color: C.villain }),
-    plate: new THREE.MeshToonMaterial({ color: C.metal }),
+    // Kanten-Highlights: leicht selbstleuchtend, damit die Segmente auch im Schatten lesbar bleiben
+    edge: new THREE.MeshToonMaterial({ color: C.villainEdge, emissive: C.villainEdge, emissiveIntensity: 0.45 }),
     eyes: new THREE.MeshBasicMaterial({ color: C.villainEyes, fog: false }),
-    cloak: new THREE.MeshToonMaterial({ color: C.villain, side: THREE.DoubleSide }),
+    cloak: new THREE.MeshToonMaterial({ color: C.villainCloak, side: THREE.DoubleSide }),
+    smoke: new THREE.MeshBasicMaterial({ color: 0x0e0c12, transparent: true, opacity: 0.5, depthWrite: false }),
   };
   return CS;
 }
@@ -608,8 +1038,11 @@ function buildChaser(): VisualRig {
   const sh = shared();
   const cs = chaserShared();
   const A = cs.armor;
+  const E = cs.edge;
+  const R = cs.eyes;
   const root = new THREE.Group();
   root.name = 'chaser';
+  const b = new CharBuilder(0.02);
 
   const shadowMesh = new THREE.Mesh(sh.shadow, sh.shadowMat);
   shadowMesh.scale.set(1.5, 1, 1.3);
@@ -617,59 +1050,74 @@ function buildChaser(): VisualRig {
   shadowMesh.renderOrder = -1;
   root.add(shadowMesh);
 
-  const spike = (parent: THREE.Object3D, x: number, y: number, z: number, r: number, h: number, rx: number, rz: number): void => {
-    const m = part(parent, cs.cone, A, x, y, z, r, h, r);
-    m.rotation.set(rx, 0, rz);
+  const _o = new THREE.Vector3();
+  const _r = new THREE.Euler();
+  /** Panzerplatte + Kanten-Highlight an der Unterkante (gleiche Drehung). */
+  const plate = (x: number, y: number, z: number, w: number, h: number, d: number, rx = 0, rz = 0): void => {
+    b.add(sh.box, A, x, y, z, w, h, d, rx, 0, rz);
+    _o.set(0, -h / 2, -0.004).applyEuler(_r.set(rx, 0, rz));
+    b.add(sh.box, E, x + _o.x, y + _o.y, z + _o.z, w + 0.025, 0.028, d + 0.025, rx, 0, rz, false);
+  };
+  const spike = (mat: THREE.Material, x: number, y: number, z: number, r: number, h: number, rx: number, rz: number): void => {
+    b.add(sh.cone, mat, x, y, z, r, h, r, rx, 0, rz);
   };
 
   // Hüfte (Pivot) -> Oberkörper lehnt nach vorn
   const HIP_Y = 1.0;
   const hips = group(root, 0, HIP_Y, 0);
-  part(hips, sh.sphere, A, 0, 0, 0, 0.24, 0.16, 0.18);
-  part(hips, sh.box, cs.plate, 0, 0.02, -0.17, 0.2, 0.12, 0.03); // Gürtelplatte
+  plate(0, 0.02, 0, 0.42, 0.2, 0.3);
+  b.add(sh.box, E, 0, 0.1, 0, 0.46, 0.045, 0.34, 0, 0, 0, false); // Gürtel
+  b.add(sh.octa, R, 0, 0.1, -0.175, 0.045, 0.045, 0.02, 0, 0, 0, false); // Gürtelkern
+  for (const sx of [-1, 1]) plate(sx * 0.12, -0.12, -0.13, 0.17, 0.16, 0.04, 0.2, 0); // Beintaschen
+  b.build(hips);
 
   const torso = group(hips, 0, 0.05, 0);
-  part(torso, sh.sphere, A, 0, 0.3, 0, 0.27, 0.3, 0.2); // Bauch
-  part(torso, sh.sphere, A, 0, 0.55, 0, 0.38, 0.24, 0.24); // breiter Brustkorb
-  part(torso, sh.box, cs.plate, 0, 0.55, -0.22, 0.34, 0.22, 0.04); // Brustplatte
+  // Bauch: drei Segmente, nach oben breiter
+  for (let i = 0; i < 3; i++) plate(0, 0.16 + i * 0.12, 0, 0.38 + i * 0.06, 0.1, 0.28 + i * 0.03);
+  plate(0, 0.57, 0, 0.66, 0.3, 0.42); // Brustkorb
+  for (const sx of [-1, 1]) plate(sx * 0.15, 0.6, -0.2, 0.28, 0.2, 0.07, 0, sx * 0.16); // Brustplatten
+  b.add(sh.octa, R, 0, 0.55, -0.245, 0.055, 0.085, 0.03, 0, 0, 0, false); // glühender Brustkern
+  b.add(sh.box, E, 0, 0.74, 0, 0.36, 0.06, 0.32, 0, 0, 0, false); // Kragen
   // Zacken-Grat auf dem Rücken
-  for (let i = 0; i < 3; i++) spike(torso, 0, 0.35 + i * 0.14, 0.2, 0.04, 0.16, 1.2, 0);
-
-  // Schulterpanzer mit Zacken
+  for (let i = 0; i < 3; i++) spike(E, 0, 0.35 + i * 0.14, 0.2, 0.04, 0.16, 1.2, 0);
+  // Breite Schulterpanzer: drei gestaffelte Platten + Zacke
   for (const sx of [-1, 1]) {
-    part(torso, sh.sphere, A, sx * 0.4, 0.66, 0, 0.17, 0.13, 0.17);
-    spike(torso, sx * 0.47, 0.78, -0.02, 0.05, 0.2, 0, -sx * 0.6);
-    spike(torso, sx * 0.36, 0.8, 0.06, 0.04, 0.15, 0.3, -sx * 0.25);
+    plate(sx * 0.44, 0.76, 0, 0.36, 0.1, 0.42, 0, -sx * 0.3);
+    plate(sx * 0.52, 0.67, 0, 0.3, 0.09, 0.4, 0, -sx * 0.55);
+    plate(sx * 0.57, 0.58, 0, 0.24, 0.08, 0.36, 0, -sx * 0.8);
+    spike(A, sx * 0.5, 0.9, 0, 0.055, 0.24, 0, -sx * 0.55);
+    spike(E, sx * 0.38, 0.88, 0.05, 0.04, 0.16, 0.3, -sx * 0.25);
   }
+  b.build(torso);
 
-  // Kopf: Helm mit spitzen Ohren, Kinnschutz, glühende Augen
-  const head = group(torso, 0, 0.88, -0.04);
-  part(head, sh.sphere, A, 0, 0, 0, 0.17, 0.19, 0.18);
-  part(head, sh.box, cs.plate, 0, -0.1, -0.11, 0.2, 0.08, 0.1); // Kinnschutz
-  part(head, sh.box, A, 0, 0.06, -0.15, 0.27, 0.05, 0.07); // Stirn-Visier
-  // Eigenes Design: Helm-Kamm (Klingen-Grat von vorn nach hinten) + seitliche Hörner
-  for (let i = 0; i < 4; i++) spike(head, 0, 0.2 - i * 0.03, -0.1 + i * 0.09, 0.045, 0.2 - i * 0.02, 0.25 + i * 0.3, 0);
+  // Kopf: kantiger Helm, V-Maske mit spitzen Kanten, glühende Augen
+  const head = group(torso, 0, 0.92, -0.04);
+  b.add(sh.dodeca, A, 0, 0.02, 0, 0.17, 0.19, 0.18);
+  b.add(sh.box, A, 0, -0.05, -0.12, 0.22, 0.15, 0.1); // Gesichtsplatte
   for (const sx of [-1, 1]) {
-    spike(head, sx * 0.2, 0.05, 0.02, 0.05, 0.24, 0, -sx * 1.25); // Hörner zur Seite
-    const eye = part(head, sh.sphere, cs.eyes, sx * 0.07, 0.015, -0.165, 0.045, 0.018, 0.02);
-    eye.rotation.z = sx * 0.3; // böse schräg
+    b.add(sh.box, E, sx * 0.066, 0.045, -0.172, 0.14, 0.035, 0.045, 0, 0, sx * 0.38); // Brauen-V
+    b.add(sh.box, R, sx * 0.064, 0.012, -0.176, 0.085, 0.028, 0.02, 0, 0, sx * 0.3, false); // Augen
+    spike(E, sx * 0.12, -0.13, -0.11, 0.04, 0.16, Math.PI, -sx * 0.35); // Wangen-Klingen
+    spike(A, sx * 0.19, 0.09, 0.03, 0.045, 0.24, 0, -sx * 1.0); // Helm-Flossen
   }
+  spike(E, 0, -0.17, -0.13, 0.05, 0.1, Math.PI, 0); // Kinnspitze
+  for (let i = 0; i < 4; i++) spike(i === 0 ? E : A, 0, 0.2 - i * 0.03, -0.1 + i * 0.09, 0.045, 0.2 - i * 0.02, 0.25 + i * 0.3, 0);
+  b.build(head);
 
-  // Arme: Pivot an der Schulter, Unterarm-Pivot am Ellbogen, Klauenhand
+  // Arme: Schulter- und Ellbogen-Pivot, Panzerhandschuh mit Klauen
   const arms: THREE.Group[] = [];
   const fores: THREE.Group[] = [];
   for (const sx of [-1, 1]) {
     const arm = group(torso, sx * 0.44, 0.62, 0);
-    part(arm, sh.cyl, A, 0, -0.17, 0, 0.08, 0.34, 0.08);
+    b.add(sh.cyl, A, 0, -0.17, 0, 0.085, 0.34, 0.085);
+    b.add(sh.cyl, E, 0, -0.33, 0, 0.095, 0.04, 0.095, 0, 0, 0, false); // Ellbogenring
+    b.build(arm);
     const fore = group(arm, 0, -0.34, 0);
-    part(fore, sh.cyl, A, 0, -0.15, 0, 0.075, 0.3, 0.075);
-    part(fore, sh.cyl, cs.plate, 0, -0.12, 0, 0.09, 0.14, 0.09); // Armschiene
-    spike(fore, sx * 0.08, -0.1, 0.02, 0.03, 0.12, 0, -sx * 1.4);
-    part(fore, sh.sphere, A, 0, -0.33, 0, 0.08, 0.07, 0.08); // Hand
-    for (let k = -1; k <= 1; k++) {
-      const c = part(fore, cs.cone, cs.plate, k * 0.04, -0.44, -0.03, 0.022, 0.15, 0.022);
-      c.rotation.set(Math.PI + 0.35, 0, k * 0.2);
-    }
+    plate(0, -0.15, 0, 0.17, 0.26, 0.17); // Armschiene
+    spike(E, sx * 0.09, -0.1, 0.02, 0.03, 0.14, 0, -sx * 1.4);
+    b.add(sh.box, A, 0, -0.34, 0, 0.14, 0.12, 0.13); // Faust
+    for (let k = -1; k <= 1; k++) spike(E, k * 0.04, -0.45, -0.03, 0.024, 0.16, Math.PI + 0.35, k * 0.2); // Klauen
+    b.build(fore);
     arms.push(arm);
     fores.push(fore);
   }
@@ -679,52 +1127,65 @@ function buildChaser(): VisualRig {
   const shins: THREE.Group[] = [];
   for (const sx of [-1, 1]) {
     const leg = group(hips, sx * 0.14, -0.05, 0);
-    part(leg, sh.cyl, A, 0, -0.22, 0, 0.1, 0.44, 0.1);
+    b.add(sh.box, A, 0, -0.22, 0, 0.18, 0.44, 0.19);
+    b.add(sh.box, E, sx * 0.093, -0.22, 0, 0.02, 0.36, 0.12, 0, 0, 0, false); // Seitenkante
+    b.build(leg);
     const shin = group(leg, 0, -0.45, 0);
-    part(shin, sh.sphere, cs.plate, 0, 0, -0.06, 0.07); // Kniescheibe
-    part(shin, sh.cyl, A, 0, -0.2, 0, 0.085, 0.4, 0.085);
-    part(shin, sh.box, A, 0, -0.45, -0.05, 0.15, 0.1, 0.28); // Stiefel
-    spike(shin, 0, -0.43, -0.2, 0.04, 0.12, -Math.PI / 2, 0);
+    b.add(sh.octa, E, 0, 0, -0.08, 0.08, 0.08, 0.05); // Kniescheibe
+    plate(0, -0.2, 0, 0.16, 0.38, 0.17);
+    b.add(sh.box, A, 0, -0.45, -0.05, 0.17, 0.1, 0.3); // Stiefel
+    b.add(sh.box, E, 0, -0.5, -0.05, 0.19, 0.03, 0.32, 0, 0, 0, false); // Sohle
+    spike(E, 0, -0.44, -0.22, 0.045, 0.13, -Math.PI / 2, 0);
+    b.build(shin);
     legs.push(leg);
     shins.push(shin);
   }
 
-  // Umhang: Segmentkette ab den Schultern nach unten (-y), weht nach hinten (+z)
+  // Umhang: 4 Segmente ab den Schultern nach unten (-y), weht nach hinten (+z), Zackensaum
   const cloakSegs: THREE.Group[] = [];
-  const SEG_N = 5;
-  const SEG_L = 0.26;
-  let cp: THREE.Object3D = group(torso, 0, 0.72, 0.18);
+  const SEG_N = 4;
+  const SEG_L = 0.32;
+  let cp: THREE.Object3D = group(torso, 0, 0.72, 0.2);
   for (let i = 0; i < SEG_N; i++) {
     const seg = group(cp, 0, i === 0 ? 0 : -SEG_L, 0);
-    const w = 0.78 + i * 0.09;
-    part(seg, sh.box, cs.cloak, 0, -SEG_L / 2, 0, w, SEG_L + 0.01, 0.02);
+    const w = 0.8 + i * 0.1;
+    b.add(sh.box, cs.cloak, 0, -SEG_L / 2, 0, w, SEG_L + 0.01, 0.02);
+    b.add(sh.box, E, 0, -0.012, 0.004, w + 0.01, 0.022, 0.026, 0, 0, 0, false); // Segment-Naht
     if (i === SEG_N - 1) {
-      // gezackter Saum
       for (let k = -2; k <= 2; k++) {
-        const z = part(seg, cs.cone, cs.cloak, k * w * 0.2, -SEG_L - 0.07, 0, 0.06, 0.16, 0.01);
-        z.rotation.x = Math.PI;
+        b.add(sh.cone, cs.cloak, k * w * 0.2, -SEG_L - 0.08, 0, 0.075, 0.18, 0.012, Math.PI, 0, 0);
       }
     }
+    b.build(seg);
     cloakSegs.push(seg);
     cp = seg;
   }
 
-  // ---- Animation ----
+  // Gepoolte Rauch-Aura (dunkel, halbtransparent), lokal am Root -> verschwindet mit ihm
+  const smoke = new ParticlePool(sh.curl, cs.smoke, 40, true);
+  root.add(smoke.mesh);
+  const eyeBase = new THREE.Color(CFG.COLORS.villainEyes);
+
+  // ---- Animation (nur Instanz-Scratch) ----
   let phase = 0;
   let t = 0;
-  const TAU = Math.PI * 2;
+  let smokeT = 0;
 
-  function update(dt: number, state: RigState, speed01: number): void {
+  function update(dt: number, state: RigState, speedRatio: number): void {
+    if (dt <= 0) return;
     t += dt;
-    const s01 = speed01 < 0 ? 0 : speed01 > 1 ? 1 : speed01;
-    const caught = state === 'stumble';
-    phase += dt * TAU * (caught ? 0.6 : 1.9 + 1.2 * s01);
+    const s01 = clamp(speedRatio, 0, 1);
+    const caught = state === 'catch';
+    const lurk = state === 'lurk';
+    phase += dt * TAU * (caught ? 0.6 : lurk ? 0 : 1.9 + 1.2 * s01);
     if (phase > TAU * 1000) phase -= TAU * 1000;
-    const k = 1 - Math.exp(-(caught ? 12 : 26) * dt);
+    const k = 1 - Math.exp(-(caught || lurk ? 10 : 26) * dt);
     const sn = Math.sin(phase);
 
     let hipY = HIP_Y + Math.abs(sn) * 0.07;
     let lean = -0.32 - 0.06 * s01;
+    let twist = sn * 0.12;
+    let sway = 0;
     let headX = 0.22;
     let aL = -sn * 0.9;
     let aR = sn * 0.9;
@@ -735,12 +1196,14 @@ function buildChaser(): VisualRig {
     let kL = 0.2 + Math.max(0, Math.sin(phase + 1.6)) * 1.2;
     let kR = 0.2 + Math.max(0, Math.sin(phase + 1.6 + Math.PI)) * 1.2;
     let wind = 1.2 + s01;
+    let armZ = 0.18;
 
     if (caught) {
       // Fang-Pose: weit nach vorn gebeugt, beide Klauen packen zu
       const pulse = Math.sin(t * 6) * 0.05;
       hipY = HIP_Y - 0.12;
       lean = -0.62;
+      twist = 0;
       headX = 0.5;
       aL = 1.55 + pulse;
       aR = 1.45 - pulse;
@@ -751,34 +1214,76 @@ function buildChaser(): VisualRig {
       kL = 0.6;
       kR = 0.9;
       wind = 0.5;
+      armZ = 0.25;
+    } else if (lurk) {
+      // Lauern: geduckt, langsames Wiegen, Klauen halb erhoben
+      const w = Math.sin(t * 1.3);
+      hipY = HIP_Y - 0.2 + Math.sin(t * 2.6) * 0.015;
+      lean = -0.5;
+      twist = w * 0.1;
+      sway = w * 0.07;
+      headX = 0.45;
+      aL = 0.7 + w * 0.1;
+      aR = 0.6 - w * 0.1;
+      fL = fR = 1.2;
+      lL = lR = 0.55;
+      kL = kR = 1.05;
+      wind = 0.35;
+      armZ = 0.35;
     }
 
-    hips.position.y = hips.position.y + (hipY - hips.position.y) * k;
-    torso.rotation.x += (lean + (caught ? 0 : sn * 0.04) - torso.rotation.x) * k;
-    torso.rotation.y = caught ? 0 : sn * 0.12;
-    head.rotation.x += (headX - head.rotation.x) * k;
-    arms[0].rotation.x += (aL - arms[0].rotation.x) * k;
-    arms[1].rotation.x += (aR - arms[1].rotation.x) * k;
-    arms[0].rotation.z = caught ? -0.25 : -0.18;
-    arms[1].rotation.z = caught ? 0.25 : 0.18;
-    fores[0].rotation.x += (fL - fores[0].rotation.x) * k;
-    fores[1].rotation.x += (fR - fores[1].rotation.x) * k;
-    legs[0].rotation.x += (lL - legs[0].rotation.x) * k;
-    legs[1].rotation.x += (lR - legs[1].rotation.x) * k;
-    shins[0].rotation.x += (-kL - shins[0].rotation.x) * k;
-    shins[1].rotation.x += (-kR - shins[1].rotation.x) * k;
+    hips.position.y = damp(hips.position.y, hipY, k);
+    torso.rotation.x = damp(torso.rotation.x, lean + (caught || lurk ? 0 : sn * 0.04), k);
+    torso.rotation.y = damp(torso.rotation.y, twist, k);
+    torso.rotation.z = damp(torso.rotation.z, sway, k);
+    head.rotation.x = damp(head.rotation.x, headX, k);
+    head.rotation.z = -sway * 0.8;
+    arms[0].rotation.x = damp(arms[0].rotation.x, aL, k);
+    arms[1].rotation.x = damp(arms[1].rotation.x, aR, k);
+    arms[0].rotation.z = -armZ;
+    arms[1].rotation.z = armZ;
+    fores[0].rotation.x = damp(fores[0].rotation.x, fL, k);
+    fores[1].rotation.x = damp(fores[1].rotation.x, fR, k);
+    legs[0].rotation.x = damp(legs[0].rotation.x, lL, k);
+    legs[1].rotation.x = damp(legs[1].rotation.x, lR, k);
+    shins[0].rotation.x = damp(shins[0].rotation.x, -kL, k);
+    shins[1].rotation.x = damp(shins[1].rotation.x, -kR, k);
 
-    // Umhang flattert (Sinus pro Segment, Phasenversatz)
+    // Umhang: Segmente folgen verzögert (Wanderwelle)
     for (let i = 0; i < cloakSegs.length; i++) {
       const flutter = Math.sin(t * (6 + 2.5 * wind) - i * 0.9) * (0.08 + 0.05 * wind) * (0.5 + i * 0.3);
-      const base = i === 0 ? -0.55 - 0.25 * wind + (caught ? 0.3 : 0) : -0.12;
+      const base = i === 0 ? -0.3 - 0.12 * wind + (caught ? 0.15 : lurk ? 0.25 : 0) : -0.06;
       const seg = cloakSegs[i];
-      seg.rotation.x += (base + flutter - seg.rotation.x) * k;
+      seg.rotation.x = damp(seg.rotation.x, base + flutter, 1 - Math.exp(-(24 - i * 4) * dt));
       seg.rotation.z = Math.sin(t * 7 - i * 0.7) * 0.05 * wind;
     }
+
+    // Augen pulsieren beim Lauern/Fangen
+    const glow = caught || lurk ? 0.75 + 0.25 * Math.sin(t * 5) : 1;
+    R.color.copy(eyeBase).multiplyScalar(glow);
+
+    // Rauch: an Füßen und Umhang, treibt nach hinten/oben (lokale Koordinaten)
+    smokeT -= dt;
+    if (smokeT <= 0) {
+      smokeT = caught ? 0.03 : lurk ? 0.12 : 0.05;
+      const drift = lurk ? 0.2 : caught ? 0.8 : 3 + 3 * s01;
+      const hi = Math.random() < 0.5;
+      smoke.emit(
+        (Math.random() - 0.5) * 0.7,
+        hi ? 0.6 + Math.random() * 0.7 : 0.08 + Math.random() * 0.2,
+        0.25 + Math.random() * 0.2,
+        (Math.random() - 0.5) * 0.4,
+        0.3 + Math.random() * 0.5,
+        drift,
+        0.7 + Math.random() * 0.5,
+        0.14 + Math.random() * 0.12,
+        1,
+      );
+    }
+    smoke.update(dt);
   }
 
-  return { root, update };
+  return { root, update, setSuit: (): void => {} };
 }
 
 // ---- Münze: goldene Energie-Scheibe mit Blitz (eine Geometrie, Vertex-Farben, ein Material) ----

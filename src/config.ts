@@ -2,7 +2,18 @@
 
 export type GameState = 'MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
 export type Action = 'left' | 'right' | 'up' | 'down';
-export type RigState = 'run' | 'jump' | 'roll' | 'stumble' | 'boost';
+// Bali: idle…caught, Bösewicht: lurk/chase/catch (SPEC_V2 §5)
+export type RigState =
+  | 'idle'
+  | 'run'
+  | 'jump'
+  | 'roll'
+  | 'stumble'
+  | 'boost'
+  | 'caught'
+  | 'lurk'
+  | 'chase'
+  | 'catch';
 
 const GRAVITY = 42;
 const JUMP_H = 2.1;
@@ -113,8 +124,14 @@ export const CFG = {
     baliGold: 0xffc93c,
     gold: 0xffc93c,
     baliCape: 0xe2331f,
-    villain: 0x15161a,
-    villainEyes: 0xff2a2a,
+    furMid: 0xc87533, // Pudel-Locken (SPEC_V2 §5)
+    furDark: 0xb35e24,
+    furLight: 0xde9351,
+    nose: 0x111111,
+    villain: 0x15171c,
+    villainEdge: 0x3a3f4b,
+    villainEyes: 0xff1e2d,
+    villainCloak: 0x1c1e26,
     outline: 0x0b0b10,
     metal: 0x2b3140,
     trainWhite: 0xf4f6f8,
