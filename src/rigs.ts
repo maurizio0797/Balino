@@ -6,7 +6,7 @@ import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
 import { CURVE, RIM, applyComic, applyCurve, comicGradient, pushBack } from './visuals/comicMaterial';
-import { armorTexture, irisTexture, noseTexture, streakTexture, facadeTexture, furBumpTexture, furTexture, shortFurBumpTexture, shortFurTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
+import { armorTexture, irisTexture, noseTexture, streakTexture, furBumpTexture, furTexture, shortFurBumpTexture, shortFurTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
 
 export { CURVE, applyCurve };
 
@@ -1782,7 +1782,7 @@ function buildBali(): VisualRig {
 // Alle Teile tragen Vertex-Farben und werden je Material-Art zu EINER Geometrie verschmolzen
 // (Toon, Leuchten, Glas, Laser + eine Outline-Hülle) -> wenige Draw-Calls pro Hindernis.
 
-type PartKind = 'toon' | 'glow' | 'glass' | 'laser' | 'facade' | 'neon';
+type PartKind = 'toon' | 'glow' | 'glass' | 'laser' | 'leaf' | 'neon';
 
 interface MergedPart {
   geo: THREE.BufferGeometry;
@@ -1795,20 +1795,17 @@ export interface PartMats {
   glow: THREE.MeshBasicMaterial;
   glass: THREE.MeshBasicMaterial;
   laser: THREE.MeshBasicMaterial;
-  /** Gebäude-Fassade: Fenster-Textur, UVs aus der Weltposition (Kachel 12 × 12.8 m) */
-  facade: THREE.MeshToonMaterial;
+  /** Laub: weiche, stufenlose Licht-Rampe statt harter Cel-Stufen -> Kronen wirken rund, nicht kantig */
+  leaf: THREE.MeshToonMaterial;
   /** Weicher Neon-Schein (additiv, Glow-Textur): Spurleisten, Scheinwerfer, Hover-Licht */
   neon: THREE.MeshBasicMaterial;
 }
-/** Fassaden-Kachel in Metern: 4 Fenster breit, 4 Etagen hoch. */
-const FACADE_U = 12;
-const FACADE_V = 12.8;
 let PM: PartMats | null = null;
 
 export function partMats(): PartMats {
   if (PM) return PM;
   PM = {
-    toon: applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true }), { halftone: 0.14 }),
+    toon: applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true }), { halftone: 0.06 }),
     glow: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }),
     glass: new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -1827,7 +1824,7 @@ export function partMats(): PartMats {
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
-    facade: applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: facadeTexture() }), { halftone: 0.1 }),
+    leaf: applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true }), { soft: true, fuzz: 0xd9e8a0, fuzzStrength: 0.12, shade: 0xb9d2c8 }),
     neon: new THREE.MeshBasicMaterial({
       color: 0xffffff,
       vertexColors: true,
@@ -1847,30 +1844,29 @@ function paint(g: THREE.BufferGeometry, color: number): void {
   _bc.set(color);
   const n = g.getAttribute('position').count;
   const arr = new Float32Array(n * 3);
+  // Blattmassen (Attribut `h`): Täler zwischen den Blattgruppen dunkler, Kuppen oben wärmer, Unterseite kühler
+  const hA = g.getAttribute('h');
+  const nA = g.getAttribute('normal');
   for (let i = 0; i < n; i++) {
-    arr[i * 3] = _bc.r;
-    arr[i * 3 + 1] = _bc.g;
-    arr[i * 3 + 2] = _bc.b;
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-}
-
-/** UVs einer Fassade aus Position + Normale (Box-Mapping in Weltmaßen): Fenster bleiben überall gleich groß. */
-function facadeUv(g: THREE.BufferGeometry): void {
-  const p = g.getAttribute('position');
-  const n = g.getAttribute('normal');
-  const uv = new Float32Array(p.count * 2);
-  for (let i = 0; i < p.count; i++) {
-    const side = Math.abs(n.getX(i)) > Math.abs(n.getZ(i));
-    if (Math.abs(n.getY(i)) > 0.7) {
-      uv[i * 2] = 0.03; // Dachflächen: einfarbige Platte (Fugen-Ecke der Kachel)
-      uv[i * 2 + 1] = 0.99;
-    } else {
-      uv[i * 2] = (side ? p.getZ(i) : p.getX(i)) / FACADE_U;
-      uv[i * 2 + 1] = p.getY(i) / FACADE_V;
+    let r = _bc.r;
+    let gr = _bc.g;
+    let bl = _bc.b;
+    if (hA) {
+      const h = hA.getX(i);
+      const ny = nA.getY(i);
+      const up = Math.max(0, ny) * h;
+      const dn = Math.max(0, -ny);
+      const sh = 0.58 + 0.42 * h;
+      r *= sh * (1 + 0.3 * up) * (1 - 0.22 * dn);
+      gr *= sh * (1 + 0.2 * up) * (1 - 0.12 * dn);
+      bl *= sh * (1 - 0.1 * up);
     }
+    arr[i * 3] = r;
+    arr[i * 3 + 1] = gr;
+    arr[i * 3 + 2] = bl;
   }
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (hA) g.deleteAttribute('h');
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
 }
 
 /** Fläche (XZ) für Neon-Leisten: Verlauf nur quer (u), längs konstant -> durchgehender Lichtstreifen. */
@@ -1883,7 +1879,7 @@ export function stripGeometry(): THREE.BufferGeometry {
 
 /** Sammelt eingefärbte Teile je Material-Art + Outline-Hülle (Inverted Hull, absolute Dicke `ow`). */
 export class PartBuilder {
-  private readonly lists: Record<PartKind, THREE.BufferGeometry[]> = { toon: [], glow: [], glass: [], laser: [], facade: [], neon: [] };
+  private readonly lists: Record<PartKind, THREE.BufferGeometry[]> = { toon: [], glow: [], glass: [], laser: [], leaf: [], neon: [] };
   private readonly hull: THREE.BufferGeometry[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -1923,7 +1919,6 @@ export class PartBuilder {
   ): this {
     const xf = [x, y, z, sx, sy, sz, rx, ry, rz];
     const g = this.place(geo, 0, xf, kind === 'neon');
-    if (kind === 'facade') facadeUv(g);
     paint(g, color);
     this.lists[kind].push(g);
     if (outline && this.ow > 0) this.hull.push(this.place(geo, this.ow, xf));
@@ -2296,9 +2291,9 @@ function chaserShared(): ChaserShared {
   if (CS) return CS;
   const C = CFG.COLORS;
   CS = {
-    armor: applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, map: armorTexture() }), { rim: RIM.villain, rimStrength: 0.42, rimEdge: 0.7, soft: true, spec: 0xb8d4ff, specStrength: 0.55, gloss: 34, shade: 0xb0a8d8 }),
+    armor: applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, map: armorTexture() }), { rim: RIM.villain, rimStrength: 0.3, rimEdge: 0.7, soft: true, spec: 0xb8c4d8, specStrength: 0.26, gloss: 22, shade: 0xb0a8d8 }),
     // Kanten-Highlights: leicht selbstleuchtend, damit die Segmente auch im Schatten lesbar bleiben
-    edge: applyComic(new THREE.MeshToonMaterial({ color: C.villainEdge, emissive: C.villainEdge, emissiveIntensity: 0.45 }), { rim: RIM.villainHot, rimStrength: 0.55, soft: true, spec: 0xdde8ff, specStrength: 0.7, gloss: 50 }),
+    edge: applyComic(new THREE.MeshToonMaterial({ color: C.villainEdge, emissive: C.villainEdge, emissiveIntensity: 0.3 }), { rim: RIM.villain, rimStrength: 0.3, soft: true, spec: 0xdde8ff, specStrength: 0.3, gloss: 30 }),
     eyes: new THREE.MeshBasicMaterial({ color: C.villainEyes, fog: false }),
     cloak: applyComic(new THREE.MeshToonMaterial({ color: C.villainCloak, side: THREE.DoubleSide }), { rim: RIM.villain, rimStrength: 0.3, rimEdge: 0.7, soft: true, spec: 0x8fa8d8, specStrength: 0.22, gloss: 14 }),
     smoke: new THREE.MeshBasicMaterial({ color: 0x0e0c12, transparent: true, opacity: 0.36, depthWrite: false }),
@@ -2592,63 +2587,55 @@ function buildChaser(): VisualRig {
   return { root, update, setSuit: (): void => {} };
 }
 
-// ---- Münze: goldene Energie-Scheibe mit Blitz (eine Geometrie, Vertex-Farben, ein Material) ----
+// ---- Sammelobjekt: goldener Blitz mit Dicke (eine Geometrie, Vertex-Farben, ein Material) ----
 // world.ts nutzt Geometrie + Material des Meshes für ein InstancedMesh (1 Draw-Call für alle Münzen).
 let coinGeo: THREE.BufferGeometry | null = null;
 let coinMat: THREE.MeshToonMaterial | null = null;
 
-function tinted(g: THREE.BufferGeometry, color: number): THREE.BufferGeometry {
-  const ng = g.index ? g.toNonIndexed() : g;
-  if (ng !== g) g.dispose();
-  const c = new THREE.Color(color);
-  const n = ng.getAttribute('position').count;
-  const arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    arr[i * 3] = c.r;
-    arr[i * 3 + 1] = c.g;
-    arr[i * 3 + 2] = c.b;
-  }
-  ng.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  return ng;
-}
-
 function buildCoin(): THREE.Object3D {
   if (!coinGeo || !coinMat) {
-    const C = CFG.COLORS;
-    const disc = new THREE.CylinderGeometry(0.3, 0.3, 0.07, 20);
-    disc.rotateX(Math.PI / 2); // Flachseite Richtung ±z
-    const rim = new THREE.TorusGeometry(0.3, 0.035, 6, 24);
-    const front = shared().bolt.clone();
-    front.scale(2.2, 2.2, 1.4);
-    front.translate(0, 0, 0.034);
-    const back = shared().bolt.clone();
-    back.scale(2.2, 2.2, 1.4);
-    back.rotateY(Math.PI);
-    back.translate(0, 0, -0.034);
-    // Comic-Look: dunkle Außenkontur, heller Innenring, Glanzlichter auf beiden Seiten
-    const edge = new THREE.TorusGeometry(0.338, 0.02, 5, 24);
-    const parts = [tinted(disc, C.gold), tinted(rim, 0xffe08a), tinted(edge, 0x6b3a00), tinted(front, C.laneOrange), tinted(back, C.laneOrange)];
-    for (const sz of [-1, 1]) {
-      const ring = new THREE.RingGeometry(0.215, 0.24, 20);
-      if (sz < 0) ring.rotateY(Math.PI);
-      ring.translate(0, 0, sz * 0.037);
-      parts.push(tinted(ring, 0xfff0b3));
-      const gl = new THREE.CircleGeometry(0.05, 8);
-      gl.scale(1, 1.7, 1);
-      gl.rotateZ(sz * 0.6);
-      if (sz < 0) gl.rotateY(Math.PI);
-      gl.translate(-0.15, 0.14, sz * 0.039);
-      parts.push(tinted(gl, 0xffffff));
+    // Blitz mit klarer Dicke: extrudierte Zickzack-Form mit schmaler Fase. Flächen in Energiegold (oben heller),
+    // Kanten dunkler -> die Form bleibt auch von der Seite und aus der Ferne als Blitz lesbar.
+    const sh = new THREE.Shape();
+    const P: [number, number][] = [
+      [0.15, 0.38],
+      [-0.23, -0.05],
+      [-0.03, -0.05],
+      [-0.15, -0.38],
+      [0.23, 0.09],
+      [0.04, 0.09],
+    ];
+    sh.moveTo(P[0][0], P[0][1]);
+    for (let i = 1; i < P.length; i++) sh.lineTo(P[i][0], P[i][1]);
+    sh.closePath();
+    const g0 = new THREE.ExtrudeGeometry(sh, { depth: 0.13, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.025, bevelSegments: 1, curveSegments: 1 });
+    g0.translate(0, 0, -0.065);
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    g.deleteAttribute('uv');
+    g.computeVertexNormals();
+    const p = g.getAttribute('position');
+    const n = g.getAttribute('normal');
+    const col = new Float32Array(p.count * 3);
+    const top = new THREE.Color(0xffe6a0);
+    const mid = new THREE.Color(0xf4c45d);
+    const side = new THREE.Color(0xc48a2e);
+    const c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const face = Math.abs(n.getZ(i));
+      c.copy(mid).lerp(top, clamp((p.getY(i) + 0.05) / 0.4, 0, 1) * 0.8);
+      c.lerp(side, 1 - clamp((face - 0.3) / 0.5, 0, 1));
+      col[i * 3] = c.r;
+      col[i * 3 + 1] = c.g;
+      col[i * 3 + 2] = c.b;
     }
-    const g = mergeGeometries(parts.map((q) => (q.index ? q.toNonIndexed() : q)));
-    if (!g) throw new Error('rigs: Münz-Geometrie fehlgeschlagen');
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.computeBoundingSphere();
     coinGeo = g;
     coinMat = new THREE.MeshToonMaterial({
       color: 0xffffff,
       vertexColors: true,
-      emissive: C.gold,
-      emissiveIntensity: 0.3,
+      emissive: 0xf4c45d,
+      emissiveIntensity: 0.28,
     });
   }
   return new THREE.Mesh(coinGeo, coinMat);

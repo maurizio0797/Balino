@@ -49,7 +49,7 @@ function grain(g: CanvasRenderingContext2D, w: number, h: number, amp: number): 
  */
 export function asphaltTexture(laneU: readonly number[] = [0.351, 0.649]): THREE.CanvasTexture {
   return make('asphalt', 512, 512, true, (g, w, h) => {
-    g.fillStyle = '#2B3242';
+    g.fillStyle = '#3C4853';
     g.fillRect(0, 0, w, h);
     // Fahrspuren: Mitte minimal heller, Reifenspuren minimal dunkler
     const lanes = [0, ...laneU, 1];
@@ -65,10 +65,10 @@ export function asphaltTexture(laneU: readonly number[] = [0.351, 0.649]): THREE
       g.fillStyle = gr;
       g.fillRect(x0, 0, x1 - x0, h);
     }
-    grain(g, w, h, 9);
-    // Grobe Körnung: helle und dunkle Sprenkel
-    for (let i = 0; i < 1400; i++) {
-      g.fillStyle = rnd() < 0.5 ? 'rgba(150,165,200,0.10)' : 'rgba(8,10,18,0.16)';
+    grain(g, w, h, 6);
+    // Grobe Körnung: wenige helle und dunkle Sprenkel (ruhig, glitzert nicht in Bewegung)
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = rnd() < 0.5 ? 'rgba(170,180,195,0.07)' : 'rgba(12,16,22,0.10)';
       const s = rr(1, 2.6);
       g.fillRect(rnd() * w, rnd() * h, s, s);
     }

@@ -118,7 +118,7 @@ export const CFG = {
   FOV_BOOST: 6,
   // Kamera-States (SPEC_V2 §8, Task 10)
   CAM_MENU_POS: { x: 1.2, y: 0.5, z: -3.35 }, // tiefe Hero-Perspektive
-  CAM_MENU_LOOK: { x: -0.32, y: 0.86, z: 0.5 },
+  CAM_MENU_LOOK: { x: -0.42, y: 0.62, z: 0.5 },
   CAM_MENU_FOV: 50,
   MENU_YAW: 0.1, // Bali steht 3/4 schräg zur Kamera
   CAM_START_T: 0.65, // Menü -> Run, Cubic-Ease-In-Out
@@ -130,8 +130,8 @@ export const CFG = {
   CAM_SHOP_DAMP: 8,
   CAM_OVER_T: 0.5,
   CAM_OVER_NEAR: 0.15, // Game Over: 15 % näher
-  CHASER_LURK_Z: 4.9, // Bösewicht im Menü: weiter hinten, seitlich versetzt
-  CHASER_LURK_X: -0.75, // neben Bali im Menübild sichtbar
+  CHASER_LURK_Z: 5.6, // Bösewicht im Menü: weiter hinten, seitlich versetzt
+  CHASER_LURK_X: -1.35, // neben Bali im Menübild sichtbar
   MENU_FOG_NEAR: 14, // Menü blickt nach +z: Straßenende im Dunst verstecken
   MENU_FOG_FAR: 38,
 
@@ -153,7 +153,7 @@ export const CFG = {
   COLORS: {
     skyTop: 0x3a789c,
     skyHorizon: 0xf3d3a2,
-    asphalt: 0x2f2b33,
+    asphalt: 0x343f49,
     laneBlue: 0x35bdb6,
     laneOrange: 0xee8a3a,
     rail: 0xc8c2b4,
@@ -171,7 +171,7 @@ export const CFG = {
     furLight: 0xdf9753,
     nose: 0x111111,
     villain: 0x161922,
-    villainEdge: 0x2e3547,
+    villainEdge: 0x3a4250,
     villainEyes: 0xff1e2d,
     villainCloak: 0x12141b,
     outline: 0x0b0b10,
@@ -201,43 +201,42 @@ export interface ZoneDef {
 
 export const ZONES: readonly ZoneDef[] = [
   {
-    name: 'SUNSPIRE BOULEVARD',
-    skyTop: 0x3a789c, // gedecktes Abendblau
-    skyMid: 0x8fc4b8, // Salbei-Türkis
-    skyHorizon: 0xf3d3a2, // warmes Aprikosenlicht
-    fog: 0xf0d2a6,
-    building: [0xe6d2ae, 0xc98d5e], // Sandstein, Terrakotta
-    accent: [0x35bdb6, 0xee8a3a], // Petrol-Türkis, Bernstein
-    hemiSky: 0x9fcfd0,
-    hemiGround: 0xe6c294,
-    sun: 0xffe3b4,
-    sunI: 2.0,
+    name: 'PROMENADE',
+    skyTop: 0x4d8fc4, // ruhiges Blau
+    skyMid: 0x9ccbe2,
+    skyHorizon: 0xf2e6cc, // warmer Dunst am Horizont
+    fog: 0xe9dfc8,
+    building: [0xe8d3ad, 0xc47d57], // Sandstein, Terrakotta
+    accent: [0x70d8d0, 0xf4c45d], // Energiecyan, Energiegold
+    hemiSky: 0xa9cfe0,
+    hemiGround: 0xe6cfa6,
+    sun: 0xffe9c4,
+    sunI: 1.9,
   },
   {
-    name: 'CANOPY OVERPASS',
-    skyTop: 0x2c7570,
-    skyMid: 0x8cc29c,
-    skyHorizon: 0xe8deb0,
-    fog: 0xe4dcb2,
-    building: [0xddd3b8, 0x8fae92], // Leinen, Salbei
-    accent: [0x9ccf4e, 0x2f8f5b], // Moos-Limette, Waldgrün
-    hemiSky: 0xa3cfb6,
-    hemiGround: 0xd3d79c,
-    sun: 0xffedc6,
-    sunI: 2.0,
+    name: 'STADTBOULEVARD',
+    skyTop: 0x3f86bd,
+    skyMid: 0x94c6dc,
+    skyHorizon: 0xeee6d0,
+    fog: 0xe3ddcc,
+    building: [0xe6dcc6, 0x397f7a], // heller Putz, Petrol
+    accent: [0x70d8d0, 0xf4c45d],
+    hemiSky: 0xa6cbdc,
+    hemiGround: 0xdccfae,
+    sun: 0xfff0d2,
+    sunI: 1.9,
   },
   {
-    name: 'BIO-NEON CORE',
-    skyTop: 0x2a2046,
-    skyMid: 0x8c4868,
-    skyHorizon: 0xee9c62,
-    fog: 0xd88c64,
-    building: [0xb39cbc, 0x58436c], // Malve, Pflaume
-    accent: [0x3fcfc6, 0xee7896],
-    hemiSky: 0xa893c8,
-    hemiGround: 0xd88f6e,
-    sun: 0xffbf90,
+    name: 'GARTENQUARTIER',
+    skyTop: 0x5a93c0,
+    skyMid: 0xa8d0dc,
+    skyHorizon: 0xf4e2bc, // etwas spätere, wärmere Sonne
+    fog: 0xecdcb8,
+    building: [0xf0e4c8, 0xc9cfae], // Creme, Salbei
+    accent: [0x70d8d0, 0xf4c45d],
+    hemiSky: 0xb0d0d4,
+    hemiGround: 0xdcd6a0,
+    sun: 0xffe2b4,
     sunI: 1.9,
   },
 ];
-

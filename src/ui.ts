@@ -112,9 +112,11 @@ const GADGET_TEXT: Record<GadgetId, string> = {
   emergencyShield: EMERGENCY_T + ' s Schutzkuppel, fängt einen Crash ab.',
   headstart: HEADSTART_DIST + ' m Turbo-Sprint, unverwundbar.',
 };
+/** Touch-Gerät: keine Tastatur-Hinweise anzeigen. */
+const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const GADGET_KEY: Record<GadgetId, string> = {
-  emergencyShield: 'Im Run: Doppel-Tap / E / Button',
-  headstart: 'Erste 3,5 s: Button / Q',
+  emergencyShield: TOUCH ? 'Im Run: Doppel-Tap oder Button' : 'Im Run: Doppel-Tap / E / Button',
+  headstart: TOUCH ? 'Erste 3,5 s: Button' : 'Erste 3,5 s: Button / Q',
 };
 
 let H: UiHandlers;
@@ -192,11 +194,11 @@ function buildHud(root: HTMLElement): void {
   gadgetEl = hudBtn('hud-shield', '', () => H.shield());
   gadgetEl.innerHTML = SHIELD_ICO;
   gadgetNum = el('span', 'hud-shield-n');
-  const hint = el('span', 'hud-shield-h', 'Doppel-Tap / E');
+  const hint = el('span', 'hud-shield-h', TOUCH ? 'Doppel-Tap' : 'Doppel-Tap / E');
   gadgetEl.append(gadgetNum, hint);
 
   // Turbo-Headstart (erste 3.5 s eines Runs)
-  hsBtn = hudBtn('hud-hs', 'TURBO-START <small>(Q)</small>', () => H.headstart());
+  hsBtn = hudBtn('hud-hs', TOUCH ? 'TURBO-START' : 'TURBO-START <small>(Q)</small>', () => H.headstart());
   hsNum = el('span', 'hud-hs-n');
   hsBtn.append(hsNum);
 
