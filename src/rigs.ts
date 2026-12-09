@@ -136,6 +136,9 @@ const _bs = new THREE.Vector3();
 const _bc = new THREE.Color();
 const halfCache = new Map<THREE.BufferGeometry, THREE.Vector3>();
 
+/** Kamera-Abstand (m), ab dem die sparsame Detailstufe gezeichnet wird: Menü/Shop liegen darunter, der Lauf darüber. */
+const LOD_DIST = 5;
+
 /** Halbe Ausdehnung einer Einheits-Geometrie -> Outline-Dicke unabhängig von der Skalierung. */
 function halfOf(geo: THREE.BufferGeometry): THREE.Vector3 {
   let h = halfCache.get(geo);
@@ -188,6 +191,7 @@ function boxUv(g: THREE.BufferGeometry, scale: number): void {
 
 class CharBuilder {
   private readonly lists = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  private readonly lods = new Map<THREE.Material, [THREE.BufferGeometry[], THREE.BufferGeometry[]]>();
   private readonly hull: THREE.BufferGeometry[] = [];
   private readonly softHull: THREE.BufferGeometry[] = [];
   /** true: Outline der folgenden Teile geht in die gemeinsame, in der Tiefe versetzte Außenhülle. */
@@ -208,6 +212,48 @@ class CharBuilder {
     _bs.set(xf.sx + grow / h.x, xf.sy + grow / h.y, xf.sz + grow / h.z);
     g.applyMatrix4(_bm.compose(_bp, _bq, _bs));
     return g;
+  }
+
+  /** Geometrie an die aktuelle Stelle (xf) setzen und einfärben. */
+  private tinted(geo: THREE.BufferGeometry, tint: number): THREE.BufferGeometry {
+    const g = this.place(geo, 0);
+    if (tint >= 0) {
+      if (this.furUv > 0) boxUv(g, this.furUv);
+      _bc.set(tint);
+      const n = g.getAttribute('position').count;
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        arr[i * 3] = _bc.r;
+        arr[i * 3 + 1] = _bc.g;
+        arr[i * 3 + 2] = _bc.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    }
+    return g;
+  }
+
+  /**
+   * Teil in zwei Detailstufen (ohne Kontur): `fine` aus der Nähe, `lite` ab LOD_DIST Kamera-Abstand.
+   * Beide Stufen liegen an derselben Stelle und haben dieselbe Farbe -> der Wechsel fällt aus der Ferne nicht auf.
+   */
+  addLod(fine: THREE.BufferGeometry, lite: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx: number, ry: number, rz: number, tint: number): this {
+    xf.x = x;
+    xf.y = y;
+    xf.z = z;
+    xf.sx = sx;
+    xf.sy = sy;
+    xf.sz = sz;
+    xf.rx = rx;
+    xf.ry = ry;
+    xf.rz = rz;
+    let pair = this.lods.get(mat);
+    if (!pair) {
+      pair = [[], []];
+      this.lods.set(mat, pair);
+    }
+    pair[0].push(this.tinted(fine, tint));
+    pair[1].push(this.tinted(lite, tint));
+    return this;
   }
 
   /** Teil hinzufügen; `tint` = Vertex-Farbe (nur für Vertex-Color-Materialien). */
@@ -235,19 +281,7 @@ class CharBuilder {
     xf.rx = rx;
     xf.ry = ry;
     xf.rz = rz;
-    const g = this.place(geo, 0);
-    if (tint >= 0) {
-      if (this.furUv > 0) boxUv(g, this.furUv);
-      _bc.set(tint);
-      const n = g.getAttribute('position').count;
-      const arr = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        arr[i * 3] = _bc.r;
-        arr[i * 3 + 1] = _bc.g;
-        arr[i * 3 + 2] = _bc.b;
-      }
-      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    }
+    const g = this.tinted(geo, tint);
     let list = this.lists.get(mat);
     if (!list) {
       list = [];
@@ -270,6 +304,17 @@ class CharBuilder {
       for (const g of list) g.dispose();
       parent.add(new THREE.Mesh(geo, mat));
     });
+    this.lods.forEach((pair, mat) => {
+      const lod = new THREE.LOD();
+      for (let k = 0; k < 2; k++) {
+        const geo = mergeGeometries(pair[k]);
+        if (!geo) throw new Error('rigs: Charakter-Merge fehlgeschlagen');
+        for (const g of pair[k]) g.dispose();
+        lod.addLevel(new THREE.Mesh(geo, mat), k * LOD_DIST);
+      }
+      parent.add(lod);
+    });
+    this.lods.clear();
     if (this.hull.length) {
       const geo = mergeGeometries(this.hull);
       if (!geo) throw new Error('rigs: Outline-Merge fehlgeschlagen');
@@ -818,6 +863,7 @@ function buildBali(): VisualRig {
   };
   const locksBig = [mkLock(2, 0), mkLock(2, 1), mkLock(2, 2), mkLock(2, 3)];
   const locksSmall = [mkLock(1, 0), mkLock(1, 1), mkLock(1, 2)];
+  const locksLite = [mkLock(0, 0), mkLock(0, 1), mkLock(0, 2), mkLock(0, 3)]; // Fern-Stufe: 20 Dreiecke je Locke
   const V2 = (x: number, y: number): THREE.Vector2 => new THREE.Vector2(x, y);
   // Brustpanzer: schmale Taille, breite Brust, runde Schultern (um y gedreht, vorn/hinten abgeflacht)
   const chestGeo = new THREE.LatheGeometry(
@@ -887,6 +933,7 @@ function buildBali(): VisualRig {
     }
   }
   const ringletGeos = [1.6, 2.1].map((tn) => new THREE.TubeGeometry(new Helix(tn), 12, 0.3, 4, false));
+  const ringletLite = [1.6, 2.1].map((tn) => new THREE.TubeGeometry(new Helix(tn), 6, 0.3, 3, false));
   /** Röhre an beiden Enden zuspitzen (keine offenen Löcher). */
   const taperTube = (g: THREE.TubeGeometry, c: THREE.Curve<THREE.Vector3>, seg: number, rad: number): THREE.BufferGeometry => {
     const p = g.getAttribute('position') as THREE.BufferAttribute;
@@ -917,14 +964,19 @@ function buildBali(): VisualRig {
       return target.set(Math.cos(a) * r, 0.42 * Math.pow(1 - u, 1.4) - 0.3 * u * u * u, Math.sin(a) * r);
     }
   }
-  const snailGeos = [
+  const SNAILS = [
     [1.9, 1],
     [2.3, -1],
     [2.1, 1],
     [1.8, -1],
-  ].map(([tn, dr]) => {
+  ];
+  const snailGeos = SNAILS.map(([tn, dr]) => {
     const c = new Snail(tn, dr);
     return taperTube(new THREE.TubeGeometry(c, 22, 0.8 / tn / 2 + 0.03, 4, false), c, 22, 4);
+  });
+  const snailLite = SNAILS.map(([tn, dr]) => {
+    const c = new Snail(tn, dr);
+    return taperTube(new THREE.TubeGeometry(c, 10, 0.8 / tn / 2 + 0.05, 3, false), c, 10, 3);
   });
   // lange Korkenzieher-Strähne (hängt an den Ohren herab): Radius 1, y von +4.5 (Ansatz) bis -4.5 (Spitze)
   class Cork extends THREE.Curve<THREE.Vector3> {
@@ -940,6 +992,10 @@ function buildBali(): VisualRig {
   const corkGeos = [3.5, 4.5].map((tn) => {
     const c = new Cork(tn);
     return taperTube(new THREE.TubeGeometry(c, 34, 0.5, 4, false), c, 34, 4);
+  });
+  const corkLite = [3.5, 4.5].map((tn) => {
+    const c = new Cork(tn);
+    return taperTube(new THREE.TubeGeometry(c, 14, 0.55, 3, false), c, 14, 3);
   });
   const ball = new THREE.SphereGeometry(1, 14, 9); // sparsame Kugel für die vielen Rüstungsplatten
   const ring = new THREE.TorusGeometry(1, 0.16, 6, 20).rotateX(Math.PI / 2); // liegender Ring (Einfassungen)
@@ -972,7 +1028,7 @@ function buildBali(): VisualRig {
   const curl = (x: number, y: number, z: number, r: number, tint: number): void => {
     const n = lockN++;
     const geo = r >= 0.05 ? locksBig[n % 4] : locksSmall[n % 3];
-    b.add(geo, fur, x, y, z, r, r * (0.9 + (n % 3) * 0.07), r, n * 1.3, n * 2.1 + x * 9, n * 0.7, false, tint);
+    b.addLod(geo, locksLite[n % 4], fur, x, y, z, r, r * (0.9 + (n % 3) * 0.07), r, n * 1.3, n * 2.1 + x * 9, n * 0.7, tint);
   };
   const TONES = [F2, F1, F1, F3, F1, F3, F4];
   const DEEP = 0x9c5622; // Tiefe zwischen den Locken
@@ -991,7 +1047,7 @@ function buildBali(): VisualRig {
     _ce.setFromQuaternion(_cq.multiply(_cq2));
     const uvKeep = b.furUv;
     b.furUv = 0; // eigene UVs der Röhre behalten (Strähnen laufen die Locke entlang)
-    b.add(snailGeos[n % 4], hair, x, y, z, r, r * 1.15, r, _ce.x, _ce.y, _ce.z, false, tint);
+    b.addLod(snailGeos[n % 4], snailLite[n % 4], hair, x, y, z, r, r * 1.15, r, _ce.x, _ce.y, _ce.z, tint);
     b.furUv = uvKeep;
   };
   /** Lange Korkenzieher-Strähne von (x, y, z) senkrecht nach unten. */
@@ -999,7 +1055,7 @@ function buildBali(): VisualRig {
     const n = snailN++;
     const uvKeep = b.furUv;
     b.furUv = 0;
-    b.add(corkGeos[n % 2], hair, x, y - len / 2, z, r, len / 9, r, 0, rnd01(n * 2.3) * TAU, 0, false, tint);
+    b.addLod(corkGeos[n % 2], corkLite[n % 2], hair, x, y - len / 2, z, r, len / 9, r, 0, rnd01(n * 2.3) * TAU, 0, tint);
     b.furUv = uvKeep;
   };
   /** Locke als Büschel: dunkler Kern + aufliegende Schnecken-Locke. */
@@ -1046,7 +1102,7 @@ function buildBali(): VisualRig {
         // Korkenzieher-Locke nach außen: lockert die Silhouette auf
         const k = r * 1.2;
         const rs = r * (0.5 + 0.2 * rnd01(s + 5));
-        b.add(ringletGeos[k2++ % 2], hair, x + (ox / ol) * k, y + (oy / ol) * k, z + (oz / ol) * k, rs, rs, rs, rnd01(s + 6) * TAU, rnd01(s + 7) * TAU, rnd01(s + 8) * TAU, false, TONES[Math.min(TONES.length - 1, tone + 2)]);
+        b.addLod(ringletGeos[k2 % 2], ringletLite[k2++ % 2], hair, x + (ox / ol) * k, y + (oy / ol) * k, z + (oz / ol) * k, rs, rs, rs, rnd01(s + 6) * TAU, rnd01(s + 7) * TAU, rnd01(s + 8) * TAU, TONES[Math.min(TONES.length - 1, tone + 2)]);
       }
     }
   };
