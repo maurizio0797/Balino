@@ -1991,52 +1991,48 @@ function obstacleShared(): ObstacleShared {
   if (OS) return OS;
   const sh = shared();
   const C = CFG.COLORS;
-  const METAL = C.metal;
-  const BLACK = 0x111111;
-  const YELLOW = 0xfacc15;
-  const LASER = 0xff2d55;
+  const BLACK = 0x23292f;
+  const YELLOW = 0xf4c45d;
+  const IRON = 0x2f3a40;
+  const STONE = 0xd9c7a3;
+  const CREAM = 0xf3e6cc;
+  const RED_B = 0xb94336;
+  const PETROL = 0x397f7a;
   const HB = C.hoverBlue;
 
   const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
-  // ---- Barriere: Laser-Gitter zwischen zwei Emitter-Pfosten (sichtbar 2.0 × 0.8 × 0.4) ----
+  // ---- Barriere: Baustellen-Absperrung der Stadt (sichtbar 2.0 × 0.8 × 0.4): Steinfüße, Eisenpfosten, zwei Bohlen ----
   const BV = CFG.BARRIER.vis;
   const px = BV.w / 2 - 0.08;
   const b = new PartBuilder(OUTLINE_W);
   for (const s of [-1, 1]) {
-    b.add('toon', METAL, sh.box, s * px, 0.04, 0, 0.3, 0.08, BV.d, 0, 0, 0, true); // Fuß
-    b.add('toon', 0x3b4458, sh.box, s * px, BV.h / 2, 0, 0.16, BV.h, 0.2, 0, 0, 0, true); // Pfosten
-    for (const y of [0.18, 0.38, 0.58]) b.add('glow', C.laneOrange, sh.box, s * (px - 0.085), y, 0, 0.02, 0.06, 0.12); // Emitter
-    b.add('glow', C.laneOrange, sh.sphere, s * px, BV.h + 0.02, 0, 0.09);
+    b.add('toon', STONE, sh.box, s * px, 0.05, 0, 0.32, 0.1, BV.d, 0, 0, 0, true); // Steinfuß
+    b.add('toon', IRON, sh.box, s * px, BV.h / 2, 0, 0.12, BV.h, 0.14, 0, 0, 0, true); // Pfosten
+    b.add('toon', IRON, sh.box, s * px, BV.h + 0.015, 0, 0.17, 0.035, 0.19); // Kappe
+    b.add('glow', YELLOW, sh.sphere, s * px, BV.h + 0.085, 0, 0.065); // Warnlampe (Bernstein)
   }
-  // Warnstreifen am Oberholm
-  const railW = 2 * px;
-  b.add('toon', BLACK, sh.box, 0, BV.h - 0.04, 0, railW, 0.08, 0.1, 0, 0, 0, true);
-  for (let i = 0; i < 7; i++) {
-    const x = -railW / 2 + (i + 0.5) * (railW / 7);
-    b.add('toon', YELLOW, sh.box, x, BV.h - 0.04, 0, railW / 14, 0.085, 0.105, 0, 0, 0.5);
+  // Zwei Bohlen: rot mit cremefarbenen Schrägstreifen -> als Sperre lesbar, auch ohne Leuchten
+  const gw = 2 * px - 0.1;
+  for (const y of [0.62, 0.3]) {
+    b.add('toon', RED_B, sh.box, 0, y, 0, gw, 0.2, 0.07, 0, 0, 0, true);
+    for (let i = 0; i < 6; i++) {
+      const x = -gw / 2 + (i + 0.5) * (gw / 6);
+      b.add('toon', CREAM, sh.box, x, y, 0, gw / 13, 0.19, 0.078, 0, 0, 0.5);
+    }
   }
-  // Gitter: 3 Laser waagrecht + Senkrechte + zartes Feld
-  const gw = 2 * px - 0.18;
-  for (const y of [0.18, 0.38, 0.58]) b.add('laser', LASER, sh.box, 0, y, 0, gw, 0.045, 0.045);
-  for (let i = 1; i < 6; i++) b.add('laser', 0xff8fab, sh.box, -gw / 2 + (i * gw) / 6, 0.38, 0, 0.025, 0.46, 0.025);
-  b.add('laser', 0xff6b8b, plane, 0, 0.38, 0, gw, 1, 0.46, Math.PI / 2);
-  // Comic-Glühen: weiß-heißer Kern in den Lasern, roter Schein auf dem Asphalt, Lichthof an den Warnlampen
-  for (const y of [0.18, 0.38, 0.58]) b.add('glow', 0xffe3ea, sh.box, 0, y, 0, gw, 0.014, 0.05);
-  b.add('neon', LASER, plane, 0, 0.03, 0, gw + 0.9, 1, 1.7);
-  for (const s of [-1, 1]) b.add('neon', C.laneOrange, plane, s * px, BV.h + 0.02, 0.13, 0.55, 1, 0.55, Math.PI / 2);
+  b.add('toon', IRON, sh.box, 0, 0.46, 0, 0.06, 0.5, 0.05); // Mittelstrebe
 
   // ---- Tor: Ranken-Torbogen, Rollbalken mit Warnstreifen (Unterkante 0.70), Wand bis 3.0 ----
   const G = CFG.GATE;
   const gx = 1.03;
   const g = new PartBuilder(OUTLINE_W);
   for (const s of [-1, 1]) {
-    g.add('toon', METAL, sh.box, s * gx, 0.05, 0, 0.38, 0.1, 0.44, 0, 0, 0, true); // Sockel
-    g.add('toon', C.towerLight, sh.cyl, s * gx, G.top / 2 + 0.05, 0, 0.12, G.top + 0.1, 0.12, 0, 0, 0, true); // Säule
-    g.add('glow', C.laneBlue, sh.cyl, s * gx, G.top / 2 + 0.05, 0.11, 0.025, G.top - 0.3, 0.025); // Neon-Ader
+    g.add('toon', STONE, sh.box, s * gx, 0.09, 0, 0.36, 0.18, 0.42, 0, 0, 0, true); // Sockel
+    g.add('toon', STONE, sh.cyl, s * gx, G.top / 2 + 0.05, 0, 0.12, G.top + 0.1, 0.12, 0, 0, 0, true); // Säule
   }
-  g.add('toon', C.towerLight, sh.box, 0, G.top + 0.06, 0, 2 * gx + 0.34, 0.24, 0.36, 0, 0, 0, true); // Kopfbalken
-  g.add('glow', C.laneBlue, sh.box, 0, G.top - 0.09, 0, 2 * gx - 0.1, 0.05, 0.2);
+  g.add('toon', STONE, sh.box, 0, G.top + 0.06, 0, 2 * gx + 0.34, 0.24, 0.36, 0, 0, 0, true); // Kopfbalken
+  g.add('toon', 0xc47d57, sh.box, 0, G.top + 0.2, 0, 2 * gx + 0.44, 0.06, 0.44, 0, 0, 0, true); // Terrakotta-Abdeckung
   // Rollbalken: sichtbare Unterkante exakt G.visBottom, gelb-schwarz geschert
   const barH = 0.26;
   const barW = 2 * gx - 0.1;
@@ -2046,24 +2042,23 @@ function obstacleShared(): ObstacleShared {
     const x = -barW / 2 + (i + 0.5) * (barW / nStripe);
     g.add('toon', YELLOW, sh.box, x, G.visBottom + barH / 2, 0, barW / nStripe / 2.1, barH * 0.98, G.d + 0.01, 0, 0, 0.55);
   }
-  g.add('glow', C.laneBlue, sh.box, 0, G.visBottom + 0.012, 0, barW, 0.024, G.d + 0.04); // leuchtende Unterkante
+  g.add('glow', 0x70d8d0, sh.box, 0, G.visBottom + 0.012, 0, barW, 0.02, G.d + 0.02); // dünne Cyan-Kante = Durchgang
   // Energie-Vorhang über dem Balken (die "Wand": nicht drüberspringen)
   const curBot = G.visBottom + barH;
   const curTop = G.top - 0.12;
-  g.add('glass', 0x6dff7a, sh.box, 0, (curBot + curTop) / 2, 0, barW - 0.02, curTop - curBot, 0.04);
-  for (const y of [1.6, 2.25]) g.add('glow', 0x6dff7a, sh.box, 0, y, 0, barW - 0.02, 0.04, 0.06);
+  // Rolltor aus petrolfarbenen Lamellen (massiv, nicht leuchtend)
+  g.add('toon', PETROL, sh.box, 0, (curBot + curTop) / 2, 0, barW - 0.02, curTop - curBot, 0.05);
+  for (let y = curBot + 0.14; y < curTop - 0.05; y += 0.17) g.add('toon', 0x2f6b67, sh.box, 0, y, 0, barW - 0.02, 0.025, 0.062);
   // Symbol: zwei Pfeile nach unten = "drunter durch rutschen" (Bedeutung hängt nicht nur an der Farbe)
   for (const y of [2.05, 1.72]) {
     for (const sd of [-1, 1]) {
-      g.add('glow', 0x0f3d2a, sh.box, sd * 0.2, y, 0, 0.56, 0.13, 0.07, 0, 0, sd * 0.6);
-      g.add('glow', 0xf4fff2, sh.box, sd * 0.2, y, 0, 0.5, 0.075, 0.08, 0, 0, sd * 0.6);
+      g.add('toon', 0x1f4a47, sh.box, sd * 0.2, y, 0, 0.56, 0.13, 0.075, 0, 0, sd * 0.6);
+      g.add('glow', CREAM, sh.box, sd * 0.2, y, 0, 0.5, 0.075, 0.085, 0, 0, sd * 0.6);
     }
   }
   // Comic-Glühen: grüner Schein des Vorhangs auf dem Asphalt, blauer Lichthof unter dem Balken
-  g.add('neon', 0x6dff7a, plane, 0, 0.03, 0, barW + 0.8, 1, 2.2);
-  g.add('neon', C.laneBlue, plane, 0, G.visBottom + 0.012, 0.14, barW + 0.3, 1, 0.5, Math.PI / 2);
   // Blatt-Cluster an Säulen und Kopfbalken + Blüten
-  const leaf = [C.green1, C.green2, 0x4ade80];
+  const leaf = [0x6b9148, 0x3f654c, 0x7da356];
   for (const s of [-1, 1]) {
     for (let i = 0; i < 6; i++) {
       const y = 0.45 + i * 0.47;
@@ -2071,16 +2066,16 @@ function obstacleShared(): ObstacleShared {
       g.add('toon', leaf[i % 3], sh.dodeca, s * gx + Math.cos(a) * 0.13, y, Math.sin(a) * 0.13, 0.17, 0.14, 0.15, a, a, 0, true);
       g.add('toon', leaf[(i + 1) % 3], sh.dodeca, s * gx + Math.cos(a + 2) * 0.15, y + 0.2, Math.sin(a + 2) * 0.15, 0.12, 0.1, 0.12, a, 0, a, true);
     }
-    g.add('glow', 0xfde047, sh.sphere, s * (gx + 0.12), 1.35, 0.14, 0.06);
-    g.add('glow', 0xf472b6, sh.sphere, s * (gx + 0.1), 2.3, -0.12, 0.055);
+    g.add('glow', 0xf1d4aa, sh.sphere, s * (gx + 0.12), 1.35, 0.14, 0.06);
+    g.add('glow', 0xd98a7a, sh.sphere, s * (gx + 0.1), 2.3, -0.12, 0.055);
   }
   for (let i = 0; i < 7; i++) {
     const x = -gx - 0.05 + (i / 6) * (2 * gx + 0.1);
     g.add('toon', leaf[i % 3], sh.dodeca, x, G.top + 0.2, (i % 3) * 0.07 - 0.07, 0.24, 0.12, 0.22, i, i * 0.7, 0, true);
     if (i % 2 === 1) g.add('toon', leaf[(i + 1) % 3], sh.dodeca, x + 0.05, G.top - 0.12, 0.17, 0.1, 0.16, 0.1, 0, i, 0, true);
   }
-  g.add('glow', 0xfde047, sh.sphere, -0.3, G.top + 0.28, 0.12, 0.06);
-  g.add('glow', 0xf472b6, sh.sphere, 0.55, G.top + 0.27, -0.1, 0.06);
+  g.add('glow', 0xf1d4aa, sh.sphere, -0.3, G.top + 0.28, 0.12, 0.06);
+  g.add('glow', 0xd98a7a, sh.sphere, 0.55, G.top + 0.27, -0.1, 0.06);
 
   // ---- Hover-Zug (sichtbar 2.0 × 3.0 × 12): flaches, begehbares Dach auf ROOF_H ----
   const TV = CFG.TRAIN.vis;
@@ -2111,11 +2106,11 @@ function obstacleShared(): ObstacleShared {
   const t = new PartBuilder(0.045);
   // Schatten-Transporter des Bösewichts: dunkle Panzerung, rote Krallen-Schlitze, böse Augen am Bug.
   // Rot = Gefahr (Seiten/Front), Blau = sicherer Weg (Dach).
-  const DARK = 0x2a3044;
-  const DEEP = 0x161a26;
-  const PLATE = 0x3a4259;
-  const STEEL = 0x66728c;
-  const RED = 0xff2d3d;
+  const DARK = 0x2f6f6b; // Wagenkasten Petrol
+  const DEEP = 0x243338; // Schürze
+  const PLATE = 0x22313a; // Fensterband
+  const STEEL = 0xe8d3ad; // Zierleisten Sand
+  const RED = 0xc9483a; // Warnrot, matt
   t.add('toon', DARK, bodyGeo, 0, hover, 0, 1, 1, 1, 0, 0, 0, true);
   // Bug-Flanken: Mitte, Außen-Normale und Drehung
   const fx = (TV.w / 2 + TIP) / 2;
@@ -2130,54 +2125,44 @@ function obstacleShared(): ObstacleShared {
   for (const s of [-1, 1]) {
     const sx = s * (TV.w / 2);
     t.add('glow', RED, sh.box, sx + s * 0.015, hover + 0.52, SIDE_Z, 0.02, 0.05, SIDE_LEN); // rote Lichtkante
-    t.add('neon', RED, strip, sx + s * 0.035, hover + 0.52, SIDE_Z, 0.6, 1, SIDE_LEN, 0, 0, Math.PI / 2);
     t.add('toon', STEEL, sh.box, sx + s * 0.012, 2.66, SIDE_Z, 0.03, 0.1, SIDE_LEN - 0.6); // Stahlkante am Dach
     // Panzerplatten: je 3 schräge Krallen-Schlitze, mittlere Platte mit Bösewicht-Kern
     for (let i = 0; i < 4; i++) {
       const z = -4.2 + i * 2;
       t.add('toon', PLATE, sh.box, sx + s * 0.012, 1.8, z, 0.03, 1.2, 1.64);
       t.add('toon', STEEL, sh.box, sx + s * 0.02, 1.215, z, 0.03, 0.05, 1.64);
-      if (i === 2) {
-        t.add('toon', DEEP, sh.octa, sx + s * 0.03, 1.82, z, 0.02, 0.46, 0.4);
-        t.add('glow', RED, sh.octa, sx + s * 0.04, 1.82, z, 0.02, 0.3, 0.24);
-      } else {
-        for (let k = -1; k <= 1; k++) t.add('glow', RED, sh.box, sx + s * 0.03, 1.82 + k * 0.05, z + k * 0.34, 0.012, 0.07, 0.86, 0.75);
-      }
+      t.add('toon', 0x4f6f78, sh.box, sx + s * 0.02, 2.05, z - 0.3, 0.02, 0.36, 0.5, 0, 0, 0); // Spiegelung im Fenster
     }
     // Böse Augen auf den Bug-Flanken: dunkle Braue, schräger roter Schlitz, Lichthof
     const px = s * (fx + nx * 0.014);
     const pz = fz + nz * 0.014;
     t.add('toon', DEEP, sh.box, px, 2.02, pz, fl * 0.9, 0.62, 0.02, 0, s * fry, 0);
-    t.add('glow', RED, sh.box, s * (fx + nx * 0.03), 1.98, fz + nz * 0.03, fl * 0.7, 0.2, 0.02, 0, s * fry, s * 0.3);
-    t.add('glow', 0xffd9dc, sh.box, s * (fx + nx * 0.04), 1.98, fz + nz * 0.04, fl * 0.42, 0.06, 0.02, 0, s * fry, s * 0.3);
-    t.add('neon', RED, plane, s * (fx + nx * 0.1), 1.98, fz + nz * 0.1, 1.5, 1, 0.9, Math.PI / 2, 0, 0);
+    t.add('glow', 0xf4c45d, sh.box, s * (fx + nx * 0.03), 1.98, fz + nz * 0.03, fl * 0.6, 0.16, 0.02, 0, s * fry, 0);
+    t.add('glow', 0xfff3d6, sh.box, s * (fx + nx * 0.04), 1.98, fz + nz * 0.04, fl * 0.36, 0.06, 0.02, 0, s * fry, 0);
     t.add('toon', STEEL, sh.box, s * (fx + nx * 0.02), 1.0, fz + nz * 0.02, fl * 0.9, 0.5, 0.03, 0, s * fry, 0); // Ramm-Platte
     t.add('glow', 0xff6b6b, sh.box, s * 0.62, 1.05, -half - 0.01, 0.3, 0.1, 0.03); // Rücklicht
-    // Fledermaus-Finnen an den Dachkanten (außerhalb der Lauffläche), nach hinten gezogen
-    for (const z of [NOSE_Z - 0.5, -half + 1.2]) t.add('toon', DEEP, sh.cone, s * 0.93, CFG.ROOF_H + 0.22, z, 0.1, 0.7, 0.34, -0.5, 0, -s * 0.18, true);
   }
   t.add('toon', STEEL, sh.box, 0, 1.25, half + 0.01, 2 * TIP - 0.06, 1.7, 0.04); // Ramm-Klinge an der Bugspitze
   t.add('glow', RED, sh.box, 0, 1.25, half + 0.035, 0.06, 1.5, 0.02);
   t.add('toon', PLATE, sh.box, 0, 2.0, -half - 0.005, 1.5, 0.78, 0.02); // Heckklappe
   // Dach (Lauffläche): dunkle Platten mit blauen Leuchtkanten = sicherer Weg
   for (let i = 0; i < 6; i++) {
-    t.add('toon', 0x1c2740, sh.box, 0, CFG.ROOF_H + 0.005, -4.6 + i * 1.84, i === 5 ? 0.86 : 1.36, 0.03, 1.62);
+    t.add('toon', 0x3a4650, sh.box, 0, CFG.ROOF_H + 0.005, -4.6 + i * 1.84, i === 5 ? 0.86 : 1.36, 0.03, 1.62);
   }
   for (const s of [-1, 1]) t.add('glow', HB, sh.box, s * 0.72, CFG.ROOF_H + 0.012, SIDE_Z, 0.06, 0.03, SIDE_LEN - 0.4);
   // Roter Hover-Antrieb: Düsen + Schein auf dem Asphalt
-  for (const z of [-3.8, 0, 3.8]) t.add('glow', RED, sh.cyl, 0, hover - 0.06, z, 0.62, 0.08, 0.62);
-  t.add('glow', 0xffc2c7, sh.box, 0, hover - 0.02, 0, TV.w * 0.5, 0.05, TV.d - 2.8);
-  t.add('neon', RED, plane, 0, 0.04, 0, TV.w * 2.3, 1, TV.d + 2.4);
+  for (const z of [-3.8, 0, 3.8]) t.add('toon', DEEP, sh.cyl, 0, hover - 0.06, z, 0.62, 0.08, 0.62);
+  t.add('glow', 0x70d8d0, sh.box, 0, hover - 0.02, 0, TV.w * 0.4, 0.04, TV.d - 2.8); // Schwebe-Schiene
 
   // Nur entgegenkommend: rote Warnstreifen, Front-Chevrons, glühende Augen, Lichtkegel am Boden (Front = +z)
   const o = new PartBuilder();
   for (const s of [-1, 1]) o.add('glow', C.warnRed, sh.box, s * (TV.w / 2 + 0.03), 2.5, 0, 0.02, 0.1, TV.d - 1.4);
   for (let i = 0; i < 3; i++) {
     const y = 0.75 + i * 0.22;
-    for (const s of [-1, 1]) o.add('glow', 0xfde047, sh.box, s * 0.14, y - 0.1, half + 0.05, 0.32, 0.07, 0.02, 0, 0, s * 0.55);
+    for (const s of [-1, 1]) o.add('glow', YELLOW, sh.box, s * 0.14, y - 0.1, half + 0.05, 0.32, 0.07, 0.02, 0, 0, s * 0.55);
   }
-  for (const s of [-1, 1]) o.add('glow', 0xffffff, sh.box, s * (fx + nx * 0.05), 1.98, fz + nz * 0.05, fl * 0.5, 0.1, 0.02, 0, s * fry, s * 0.3);
-  o.add('glass', 0xff5a5a, plane, 0, 0.05, half + 3.4, TV.w * 0.9, 1, 6.4);
+  for (const s of [-1, 1]) o.add('glow', 0xffffff, sh.box, s * (fx + nx * 0.05), 1.98, fz + nz * 0.05, fl * 0.5, 0.1, 0.02, 0, s * fry, 0);
+  o.add('glass', 0xf4c45d, plane, 0, 0.05, half + 3.4, TV.w * 0.9, 1, 6.4);
 
   // ---- Rampe vor dem stehenden Zug: von (z = vorn + RAMP_LEN, y 0) bis (z = Hitbox-Front, y ROOF_H) ----
   const zTop = CFG.TRAIN.hit.d / 2;
@@ -2192,13 +2177,13 @@ function obstacleShared(): ObstacleShared {
   const onRamp = (u: number, v: number): [number, number] => [RH * (1 - u) + v * cs, zTop + RL * u + v * sn];
   const r = new PartBuilder(OUTLINE_W);
   let q = onRamp(0.5, -thick / 2);
-  r.add('toon', 0x24304a, sh.box, 0, q[0], q[1], 1.9, thick, slope, th, 0, 0, true); // Fahrbahn
+  r.add('toon', 0x46525c, sh.box, 0, q[0], q[1], 1.9, thick, slope, th, 0, 0, true); // Fahrbahn
   // Plattform oben (liegt auf dem Dach)
-  r.add('toon', 0x24304a, sh.box, 0, RH - 0.03, zTop - 0.5, 1.7, 0.06, 1.0, 0, 0, 0, true);
+  r.add('toon', 0x46525c, sh.box, 0, RH - 0.03, zTop - 0.5, 1.7, 0.06, 1.0, 0, 0, 0, true);
   // Leuchtende Seitenkanten
   for (const s of [-1, 1]) {
     q = onRamp(0.5, 0.04);
-    r.add('glow', C.laneBlue, sh.box, s * 0.92, q[0], q[1], 0.08, 0.08, slope, th);
+    r.add('glow', 0x70d8d0, sh.box, s * 0.92, q[0], q[1], 0.05, 0.06, slope, th);
   }
   // Pfeile (Chevrons) zeigen bergauf
   for (let i = 0; i < 4; i++) {
@@ -2206,14 +2191,14 @@ function obstacleShared(): ObstacleShared {
     for (const s of [-1, 1]) {
       const d = 0.17; // Arm-Mitte liegt etwas bergab
       q = onRamp(u + d / slope, 0.015);
-      r.add('glow', 0xfde047, sh.box, s * 0.22, q[0], q[1], 0.56, 0.03, 0.14, th, -s * 0.66, 0);
+      r.add('glow', YELLOW, sh.box, s * 0.22, q[0], q[1], 0.56, 0.03, 0.14, th, -s * 0.66, 0);
     }
   }
   // Stützen
   for (const u of [0.2, 0.45, 0.7]) {
     const y = RH * (1 - u) - thick;
     const z = zTop + RL * u;
-    for (const s of [-1, 1]) r.add('toon', METAL, sh.box, s * 0.7, y / 2, z, 0.14, y, 0.14, 0, 0, 0, true);
+    for (const s of [-1, 1]) r.add('toon', IRON, sh.box, s * 0.7, y / 2, z, 0.14, y, 0.14, 0, 0, 0, true);
   }
   // Warnschwelle unten
   r.add('toon', BLACK, sh.box, 0, 0.02, zTop + RL + 0.25, 1.9, 0.04, 0.5);
