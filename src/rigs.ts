@@ -6,7 +6,7 @@ import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
 import { CURVE, RIM, applyComic, applyCurve, comicGradient, pushBack } from './visuals/comicMaterial';
-import { armorTexture, irisTexture, noseTexture, streakTexture, tuftTexture, facadeTexture, plateTexture, furBumpTexture, furTexture, shortFurBumpTexture, shortFurTexture, strandBumpTexture, strandTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
+import { hairCardTexture, armorTexture, irisTexture, noseTexture, streakTexture, tuftTexture, facadeTexture, plateTexture, furBumpTexture, furTexture, shortFurBumpTexture, shortFurTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
 
 export { CURVE, applyCurve };
 
@@ -778,10 +778,10 @@ function buildBali(): VisualRig {
     shade: 0xdc9c7c,
   });
   // geformte Spiral-Locken: Strähnen laufen die Locke entlang
-  const strandMap = strandTexture();
-  const strandBump = strandBumpTexture();
+  const strandMap = hairCardTexture();
   strandMap.wrapS = THREE.ClampToEdgeWrapping; // Verlauf Spitze -> Ansatz läuft genau einmal die Locke entlang
-  const hair = applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: strandMap, bumpMap: strandBump, bumpScale: 0.6 }), {
+  // Einzelhaare sind in der Karte ausgestanzt (alphaTest) -> feine, ausgefranste Spitzen statt glatter Schläuche
+  const hair = applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: strandMap, alphaTest: 0.4, side: THREE.DoubleSide }), {
     ...rim,
     rimStrength: 0.26,
     spec: 0xfff0d0,
@@ -953,7 +953,7 @@ function buildBali(): VisualRig {
    * Flache, runde Strähne entlang einer Mittellinie. t = 0 Ansatz, t = 1 Spitze; `up(t)` zeigt vom Körper weg.
    * Am Ansatz schmal, im ersten Drittel am breitesten, zur Spitze weich auslaufend. UV: u = 0 Spitze, u = 1 Ansatz.
    */
-  const ribbon = (line: (t: number, o: THREE.Vector3) => void, up: (t: number, p: THREE.Vector3, o: THREE.Vector3) => void, seg: number, rad: number, wide: number, flat: number): THREE.BufferGeometry => {
+  const ribbon = (line: (t: number, o: THREE.Vector3) => void, up: (t: number, p: THREE.Vector3, o: THREE.Vector3) => void, seg: number, rad: number, wide: number, flat: number, uLo = 0): THREE.BufferGeometry => {
     const pos: number[] = [];
     const nor: number[] = [];
     const uv: number[] = [];
@@ -973,7 +973,7 @@ function buildBali(): VisualRig {
       up(t, c, U);
       U.addScaledVector(T, -U.dot(T)).normalize();
       S.crossVectors(T, U);
-      const f = (0.55 + 0.45 * hss(0, 0.3, t)) * Math.pow(Math.max(0, 1 - Math.pow(t, 2.2)), 0.7);
+      const f = (0.55 + 0.45 * hss(0, 0.3, t)) * Math.pow(Math.max(0, 1 - Math.pow(t, 3)), 0.5);
       const w = wide * f;
       const h = wide * flat * f;
       for (let j = 0; j <= rad; j++) {
@@ -986,7 +986,7 @@ function buildBali(): VisualRig {
         const nz = S.z * ca * flat + U.z * sa;
         const nl = Math.hypot(nx, ny, nz) || 1;
         nor.push(nx / nl, ny / nl, nz / nl);
-        uv.push(1 - t, j / rad);
+        uv.push(uLo + (1 - uLo) * (1 - t), j / rad);
       }
     }
     const W = rad + 1;
@@ -1012,37 +1012,40 @@ function buildBali(): VisualRig {
   // (Polster: Kugel um (0, LOCK_CY, 0) mit Radius LOCK_R im Raum der Locke, +y = nach außen).
   const LOCK_CY = -0.346;
   const LOCK_R = 0.8;
-  const mkWaves = (v: number, seg: number, rad: number, wide: number, count: number): THREE.BufferGeometry => {
+  const mkWaves = (v: number, seg: number, rad: number, wide: number, count: number, fly: number): THREE.BufferGeometry => {
     const parts: THREE.BufferGeometry[] = [];
-    for (let k = 0; k < count; k++) {
+    for (let k = 0; k < count + fly; k++) {
       const s = v * 13.7 + k * 5.1;
+      const thin = k >= count; // feines Einzelhaar, das sich aus der Locke löst (flauschiger Rand)
       // Strähnen liegen nebeneinander und laufen in einer gemeinsamen Welle über das Polster: Ansatz auf der einen
       // Seite, Schwung über die Kuppe, Spitze rollt auf der anderen Seite leicht ein
-      const off = (k - (count - 1) / 2) * 0.62 + (hrnd(s) - 0.5) * 0.2;
-      const a0 = -1.25 + hrnd(s + 1) * 0.35;
-      const a1 = 1.2 + hrnd(s + 4) * 0.5;
-      const wav = 0.2 + hrnd(s + 2) * 0.12;
-      const wph = v * 1.9 + hrnd(s + 3) * 0.8; // Nachbarn schwingen fast gleich -> eine Welle, kein Durcheinander
+      const off = thin ? (hrnd(s) - 0.5) * 1.5 : (k - (count - 1) / 2) * (2.0 / count) + (hrnd(s) - 0.5) * 0.2;
+      const a0 = -1.25 + hrnd(s + 1) * 0.5;
+      const a1 = 1.1 + hrnd(s + 4) * 0.65;
+      const wav = thin ? 0.3 + hrnd(s + 2) * 0.2 : 0.2 + hrnd(s + 2) * 0.12;
+      const wph = v * 1.9 + hrnd(s + 3) * (thin ? 3 : 0.8); // Nachbarn schwingen fast gleich -> eine Welle
+      const lift = thin ? 0.1 + hrnd(s + 6) * 0.14 : (k % 2) * 0.05 + hrnd(s + 6) * 0.03; // zwei Lagen übereinander
       parts.push(
         ribbon(
           (t, o) => {
             const al = a0 + (a1 - a0) * t;
             const be = off * (1 - 0.25 * t) + wav * Math.sin(t * 6.4 + wph);
-            const rr = LOCK_R * (1 + 0.1 * Math.sin(t * Math.PI)) + 0.1 * t * t * t;
+            const rr = LOCK_R * (1 + 0.1 * Math.sin(t * Math.PI)) + 0.1 * t * t * t + lift * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5);
             o.set(Math.sin(be) * rr, LOCK_CY + Math.cos(be) * Math.cos(al) * rr, Math.cos(be) * Math.sin(al) * rr);
           },
           (_t, p, o) => o.set(p.x, p.y - LOCK_CY, p.z),
-          seg,
-          rad,
-          wide * (0.85 + hrnd(s + 5) * 0.3),
-          0.5,
+          thin ? Math.max(4, seg - 2) : seg,
+          thin ? 3 : rad,
+          thin ? 0.03 : wide * (0.85 + hrnd(s + 5) * 0.3),
+          thin ? 0.9 : 0.45,
+          thin ? 0.68 : 0,
         ),
       );
     }
     return mergeAll(parts);
   };
-  const snailGeos = [0, 1, 2, 3, 4, 5].map((v) => mkWaves(v, 10, 5, 0.33, 3));
-  const snailLite = [0, 1, 2, 3, 4, 5].map((v) => mkWaves(v, 5, 3, 0.35, 3)); // Fern-Stufe
+  const snailGeos = [0, 1, 2, 3, 4, 5].map((v) => mkWaves(v, 8, 4, 0.25, 5, 4));
+  const snailLite = [0, 1, 2, 3, 4, 5].map((v) => mkWaves(v, 4, 3, 0.36, 3, 0)); // Fern-Stufe
   // lose Locke: kurzer Bogen, der sich an der Spitze einrollt (lockert die Silhouette auf). y von -0.75 bis ~0.5
   const mkHook = (v: number, seg: number, rad: number): THREE.BufferGeometry =>
     ribbon(
@@ -1059,21 +1062,25 @@ function buildBali(): VisualRig {
   const ringletGeos = [0, 1].map((v) => mkHook(v, 9, 5));
   const ringletLite = [0, 1].map((v) => mkHook(v, 4, 3));
   // lange Strähne (hängt an den Ohren herab): sanfte Welle, Spitze dreht leicht ein. y von +4.5 (Ansatz) bis -4.5 (Spitze)
-  const mkLong = (v: number, seg: number, rad: number): THREE.BufferGeometry =>
-    ribbon(
-      (t, o) => {
-        const a = t * (6.2 + v * 1.6) + v * 2;
-        const amp = 0.25 + 0.5 * t;
-        o.set(Math.sin(a) * amp, 4.5 - 9 * t + 0.6 * t * t * t, Math.cos(a * 0.5) * amp * 0.5 + 0.9 * t * t * t);
-      },
-      (_t, _p, o) => o.set(0, 0, 1),
-      seg,
-      rad,
-      0.95,
-      0.5,
+  const mkLong = (v: number, seg: number, rad: number, n: number): THREE.BufferGeometry =>
+    mergeAll(
+      [0, 1, 2].slice(0, n).map((k) =>
+        ribbon(
+          (t, o) => {
+            const a = t * (6.2 + v * 1.6) + v * 2 + k * 0.5;
+            const amp = 0.25 + 0.5 * t;
+            o.set(Math.sin(a) * amp + (k - 1) * 0.45 * (1 - 0.5 * t), 4.5 - (9 - k * 0.9) * t + 0.6 * t * t * t, Math.cos(a * 0.5) * amp * 0.5 + 0.9 * t * t * t + (k % 2) * 0.25);
+          },
+          (_t, _p, o) => o.set(0, 0, 1),
+          seg,
+          rad,
+          n > 1 ? 0.6 : 0.95,
+          0.45,
+        ),
+      ),
     );
-  const corkGeos = [0, 1].map((v) => mkLong(v, 14, 5));
-  const corkLite = [0, 1].map((v) => mkLong(v, 6, 3));
+  const corkGeos = [0, 1].map((v) => mkLong(v, 14, 4, 3));
+  const corkLite = [0, 1].map((v) => mkLong(v, 6, 3, 1));
   // Fellbüschel fürs Gesicht: kurzes, spitz zulaufendes Blatt (Ansatz bei y = 0, Spitze bei y = 1)
   const tuftGeo = new THREE.LatheGeometry([V2(0.5, 0), V2(1, 0.28), V2(0.72, 0.66), V2(0, 1)], 4);
   // Iris: Kugelkappe mit Blick nach -z, Textur von vorn aufgelegt

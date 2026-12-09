@@ -318,44 +318,54 @@ export function noseTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Haarsträhnen entlang einer Locke: feine helle und dunkle Linien in x-Richtung (u läuft die Locke entlang). */
-function strands(g: CanvasRenderingContext2D, w: number, h: number, dark: string, light: string): void {
-  seed = 9191;
-  for (let i = 0; i < 26; i++) {
-    const y = rnd() * h;
-    const th = rr(1, 3.2);
-    g.fillStyle = i % 3 === 0 ? light : dark;
-    for (const oy of [0, -h, h]) {
-      g.beginPath();
-      g.moveTo(0, y + oy);
-      for (let x = 0; x <= w; x += 8) g.lineTo(x, y + oy + Math.sin((x / w) * Math.PI * 2 * 2 + i) * 1.5);
-      for (let x = w; x >= 0; x -= 8) g.lineTo(x, y + oy + th + Math.sin((x / w) * Math.PI * 2 * 2 + i) * 1.5);
-      g.fill();
+/**
+ * Haar-Karte: viele einzelne, feine Haare laufen vom Ansatz (u = 1) zur Spitze (u = 0) und enden unterschiedlich früh.
+ * Zwischen den Haaren ist die Karte durchsichtig -> die Strähne franst zur Spitze in Einzelhaare aus.
+ */
+export function hairCardTexture(): THREE.CanvasTexture {
+  return make('hairCard', 256, 128, true, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const tip = [255, 244, 222];
+    const mid = [232, 196, 152];
+    const root = [178, 124, 80];
+    const col = (x: number, l: number, a: number): string => {
+      const t = x / w;
+      const k = t < 0.55 ? t / 0.55 : (t - 0.55) / 0.45;
+      const c0 = t < 0.55 ? tip : mid;
+      const c1 = t < 0.55 ? mid : root;
+      const ch = (i: number): number => Math.round(Math.max(0, Math.min(255, (c0[i] + (c1[i] - c0[i]) * k) * l)));
+      return `rgba(${ch(0)},${ch(1)},${ch(2)},${a})`;
+    };
+    // dichter Ansatz: deckt das Fell darunter ab, läuft zur Mitte hin aus
+    for (let x = 0; x < w; x += 4) {
+      const a = Math.max(0, Math.min(1, (x / w - 0.45) / 0.2));
+      if (a <= 0) continue;
+      g.fillStyle = col(x, 0.88, a);
+      g.fillRect(x, 0, 4, h);
     }
-  }
-}
-
-/** Locken-Strähnen (Farbkarte zum Multiplizieren) für die geformten Spiral-Locken. */
-export function strandTexture(): THREE.CanvasTexture {
-  return make('strand', 128, 64, true, (g, w, h) => {
-    // Verlauf entlang der Locke: Spitze (u = 0) hell-golden, Ansatz (u = 1) dunkel -> jede Locke hat Tiefe
-    const gr = g.createLinearGradient(0, 0, w, 0);
-    gr.addColorStop(0, '#FFF8E6');
-    gr.addColorStop(0.3, '#F6E2C2');
-    gr.addColorStop(0.7, '#D2A679');
-    gr.addColorStop(1, '#9A6A44');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, w, h);
-    strands(g, w, h, 'rgba(120,74,44,0.3)', 'rgba(255,252,240,0.6)');
-  });
-}
-
-/** Höhenkarte zu `strandTexture`. */
-export function strandBumpTexture(): THREE.CanvasTexture {
-  return make('strandBump', 128, 64, false, (g, w, h) => {
-    g.fillStyle = '#808080';
-    g.fillRect(0, 0, w, h);
-    strands(g, w, h, 'rgba(20,20,20,0.85)', 'rgba(250,250,250,0.9)');
+    // Einzelhaare
+    g.lineCap = 'round';
+    for (let i = 0; i < 230; i++) {
+      const y0 = rnd() * h;
+      const end = w * Math.pow(rnd(), 1.6) * 0.6; // viele reichen fast bis zur Spitze, einige enden früh
+      const l = rr(0.84, 1.13);
+      const amp = rr(0.6, 2.4);
+      const ph = rnd() * 6.28;
+      const fr = rr(0.02, 0.05);
+      const lw = rr(1, 2.3);
+      for (const oy of [0, -h, h]) {
+        if (oy && (y0 + oy < -6 || y0 + oy > h + 6)) continue;
+        for (let x = w; x > end; x -= 12) {
+          const x1 = Math.max(end, x - 12);
+          g.strokeStyle = col(x, l, 1);
+          g.lineWidth = x1 - end < 30 ? lw * 0.55 : lw;
+          g.beginPath();
+          g.moveTo(x, y0 + oy + Math.sin(x * fr + ph) * amp);
+          g.lineTo(x1, y0 + oy + Math.sin(x1 * fr + ph) * amp);
+          g.stroke();
+        }
+      }
+    }
   });
 }
 
@@ -635,12 +645,11 @@ export function initTextures(maxAnisotropy: number): void {
   facadeTexture();
   furTexture();
   furBumpTexture();
-  strandTexture();
+  hairCardTexture();
   irisTexture();
   noseTexture();
   streakTexture();
   tuftTexture();
-  strandBumpTexture();
   shortFurTexture();
   shortFurBumpTexture();
   plateTexture();
