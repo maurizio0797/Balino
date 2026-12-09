@@ -1650,13 +1650,13 @@ function buildBali(): VisualRig {
 
   // Schopf: rundes Lockenvolumen auf dem Kopf (eigene Gruppe, wippt sparsam nach); die Stirn bleibt frei
   const tuft = group(head, 0, 0.09, 0.02);
-  b.add(sh.sphere, fur, 0, 0.065, 0.005, 0.128, 0.092, 0.13, 0, 0, 0, false, DEEP);
-  fluff(0, 0.065, 0.005, 0.145, 0.108, 0.148, 120, 0.028, 0.042, (_x, y, z) => y < 0.0 || (z < -0.08 && y < 0.03));
+  b.add(sh.sphere, fur, 0, 0.04, 0.005, 0.128, 0.068, 0.13, 0, 0, 0, false, DEEP);
+  fluff(0, 0.04, 0.005, 0.145, 0.082, 0.148, 104, 0.028, 0.042, (_x, y, z) => y < 0.0 || (z < -0.08 && y < 0.03));
   // lose Korkenzieher-Strähnen fallen seitlich und hinten aus dem Schopf
   for (let k = 0; k < 9; k++) {
     const th = 0.35 + (k / 8) * (Math.PI - 0.7); // hinterer Halbkreis (z > 0), Stirn bleibt frei
     const h = rnd01(k * 5.3 + 2);
-    cork(Math.cos(th) * 0.15, 0.05 + h * 0.03, 0.01 + Math.sin(th) * 0.15, 0.085 + h * 0.05, 0.017, k % 2 ? F5 : F4);
+    cork(Math.cos(th) * 0.15, 0.035 + h * 0.025, 0.01 + Math.sin(th) * 0.15, 0.085 + h * 0.05, 0.017, k % 2 ? F5 : F4);
   }
   b.build(tuft);
 
