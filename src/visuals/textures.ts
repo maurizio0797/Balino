@@ -428,8 +428,8 @@ export function furTexture(): THREE.CanvasTexture {
   return make('fur', 512, 512, true, (g, w, h) => {
     g.fillStyle = '#F0E3D4';
     g.fillRect(0, 0, w, h);
-    ringlets(g, w, h, 'rgba(150,104,74,0.5)', 'rgba(255,246,232,0.85)', 'rgba(255,255,255,0.95)');
-    grain(g, w, h, 3);
+    // ruhig gehalten: die Lockenform kommt aus der Geometrie, die Karte deutet nur feine Kräusel an
+    ringlets(g, w, h, 'rgba(150,104,74,0.2)', 'rgba(255,246,232,0.3)', 'rgba(255,255,255,0.22)');
   });
 }
 
