@@ -1090,7 +1090,7 @@ function buildBali(): VisualRig {
     ];
     for (let k = 0; k < 4; k++) limb(b, org.cap, lineMat, sx * M[k][0], M[k][1], M[k][2], sx * M[k + 1][0], M[k + 1][1], M[k + 1][2], 0.0028 - k * 0.0003, false);
     // Braue: kleines helles Fellpolster über dem Auge (keine Comic-Striche)
-    short(sx * 0.056, 0.064, -0.11, 0.032, 0.013, 0.022, F_LIGHT, 0.2, sx * 0.22);
+    short(sx * 0.058, 0.071, -0.108, 0.03, 0.012, 0.02, F_LIGHT, 0.1, sx * -0.14); // außen leicht tiefer = freundlich
   }
   b.build(head);
 
@@ -1101,11 +1101,11 @@ function buildBali(): VisualRig {
   const eyes = group(head, 0, EYE_Y, 0);
   for (const sx of [-1, 1]) {
     const ex = sx * EYE_X;
-    b.add(sh.sphere, lineMat, ex, 0, EYE_Z + 0.008, 0.035, 0.032, 0.02, 0, 0, sx * -0.12, false); // dunkler Lidrand
+    b.add(sh.sphere, lineMat, ex, 0, EYE_Z + 0.009, 0.034, 0.033, 0.02, 0, 0, 0, false); // dunkler Lidrand
     b.add(sh.sphere, black, ex, 0, EYE_Z, 0.03, 0.029, 0.024, 0, 0, 0, false);
     b.add(irisGeo, irisMat, ex, 0, EYE_Z, 0.0305, 0.0295, 0.0252, 0, 0, 0, false);
-    b.add(sh.sphere, glint, ex + 0.009, 0.01, EYE_Z - 0.0225, 0.0075, 0.0075, 0.004, 0, 0, 0, false);
-    short(ex, 0.027, EYE_Z + 0.002, 0.038, 0.014, 0.026, 0xd49552, 0.25, sx * -0.2); // Oberlid: außen etwas tiefer
+    b.add(sh.sphere, glint, ex + 0.009, 0.012, EYE_Z - 0.0225, 0.009, 0.009, 0.004, 0, 0, 0, false);
+    short(ex, 0.031, EYE_Z + 0.006, 0.036, 0.01, 0.022, 0xd49552, 0.1, sx * -0.14); // Oberlid: außen etwas tiefer
     short(ex, -0.028, EYE_Z + 0.004, 0.034, 0.01, 0.024, 0xe0a868, -0.2, sx * 0.1); // Unterlid
   }
   b.build(eyes);
