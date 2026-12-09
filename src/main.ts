@@ -82,6 +82,7 @@ import {
   showGameOver,
   wipe,
   wiping,
+  modalOpen,
 } from './ui';
 import { getSave, type SuitId, type UpgradeId, type GadgetId } from './save';
 import {
@@ -790,7 +791,7 @@ function gameOver(): void {
 }
 
 function onMeta(k: MetaKey): void {
-  if (wiping()) return;
+  if (wiping() || modalOpen()) return;
   if (k === 'shield') return tryEmergencyShield();
   if (k === 'headstart') return tryHeadstart();
   switch (state) {

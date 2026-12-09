@@ -32,6 +32,8 @@ export interface SaveV2 {
   gadgets: Record<GadgetId, number>;
   missions: { setIndex: number; slots: MissionSlot[]; multiplier: number };
   settings: { mute: boolean; vibrate: boolean };
+  /** Tägliche Belohnung: letzter abgeholter Kalendertag (-1 = nie), Zahl der Abholungen */
+  daily: { last: number; count: number };
   stats: { runs: number; totalDist: number; totalBlitz: number };
 }
 
@@ -139,6 +141,7 @@ export function defaultSave(): SaveV2 {
     gadgets: { emergencyShield: 0, headstart: 0 },
     missions: { setIndex: 0, slots: makeSlots(0), multiplier: 1 },
     settings: { mute: false, vibrate: true },
+    daily: { last: -1, count: 0 },
     stats: { runs: 0, totalDist: 0, totalBlitz: 0 },
   };
 }
@@ -202,6 +205,10 @@ export function repairSave(raw: unknown): SaveV2 {
   const se = sub(o, 'settings');
   d.settings.mute = typeof se.mute === 'boolean' ? se.mute : false;
   d.settings.vibrate = typeof se.vibrate === 'boolean' ? se.vibrate : true;
+
+  const da = sub(o, 'daily');
+  d.daily.last = int(da.last, -1, -1);
+  d.daily.count = int(da.count, 0, 0);
 
   const st = sub(o, 'stats');
   d.stats.runs = int(st.runs, 0, 0);

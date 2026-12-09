@@ -1464,7 +1464,7 @@ body {
 
 /* ---- Rekord-Zeile im HUD, Ansporn im Game Over ---- */
 .hud-rec { margin-top: 2px; font-size: 0.62em; letter-spacing: 0.06em; color: rgba(243, 231, 208, 0.78); white-space: nowrap; }
-.hud-rec.on { color: #ffc93c; animation: bestPulse 0.5s ease-in-out infinite alternate; }
+.hud-rec.on { color: #ffc93c; animation: softPulse 0.5s ease-in-out infinite alternate; }
 .over-hints { display: flex; flex-direction: column; gap: 5px; }
 .over-hints:empty { display: none; }
 .over-hint { text-align: center; font-size: 0.74em; color: rgba(243, 231, 208, 0.85); }
@@ -1477,4 +1477,24 @@ body {
 .over-goal-t i { font-style: normal; color: #ffc93c; font-weight: 900; }
 .over-goal-t .bolt { width: 0.85em; height: 0.85em; vertical-align: -0.08em; fill: #ffc93c; }
 .over-goal.ready { background: rgba(233, 184, 79, 0.2); border-color: rgba(233, 184, 79, 0.6); }
-.over-panel .btn-half.glow { border-color: #e9b84f; color: #ffe9a8; animation: bestPulse 0.6s ease-in-out infinite alternate; }
+.over-panel .btn-half.glow { border-color: #e9b84f; color: #ffe9a8; animation: softPulse 0.6s ease-in-out infinite alternate; }
+
+/* ---- Tägliche Belohnung ---- */
+.scr-daily { pointer-events: auto; background: rgba(21, 15, 12, 0.7); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); z-index: 8; }
+.daily-panel { left: 5%; right: 5%; top: 50%; transform: translateY(-50%); padding: 1.1em 0.9em 1em; display: flex; flex-direction: column; gap: 0.8em; pointer-events: auto; }
+.daily-title { font-size: 1.9em; margin: 0; color: #ffc93c; -webkit-text-stroke: 0; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); }
+.daily-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.daily-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 4.2em; padding: 4px 2px; border-radius: 12px; background: rgba(243, 231, 208, 0.07); border: 1px solid rgba(243, 231, 208, 0.13); color: rgba(243, 231, 208, 0.7); }
+.daily-tile:last-child { grid-column: span 2; background: rgba(233, 184, 79, 0.12); }
+.daily-tile small { font-size: 0.56em; letter-spacing: 0.1em; }
+.daily-tile b { font-size: 0.95em; color: var(--cream); display: flex; align-items: center; gap: 2px; }
+.daily-tile .bolt { width: 0.8em; height: 0.8em; fill: #ffc93c; }
+.daily-tile.got { opacity: 0.5; }
+.daily-tile.got b { color: #a9c97a; }
+.daily-tile.now { border: 2px solid #ffc93c; background: rgba(233, 184, 79, 0.22); color: #ffe9a8; animation: softPulse 0.6s ease-in-out infinite alternate; }
+.daily-tile.now.got { animation: none; opacity: 1; }
+.daily-extra { font-size: 0.56em; color: #8fd3ff; }
+.daily-note { text-align: center; font-size: 0.7em; line-height: 1.35; color: rgba(243, 231, 208, 0.75); min-height: 2.7em; }
+.daily-go { position: static; width: 100%; }
+.daily-tile.flash { animation: flash 0.5s ease-out; }
+@keyframes softPulse { from { transform: scale(1); } to { transform: scale(1.045); } }

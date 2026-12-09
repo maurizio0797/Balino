@@ -9,6 +9,7 @@ import * as economy from './economy';
 import * as missions from './missions';
 import { sfx, setMuted } from './audio';
 import { buzz, canBuzz } from './haptics';
+import { claimDaily, dailyState, DAILY_REWARDS, DAILY_BONUS_DAY } from './daily';
 
 export interface UiHandlers {
   play(): void;
@@ -464,6 +465,66 @@ function renderMenu(): void {
     menuMis.style.display = '';
   } else menuMis.style.display = 'none';
   syncWallet();
+  showDailyIfDue();
+}
+
+// =====================================================================
+// Tägliche Belohnung (Fenster über dem Menü)
+// =====================================================================
+let dailyScr: HTMLDivElement;
+let dailyBox: HTMLDivElement;
+let dailyOpen = false;
+
+/** Ein Fenster liegt über dem Menü: Start per Taste ist gesperrt. */
+export function modalOpen(): boolean {
+  return dailyOpen;
+}
+
+function buildDaily(): void {
+  dailyScr = screen('scr-daily');
+  dailyScr.dataset.ui = '1';
+  dailyBox = panel('daily-panel');
+  dailyScr.append(dailyBox);
+}
+
+function closeDaily(): void {
+  dailyOpen = false;
+  dailyScr.style.display = 'none';
+}
+
+/** Zeigt das Fenster, wenn heute noch nichts abgeholt wurde. */
+function showDailyIfDue(): void {
+  const st = dailyState();
+  if (!st.available || dailyOpen) return;
+  dailyOpen = true;
+  dailyBox.textContent = '';
+  const grid = el('div', 'daily-grid');
+  const tiles: HTMLDivElement[] = [];
+  for (let i = 0; i < DAILY_REWARDS.length; i++) {
+    const t = el('div', 'daily-tile' + (i < st.index ? ' got' : i === st.index ? ' now' : ''));
+    t.append(el('small', '', 'TAG ' + (i + 1)));
+    const v = el('b');
+    v.innerHTML = (i < st.index ? '&#10003;' : '+' + DAILY_REWARDS[i]) + (i < st.index ? '' : BOLT);
+    t.append(v);
+    if (i === DAILY_BONUS_DAY) t.append(el('span', 'daily-extra', '+ Schild'));
+    tiles.push(t);
+    grid.append(t);
+  }
+  const go = btn('btn-play daily-go', '<span>ABHOLEN</span>', () => {
+    const r = claimDaily();
+    if (!r.ok) return closeDaily();
+    sfx('reward');
+    buzz('reward');
+    pulse(tiles[r.index], 'flash');
+    tiles[r.index].classList.add('got');
+    syncWallet(true);
+    go.style.visibility = 'hidden';
+    note.textContent = 'Bis morgen – dann wartet Tag ' + (((r.index + 1) % DAILY_REWARDS.length) + 1) + '!';
+    setTimeout(closeDaily, 1100);
+  }, false);
+  const note = el('div', 'daily-note', 'Jeden Tag ein Geschenk. Verpasst du einen Tag, geht es einfach weiter.');
+  dailyBox.append(el('div', 'big-title daily-title', 'TAGES-BONUS'), grid, note, go);
+  dailyScr.style.display = '';
 }
 
 // =====================================================================
@@ -852,6 +913,7 @@ export function showScreen(s: GameState): void {
   const prev = shown;
   shown = s;
   menuScr.style.display = s === 'MENU' ? '' : 'none';
+  if (s !== 'MENU' && dailyOpen) closeDaily();
   shopScr.style.display = s === 'SHOP' ? '' : 'none';
   misScr.style.display = s === 'MISSIONS' ? '' : 'none';
   pauseScr.style.display = s === 'PAUSED' ? '' : 'none';
@@ -880,6 +942,7 @@ export function initUI(root: HTMLElement, handlers: UiHandlers): void {
   buildMissions();
   buildPause();
   buildOver();
+  buildDaily();
   wipeEl = el('div', 'wipe');
   wipeEl.style.display = 'none';
   wipeEl.dataset.ui = '1';
