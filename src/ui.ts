@@ -79,6 +79,15 @@ const SND_ON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M3 9h4l5-4v14l-5-4H3z"/><path class="s" d="M16 8.5a5 5 0 0 1 0 7M18.8 5.8a9 9 0 0 1 0 12.4"/></svg>';
 const SND_OFF =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M3 9h4l5-4v14l-5-4H3z"/><path class="s" d="m16 9 6 6m0-6-6 6"/></svg>';
+const PLAY_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>';
+const BAG_ICO =
+  '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7V6a4 4 0 0 1 8 0v1h2.2a1 1 0 0 1 1 .9l1 11A2 2 0 0 1 18.2 21H5.8a2 2 0 0 1-2-2.1l1-11a1 1 0 0 1 1-.9zm2 0h4V6a2 2 0 0 0-4 0z"/></svg>';
+const TARGET_ICO =
+  '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3.2a6.8 6.8 0 1 1 0 13.6 6.8 6.8 0 0 1 0-13.6zm0 3.3a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>';
+const RESTART_ICO =
+  '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 7.75 10h-2.6A5.5 5.5 0 1 1 12 6.5c1.5 0 2.87.6 3.87 1.6L13 11h8V3l-3.35 3.35A7.97 7.97 0 0 0 12 4z"/></svg>';
+const HOME_ICO =
+  '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 11.2h2.7V20a1 1 0 0 0 1 1h4.3v-6h3v6h4.3a1 1 0 0 0 1-1v-8.8h2.7z"/></svg>';
 const PAUSE_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 const SHIELD_ICO =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>';
@@ -354,6 +363,7 @@ let menuScr: HTMLDivElement;
 let menuMult: HTMLSpanElement;
 let menuBest: HTMLSpanElement;
 let menuDot: HTMLSpanElement;
+let menuMis: HTMLButtonElement;
 
 function buildMenu(): void {
   menuScr = screen('scr-menu');
@@ -369,19 +379,21 @@ function buildMenu(): void {
   bar.append(wallet(), mult, best, el('div', 'grow'), muteBtn(false));
 
   const logo = el('div', 'logo');
-  logo.innerHTML = '<span class="logo-burst"></span><span class="logo-a">BALI</span><span class="logo-b">RUN</span>';
-  const tag = el('div', 'logo-tag', 'Sprinte. Sammle. Entkomme!');
-  logo.append(tag);
+  logo.innerHTML =
+    '<span class="logo-glow"></span><span class="logo-a">BALI</span><span class="logo-b"><i></i>RUN<i></i></span>';
+  logo.append(el('div', 'logo-tag', 'Sprinte · Sammle · Entkomme'));
 
-  const row = el('div', 'menu-row');
-  const shop = btn('btn-side btn-blue', '<b>SHOP</b>', () => H.shop());
-  const play = btn('btn-play', 'SPIELEN', () => H.play());
-  const mis = btn('btn-side btn-pink', '<b>MISSIONEN</b>', () => H.missions());
+  const dock = el('div', 'menu-dock');
+  menuMis = btn('menu-mis', '', () => H.missions());
+  const play = btn('btn-play', PLAY_ICO + '<span>SPIELEN</span>', () => H.play());
+  const tiles = el('div', 'menu-tiles');
+  const shop = btn('menu-tile tile-shop', '<i>' + BAG_ICO + '</i><span>SHOP</span>', () => H.shop());
+  const mis = btn('menu-tile tile-mis', '<i>' + TARGET_ICO + '</i><span>MISSIONEN</span>', () => H.missions());
   menuDot = el('span', 'dot');
   mis.append(menuDot);
-  row.append(shop, play, mis);
-  const hint = el('div', 'menu-hint', 'Space / Enter = Spielen');
-  menuScr.append(el('div', 'menu-shade'), bar, logo, row, hint);
+  tiles.append(shop, mis);
+  dock.append(menuMis, play, tiles);
+  menuScr.append(el('div', 'menu-shade'), bar, logo, dock);
 }
 
 function renderMenu(): void {
@@ -391,6 +403,21 @@ function renderMenu(): void {
   const open = d.missions.slots.filter((s) => !s.done).length;
   menuDot.textContent = String(open);
   menuDot.style.display = open > 0 ? '' : 'none';
+  // Vorschau der nächsten offenen Mission
+  const list = missions.activeMissions();
+  const m = list.find((x) => !x.done) ?? list[0];
+  if (m) {
+    const pct = Math.round((100 * Math.min(m.progress, m.target)) / Math.max(1, m.target));
+    menuMis.innerHTML =
+      '<span class="mm-main"><small>NÄCHSTE MISSION</small><b></b><span class="mm-track"><span style="width:' +
+      pct +
+      '%"></span></span></span><span class="mm-rew">+' +
+      missions.MISSION_REWARD +
+      BOLT +
+      '</span>';
+    (menuMis.querySelector('b') as HTMLElement).textContent = m.text;
+    menuMis.style.display = '';
+  } else menuMis.style.display = 'none';
   syncWallet();
 }
 
@@ -646,16 +673,32 @@ let pauseScr: HTMLDivElement;
 let overScr: HTMLDivElement;
 let overBox: HTMLDivElement;
 
+let pauseStats: HTMLDivElement;
+
 function buildPause(): void {
   pauseScr = screen('scr-pause');
   const p = panel('pause-panel');
-  p.append(
-    el('div', 'big-title', 'PAUSE'),
-    btn('btn-wide btn-yellow', 'WEITER', () => H.resume()),
-    btn('btn-wide btn-blue', 'NEUSTART', () => H.restart()),
-    btn('btn-wide btn-white', 'MENÜ', () => H.menu()),
+  const head = el('div', 'pause-head');
+  head.innerHTML = '<i>' + PAUSE_ICO + '</i><span>PAUSE</span>';
+  pauseStats = el('div', 'pause-stats');
+  const row = el('div', 'pause-row');
+  row.append(
+    btn('pause-sec', RESTART_ICO + '<span>NEUSTART</span>', () => H.restart()),
+    btn('pause-sec', HOME_ICO + '<span>MENÜ</span>', () => H.menu()),
   );
+  p.append(head, pauseStats, btn('btn-play pause-go', PLAY_ICO + '<span>WEITER</span>', () => H.resume()), row);
   pauseScr.append(p);
+}
+
+function renderPause(): void {
+  pauseStats.innerHTML =
+    '<div><small>SCORE</small><b>' +
+    Math.max(0, lastScore) +
+    '</b></div><div><small>DISTANZ</small><b>' +
+    Math.max(0, lastDist) +
+    ' m</b></div><div><small>BLITZE</small><b>' +
+    Math.max(0, lastCoins) +
+    '</b></div>';
 }
 
 function buildOver(): void {
@@ -735,6 +778,7 @@ export function showScreen(s: GameState): void {
   shopScr.style.display = s === 'SHOP' ? '' : 'none';
   misScr.style.display = s === 'MISSIONS' ? '' : 'none';
   pauseScr.style.display = s === 'PAUSED' ? '' : 'none';
+  if (s === 'PAUSED') renderPause();
   overScr.style.display = s === 'GAME_OVER' ? '' : 'none';
   setHudVisible(s === 'PLAYING' || s === 'PAUSED');
   if (s !== 'PLAYING') setHeadstart(0);
