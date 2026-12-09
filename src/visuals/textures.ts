@@ -171,46 +171,69 @@ export function facadeTexture(): THREE.CanvasTexture {
   });
 }
 
-function curls(g: CanvasRenderingContext2D, w: number, h: number, n: number, tones: readonly string[], lw: number): void {
+/**
+ * Pudel-Locken: jede Locke ist eine kleine Spirale aus dunkler Furche und hellem Grat.
+ * `tone` liefert je Locke [Furche, Grat]; gleiche Saat -> Farb- und Bump-Karte decken sich.
+ */
+function ringlets(g: CanvasRenderingContext2D, w: number, h: number, groove: string, ridge: string, tip: string): void {
+  seed = 4242;
   g.lineCap = 'round';
-  for (let i = 0; i < n; i++) {
+  g.lineJoin = 'round';
+  const spiral = (cx: number, cy: number, R: number, a0: number, turn: number, dir: number, off: number): void => {
+    g.beginPath();
+    for (let k = 0; k <= 14; k++) {
+      const u = k / 14;
+      const a = a0 + dir * turn * u;
+      const r = R * (1 - 0.62 * u);
+      const x = cx + Math.cos(a) * r + off;
+      const y = cy + Math.sin(a) * r + off;
+      if (k === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+    g.stroke();
+  };
+  for (let i = 0; i < 330; i++) {
     const x = rnd() * w;
     const y = rnd() * h;
-    const r = rr(5, 11);
+    const R = rr(6.5, 12);
     const a0 = rnd() * Math.PI * 2;
-    g.strokeStyle = tones[i % tones.length];
-    g.lineWidth = lw * rr(0.7, 1.3);
+    const turn = rr(3.6, 5.4);
+    const dir = rnd() < 0.5 ? -1 : 1;
+    const hi = rnd() < 0.3;
     // an den Rändern gespiegelt zeichnen -> kachelbar
     for (const ox of [0, -w, w]) {
       for (const oy of [0, -h, h]) {
-        if ((ox && (x + ox < -r || x + ox > w + r)) || (oy && (y + oy < -r || y + oy > h + r))) continue;
-        g.beginPath();
-        g.arc(x + ox, y + oy, r, a0, a0 + rr(2.6, 4.6));
-        g.stroke();
+        if ((ox && (x + ox < -R - 4 || x + ox > w + R + 4)) || (oy && (y + oy < -R - 4 || y + oy > h + R + 4))) continue;
+        g.strokeStyle = groove;
+        g.lineWidth = R * 0.5;
+        spiral(x + ox, y + oy, R, a0, turn, dir, 1.2);
+        g.strokeStyle = hi ? tip : ridge;
+        g.lineWidth = R * 0.26;
+        spiral(x + ox, y + oy, R, a0, turn, dir, -0.6);
       }
     }
   }
 }
 
 /**
- * Fell: feine Lockenstruktur als helle Multiplikations-Karte. Die Apricot-/Kupfer-Töne
- * (#C97838, #DF9753, #A85922) kommen je Locke aus den Vertex-Farben und bleiben so erhalten.
+ * Fell: Locken-Karte zum Multiplizieren. Die Apricot-, Karamell- und Goldtöne kommen je Büschel
+ * aus den Vertex-Farben; die Karte legt nur Furchen und helle Grate darüber.
  */
 export function furTexture(): THREE.CanvasTexture {
   return make('fur', 256, 256, true, (g, w, h) => {
-    g.fillStyle = '#F1E6DC';
+    g.fillStyle = '#F0E3D4';
     g.fillRect(0, 0, w, h);
-    curls(g, w, h, 520, ['#C9A98C', '#E2CDBB', '#FFFFFF', '#FFF6EC', '#D4B79D'], 3.2);
-    grain(g, w, h, 4);
+    ringlets(g, w, h, 'rgba(150,104,74,0.5)', 'rgba(255,246,232,0.85)', 'rgba(255,255,255,0.95)');
+    grain(g, w, h, 3);
   });
 }
 
 /** Fell: passende Bump-Karte (hell = erhaben). */
 export function furBumpTexture(): THREE.CanvasTexture {
   return make('furBump', 256, 256, false, (g, w, h) => {
-    g.fillStyle = '#6a6a6a';
+    g.fillStyle = '#707070';
     g.fillRect(0, 0, w, h);
-    curls(g, w, h, 520, ['#3c3c3c', '#8c8c8c', '#c8c8c8', '#f0f0f0', '#5a5a5a'], 3.2);
+    ringlets(g, w, h, 'rgba(30,30,30,0.8)', 'rgba(235,235,235,0.9)', 'rgba(255,255,255,1)');
   });
 }
 
