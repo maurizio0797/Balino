@@ -1109,7 +1109,6 @@ function buildBali(): VisualRig {
     return mergeAll(parts);
   };
   const snailGeos = [0, 1, 2, 3, 4, 5].map((v) => mkWaves(v, 10, 5, 0.34, 5, 5));
-  const snailLite = [0, 1, 2, 3, 4, 5].map((v) => mkWaves(v, 5, 4, 0.56, 3, 0)); // Fern-Stufe: wenige breite Strähnen -> ruhige Lockenbüschel
   // lose Locke: kurzer Bogen, der sich an der Spitze einrollt (lockert die Silhouette auf). y von -0.75 bis ~0.5
   const mkHook = (v: number, seg: number, rad: number): THREE.BufferGeometry =>
     ribbon(
@@ -1235,7 +1234,7 @@ function buildBali(): VisualRig {
   const curl = (x: number, y: number, z: number, r: number, tint: number): void => {
     const n = lockN++;
     const geo = r >= 0.05 ? locksBig[n % 4] : locksSmall[n % 3];
-    b.addLod(geo, locksLite[n % 4], fur, x, y, z, r, r * (0.9 + (n % 3) * 0.07), r, n * 1.3, n * 2.1 + x * 9, n * 0.7, tint);
+    b.addLod(geo, tuftNil, fur, x, y, z, r, r * (0.9 + (n % 3) * 0.07), r, n * 1.3, n * 2.1 + x * 9, n * 0.7, tint);
   };
   const TONES = [F2, F1, F1, F3, F1, F3, F4, F5];
   const DEEP = 0x8a4e26; // Tiefe zwischen den Locken
@@ -1255,7 +1254,7 @@ function buildBali(): VisualRig {
     _ce.setFromQuaternion(_cq.multiply(_cq2));
     const uvKeep = b.furUv;
     b.furUv = 0; // eigene UVs der Röhre behalten (Strähnen laufen die Locke entlang)
-    b.addLod(snailGeos[n % 6], snailLite[n % 6], hair, x, y, z, r, r, r, _ce.x, _ce.y, _ce.z, tint);
+    b.addLod(snailGeos[n % 6], tuftNil, hair, x, y, z, r, r, r, _ce.x, _ce.y, _ce.z, tint);
     b.furUv = uvKeep;
   };
   /** Lange Korkenzieher-Strähne von (x, y, z) senkrecht nach unten. */
@@ -1270,6 +1269,10 @@ function buildBali(): VisualRig {
   const lock = (x: number, y: number, z: number, r: number, nx: number, ny: number, nz: number, tone: number): void => {
     curl(x, y, z, r * 0.98, TONES[Math.max(0, tone - 1)]);
     const l = Math.hypot(nx, ny, nz) || 1;
+    // Fern-Stufe (Lauf): ein einziges weiches Lockenpolster je Büschel statt Kern + Strähnen -> ruhige Fläche ohne Flimmern
+    const n = lockN;
+    const rl = r * 1.24;
+    b.addLod(tuftNil, locksLite[n % 4], fur, x + (nx / l) * r * 0.28, y + (ny / l) * r * 0.28, z + (nz / l) * r * 0.28, rl, rl * (0.9 + (n % 3) * 0.07), rl, n * 1.3, n * 2.1 + x * 9, n * 0.7, TONES[tone]);
     snail(x + (nx / l) * r * 0.45, y + (ny / l) * r * 0.45, z + (nz / l) * r * 0.45, r * 1.3, nx, ny, nz, TONES[Math.min(TONES.length - 1, tone + 1)]);
   };
   /**
