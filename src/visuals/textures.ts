@@ -277,6 +277,28 @@ export function tuftTexture(): THREE.CanvasTexture {
   });
 }
 
+/** Energie-Schlieren für den Boost-Kegel: helle Streifen auf Schwarz (additiv), in v kachelbar. */
+export function streakTexture(): THREE.CanvasTexture {
+  return make('streak', 128, 256, true, (g, w, h) => {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 46; i++) {
+      const x = rnd() * w;
+      const y = rnd() * h;
+      const l = rr(50, 150);
+      const wd = rr(1.2, 4.5);
+      for (const oy of [0, -h, h]) {
+        const gr = g.createLinearGradient(0, y + oy, 0, y + oy + l);
+        gr.addColorStop(0, 'rgba(255,255,255,0)');
+        gr.addColorStop(0.25, `rgba(255,255,255,${rr(0.35, 1).toFixed(2)})`);
+        gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr;
+        for (const ox of [0, -w, w]) g.fillRect(x + ox, y + oy, wd, l);
+      }
+    }
+  });
+}
+
 /** Nasenleder: feine Noppen als Höhenkarte. */
 export function noseTexture(): THREE.CanvasTexture {
   return make('nose', 128, 128, false, (g, w, h) => {
@@ -616,6 +638,7 @@ export function initTextures(maxAnisotropy: number): void {
   strandTexture();
   irisTexture();
   noseTexture();
+  streakTexture();
   tuftTexture();
   strandBumpTexture();
   shortFurTexture();

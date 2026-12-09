@@ -6,7 +6,7 @@ import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
 import { CURVE, RIM, applyComic, applyCurve, comicGradient, pushBack } from './visuals/comicMaterial';
-import { armorTexture, irisTexture, noseTexture, tuftTexture, facadeTexture, plateTexture, furBumpTexture, furTexture, shortFurBumpTexture, shortFurTexture, strandBumpTexture, strandTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
+import { armorTexture, irisTexture, noseTexture, streakTexture, tuftTexture, facadeTexture, plateTexture, furBumpTexture, furTexture, shortFurBumpTexture, shortFurTexture, strandBumpTexture, strandTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
 
 export { CURVE, applyCurve };
 
@@ -438,7 +438,8 @@ interface Organic {
   ico: THREE.BufferGeometry; // kantiger Helm-Grundkörper
   pyr: THREE.BufferGeometry; // 4-seitige Pyramide
   ear: THREE.BufferGeometry; // Tropfen-/Paddelohr, hängt von y = 0 nach unten
-  arcs: THREE.BufferGeometry[]; // gezackte Blitz-Bänder (Länge 1 entlang z)
+  arcs: THREE.BufferGeometry[]; // gezackte Blitz-Bänder mit Nebenast, breit (Schein), Länge 1 entlang z
+  arcCores: THREE.BufferGeometry[]; // dieselben Blitze als schmaler, weißer Kern
   outlineSoft: THREE.MeshBasicMaterial; // gemeinsame Außenhülle für Locken (in der Tiefe versetzt)
   outlineCloth: THREE.MeshBasicMaterial;
 }
@@ -465,28 +466,38 @@ function organic(): Organic {
     [V(0, -0.34), V(0.05, -0.33), V(0.085, -0.28), V(0.092, -0.21), V(0.07, -0.12), V(0.045, -0.05), V(0.03, 0), V(0, 0.01)],
     18,
   );
-  // Gezackte Energie-Blitze als flaches Band
-  const arcs: THREE.BufferGeometry[] = [];
-  for (let v = 0; v < 3; v++) {
-    const n = 7;
+  // Gezackte Energie-Blitze als flaches Band mit einem Nebenast; je Variante breit (Schein) und schmal (Kern)
+  const arcGeo = (v: number, wMul: number): THREE.BufferGeometry => {
+    const pos: number[] = [];
+    const ribbon = (pts: number[], w: number): void => {
+      const n = pts.length / 3;
+      for (let i = 0; i < n - 1; i++) {
+        const w0 = (w * Math.sin((i / (n - 1)) * Math.PI) + 0.004) * wMul;
+        const w1 = (w * Math.sin(((i + 1) / (n - 1)) * Math.PI) + 0.004) * wMul;
+        const [x0, y0, z0] = [pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]];
+        const [x1, y1, z1] = [pts[i * 3 + 3], pts[i * 3 + 4], pts[i * 3 + 5]];
+        pos.push(x0 - w0, y0, z0, x0 + w0, y0, z0, x1 - w1, y1, z1, x0 + w0, y0, z0, x1 + w1, y1, z1, x1 - w1, y1, z1);
+      }
+    };
+    const n = 9;
     const pts: number[] = [];
     for (let i = 0; i < n; i++) {
       const u = i / (n - 1);
       const end = i === 0 || i === n - 1 ? 0 : 1;
-      pts.push((i % 2 ? 1 : -1) * (0.05 + 0.09 * hash(i, v, 1)) * end, (hash(i, v, 2) - 0.5) * 0.12 * end, u);
+      pts.push((i % 2 ? 1 : -1) * (0.04 + 0.1 * hash(i, v, 1)) * end, (hash(i, v, 2) - 0.5) * 0.14 * end, u);
     }
-    const pos: number[] = [];
-    for (let i = 0; i < n - 1; i++) {
-      const w0 = 0.028 * Math.sin((i / (n - 1)) * Math.PI) + 0.004;
-      const w1 = 0.028 * Math.sin(((i + 1) / (n - 1)) * Math.PI) + 0.004;
-      const [x0, y0, z0] = [pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]];
-      const [x1, y1, z1] = [pts[i * 3 + 3], pts[i * 3 + 4], pts[i * 3 + 5]];
-      pos.push(x0 - w0, y0, z0, x0 + w0, y0, z0, x1 - w1, y1, z1, x0 + w0, y0, z0, x1 + w1, y1, z1, x1 - w1, y1, z1);
-    }
+    ribbon(pts, 0.026);
+    // Nebenast: zweigt in der Mitte seitlich ab und läuft dünn aus
+    const k = 3 + (v % 3);
+    const sd = v % 2 ? 1 : -1;
+    const [bx, by, bz] = [pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]];
+    ribbon([bx, by, bz, bx + sd * 0.1, by + 0.05, bz + 0.1, bx + sd * 0.13, by - 0.03, bz + 0.2, bx + sd * 0.24, by + 0.04, bz + 0.3], 0.014);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    arcs.push(g);
-  }
+    return g;
+  };
+  const arcs = [0, 1, 2, 3, 4].map((v) => arcGeo(v, 1.9));
+  const arcCores = [0, 1, 2, 3, 4].map((v) => arcGeo(v, 0.6));
 
   ORG = {
     cap,
@@ -496,6 +507,7 @@ function organic(): Organic {
     pyr: new THREE.ConeGeometry(1, 1, 4),
     ear,
     arcs,
+    arcCores,
     outlineSoft: pushBack(new THREE.MeshBasicMaterial({ color: 0x3a1c0c, side: THREE.BackSide }), 0.085),
     outlineCloth: pushBack(new THREE.MeshBasicMaterial({ color: CFG.COLORS.nose, side: THREE.DoubleSide }), 0.03),
   };
@@ -680,6 +692,8 @@ class Cloth {
   }
 }
 
+const _white = new THREE.Color(0xffffff);
+
 // ---- Feder-Dämpfer auf Winkeln (Ohren, Schwanz, Cape) ----
 const SPRING_K = 90;
 const SPRING_D = 9;
@@ -793,7 +807,8 @@ function buildBali(): VisualRig {
     fuzzStrength: 0.34,
     shade: 0xd89a78,
   });
-  const arcMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const arcMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const arcCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); // weißglühender Kern
   const haloMat = new THREE.SpriteMaterial({ color: 0xffc93c, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   // Rüstung: lackiertes Metall mit klarem Glanzlicht
   const plateMap = plateTexture();
@@ -1527,37 +1542,66 @@ function buildBali(): VisualRig {
     }
   }
 
-  // Energie-Blitze um Bali: 3 gezackte Bänder (flackern) + weicher Glow
-  const arcs: THREE.Mesh[] = [];
-  for (let i = 0; i < 3; i++) {
-    const m = new THREE.Mesh(org.arcs[i], arcMat);
+  // Energie-Blitze um Bali: 5 gezackte Bänder (flackern), je farbiger Schein + weißer Kern, dazu weicher Glow
+  const mkArc = (v: number): THREE.Mesh => {
+    const m = new THREE.Mesh(org.arcs[v], arcMat);
+    m.add(new THREE.Mesh(org.arcCores[v], arcCoreMat));
     m.visible = false;
     root.add(m);
-    arcs.push(m);
-  }
+    return m;
+  };
+  const arcs: THREE.Mesh[] = [];
+  for (let i = 0; i < 5; i++) arcs.push(mkArc(i));
   // Boden-Blitze: zucken beim Rennen flach über den Asphalt hinter Bali
   const groundArcs: THREE.Mesh[] = [];
-  for (let i = 0; i < 2; i++) {
-    const m = new THREE.Mesh(org.arcs[i + 1], arcMat);
-    m.visible = false;
-    root.add(m);
-    groundArcs.push(m);
-  }
+  for (let i = 0; i < 3; i++) groundArcs.push(mkArc((i + 2) % 5));
   const halo = new THREE.Sprite(haloMat);
   halo.position.set(0, 0.6, 0.12);
   halo.scale.set(1.4, 1.7, 1);
   root.add(halo);
 
-  // Boost: Blitz-Kegel + Aura (Root-Kinder, nur im Boost sichtbar)
-  const coneGeo = new THREE.ConeGeometry(0.56, 1.4, 14, 1, true).rotateX(-Math.PI / 2);
+  // Boost: zwei ineinander liegende Energie-Kegel mit fließenden Schlieren, Aura, Bugflamme, Schockringe, Funkenstreifen
+  // (Root-Kinder, nur im Boost sichtbar)
+  const streakA = streakTexture();
+  const streakB = streakA.clone();
+  streakA.repeat.set(3, 1);
+  streakB.repeat.set(2, 0.7);
+  const coneMat2 = new THREE.MeshBasicMaterial({ color: 0xffc93c, side: THREE.DoubleSide, map: streakB, ...glowOpts });
+  coneMat.map = streakA;
+  const coneGeo = new THREE.ConeGeometry(0.5, 1.5, 20, 1, true).rotateX(-Math.PI / 2);
   const boostCone = new THREE.Mesh(coneGeo, coneMat);
   boostCone.position.set(0, 0.66, -0.3);
   boostCone.visible = false;
   root.add(boostCone);
+  const boostCone2 = new THREE.Mesh(coneGeo, coneMat2);
+  boostCone2.position.set(0, 0.66, 0.05);
+  boostCone2.visible = false;
+  root.add(boostCone2);
   const aura = new THREE.Mesh(sh.sphere, auraMat);
   aura.position.set(0, 0.62, 0);
   aura.visible = false;
   root.add(aura);
+  const flareMat = new THREE.SpriteMaterial({ color: 0xfff3c4, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const flare = new THREE.Sprite(flareMat);
+  flare.position.set(0, 0.72, -0.7);
+  flare.visible = false;
+  root.add(flare);
+  // Schockringe: wandern nach hinten, wachsen und verblassen (additiv: Helligkeit = Deckkraft)
+  const ringGeo = new THREE.TorusGeometry(1, 0.03, 5, 30);
+  const ringBase = new THREE.Color(0xffc93c);
+  const rings: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[] = [];
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    m.visible = false;
+    root.add(m);
+    rings.push(m);
+  }
+  // Funkenstreifen: schmale Kreuz-Blätter (Länge 1 entlang z), fliegen im Boost an Bali vorbei.
+  // Der Pool skaliert nur Breite (x) und Länge (z) -> das senkrechte Blatt hat eine feste, kleine Höhe.
+  const streakGeo = new THREE.BufferGeometry();
+  streakGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.5, 0.5, 0, 0, 0, 0, 0.5, 0, 0, -0.5, 0, 0, 0.5, -0.5, 0, 0, 0, 0, -0.5, 0, 0.014, 0, 0, 0, 0.5, 0, 0, -0.5, 0, 0, 0.5, 0, -0.014, 0], 3));
+  const streakMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const streaks = new ParticlePool(streakGeo, streakMat, 48, false);
 
   // Blitz-Trails: flach liegender Zickzack-Streifen (Länge 1 entlang +z)
   const trailGeo = sh.bolt.clone();
@@ -1584,6 +1628,8 @@ function buildBali(): VisualRig {
   let arcT = 0;
   let landT = 0; // Abfedern nach der Landung
   let wasAir = false;
+  let wasBoost = false;
+  let streakT = 0; // Zeit bis zum nächsten Funkenstreifen
   let blinkT = 2.5; // Zeit bis zum nächsten Blinzeln
   let blinkA = 0; // > 0: Lid in Bewegung
   let stepSide = 0; // letzter Fuß mit Bodenkontakt (Staub)
@@ -1652,7 +1698,7 @@ function buildBali(): VisualRig {
   }
 
   function emitTrails(dt: number, state: RigState, s01: number): void {
-    if (!trails.attach(root) || !dust.attach(root)) return;
+    if (!trails.attach(root) || !dust.attach(root) || !streaks.attach(root)) return;
     const boost = state === 'boost';
     const run = state === 'run' || boost;
     trails.flicker = state === 'stumble' ? 0.6 : 0;
@@ -1696,8 +1742,27 @@ function buildBali(): VisualRig {
         }
       }
     }
+    // Boost: Funkenstreifen schießen rund um Bali von vorn nach hinten; beim Zünden ein Kranz nach außen
+    if (boost) {
+      pivot.getWorldPosition(_w);
+      if (!wasBoost) {
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * TAU;
+          streaks.emit(_w.x + Math.cos(a) * 0.25, Math.max(0.06, _w.y + Math.sin(a) * 0.25), _w.z, Math.cos(a) * 5, Math.sin(a) * 5, 5, 0.32, 0.05, 0.55);
+        }
+      }
+      streakT -= dt;
+      while (streakT <= 0) {
+        streakT += 0.022;
+        const a = Math.random() * TAU;
+        const r = 0.4 + Math.random() * 0.55;
+        streaks.emit(_w.x + Math.cos(a) * r, Math.max(0.06, _w.y + 0.05 + Math.sin(a) * r * 0.8), _w.z - 1.4 - Math.random() * 1.4, 0, 0, 15 + Math.random() * 9, 0.26, 0.025 + Math.random() * 0.025, 0.9 + Math.random() * 0.9);
+      }
+    }
+    wasBoost = boost;
     trails.update(dt);
     dust.update(dt);
+    streaks.update(dt);
   }
 
   function update(dt: number, state: RigState, speedRatio: number): void {
@@ -2041,14 +2106,35 @@ function buildBali(): VisualRig {
     boostV = damp(boostV, boost ? 1 : 0, 1 - Math.exp(-8 * dt));
     const bv = boostV > 0.01;
     boostCone.visible = bv;
+    boostCone2.visible = bv;
     aura.visible = bv;
+    flare.visible = bv;
     if (bv) {
       const pulse = 1 + Math.sin(t * 22) * 0.06;
-      coneMat.opacity = 0.3 * boostV;
-      auraMat.opacity = 0.22 * boostV;
+      coneMat.opacity = 0.75 * boostV;
+      coneMat2.opacity = 0.4 * boostV;
+      auraMat.opacity = 0.07 * boostV;
+      // Schlieren fließen von der Spitze nach hinten, die Kegel drehen gegenläufig
+      streakA.offset.y = (t * 2.6) % 1;
+      streakB.offset.y = (t * 1.7) % 1;
       boostCone.scale.set(pulse, pulse, 1 + Math.sin(t * 15) * 0.08);
-      boostCone.rotation.z = t * 6;
+      boostCone.rotation.z = t * 5;
+      boostCone2.scale.set(1.55 * pulse, 1.55 * pulse, 1.5);
+      boostCone2.rotation.z = -t * 3;
       aura.scale.set(0.5 * pulse, 0.74 * pulse, 0.56 * pulse);
+      const fl = 0.75 + 0.25 * Math.sin(t * 31) * Math.sin(t * 17);
+      flareMat.opacity = 0.85 * boostV * fl;
+      flare.scale.setScalar(0.95 + 0.35 * fl);
+    }
+    for (let i = 0; i < rings.length; i++) {
+      const m = rings[i];
+      m.visible = bv;
+      if (!bv) continue;
+      const p = (t * 1.5 + i / rings.length) % 1;
+      const sc = 0.3 + p * 0.85;
+      m.position.set(0, 0.62, 0.15 + p * 2.4);
+      m.scale.set(sc, sc, 1);
+      m.material.color.copy(ringBase).multiplyScalar((1 - p) * (1 - p) * 0.75 * boostV);
     }
 
     emitTrails(dt, state, s01);
@@ -2077,6 +2163,10 @@ function buildBali(): VisualRig {
     arcMat.color.setHex(look.trail);
     haloMat.color.setHex(look.trail);
     coneMat.color.setHex(look.trail);
+    coneMat2.color.setHex(look.trail);
+    ringBase.setHex(look.trail);
+    streakMat.color.setHex(look.trail).lerp(_white, 0.45).multiplyScalar(0.8);
+    flareMat.color.setHex(look.trail).lerp(_white, 0.6);
     auraMat.color.setHex(look.trail);
   }
   setSuit('classic');
