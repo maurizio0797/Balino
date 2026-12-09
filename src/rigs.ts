@@ -2129,6 +2129,7 @@ function obstacleShared(): ObstacleShared {
       const k = r * 7 + c;
       const x = -barW / 2 + 0.14 + (c + (r % 2) * 0.5) * ((barW - 0.28) / 6.5);
       const y = 1.14 + r * 0.33;
+      if (Math.abs(x) < 0.62 && y > 1.45 && y < 2.4) continue; // Hinweistafel frei lassen
       g2.add('toon', LEAF[k % 3], sh.dodeca, x, y, ((k * 7) % 5) * 0.012, 0.19, 0.17, 0.1, k, k * 0.7, 0);
       if (k % 4 === 1) for (const z of [-1, 1]) g2.add('toon', ROSE[(k >> 2) % 3], sh.sphere, x + 0.05, y + 0.04, z * 0.105, 0.065, 0.065, 0.04);
     }
