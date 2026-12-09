@@ -215,6 +215,30 @@ function ringlets(g: CanvasRenderingContext2D, w: number, h: number, groove: str
   }
 }
 
+/** Umhang-Stoff: feine Köperbindung (diagonale Rippen) zum Multiplizieren, auch als Höhenkarte. */
+export function clothTexture(): THREE.CanvasTexture {
+  return make('cloth', 128, 128, true, (g, w, h) => {
+    g.fillStyle = '#f1eeec';
+    g.fillRect(0, 0, w, h);
+    g.lineWidth = 2.2;
+    for (let i = -h; i < w + h; i += 8) {
+      g.strokeStyle = 'rgba(70,20,20,0.34)';
+      g.beginPath();
+      g.moveTo(i, 0);
+      g.lineTo(i + h, h);
+      g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.7)';
+      g.beginPath();
+      g.moveTo(i + 3, 0);
+      g.lineTo(i + 3 + h, h);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(70,20,20,0.12)';
+    for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1);
+    grain(g, w, h, 3);
+  });
+}
+
 /** Haarsträhnen entlang einer Locke: feine helle und dunkle Linien in x-Richtung (u läuft die Locke entlang). */
 function strands(g: CanvasRenderingContext2D, w: number, h: number, dark: string, light: string): void {
   seed = 9191;
@@ -527,6 +551,7 @@ export function initTextures(maxAnisotropy: number): void {
   furTexture();
   furBumpTexture();
   strandTexture();
+  clothTexture();
   strandBumpTexture();
   shortFurTexture();
   shortFurBumpTexture();

@@ -6,7 +6,7 @@ import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
 import { CURVE, RIM, applyComic, applyCurve, comicGradient, pushBack } from './visuals/comicMaterial';
-import { armorTexture, facadeTexture, plateTexture, furBumpTexture, furTexture, shortFurBumpTexture, shortFurTexture, strandBumpTexture, strandTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
+import { armorTexture, clothTexture, facadeTexture, plateTexture, furBumpTexture, furTexture, shortFurBumpTexture, shortFurTexture, strandBumpTexture, strandTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
 
 export { CURVE, applyCurve };
 
@@ -768,7 +768,9 @@ function buildBali(): VisualRig {
     fuzzStrength: 0.3,
     shade: 0xd89a5a,
   });
-  const cape = applyComic(new THREE.MeshToonMaterial({ color: 0xb3161c, side: THREE.DoubleSide }), { soft: true, spec: 0xffd9c0, specStrength: 0.18, gloss: 14, shade: 0xd9a0b4 });
+  const clothMap = clothTexture();
+  clothMap.repeat.set(9, 12);
+  const cape = applyComic(new THREE.MeshToonMaterial({ color: 0xb3161c, side: THREE.DoubleSide, map: clothMap, bumpMap: clothMap, bumpScale: 0.3 }), { soft: true, spec: 0xffd9c0, specStrength: 0.18, gloss: 14, shade: 0xd9a0b4 });
   // Goldkante des Umhangs: wie das Gold, aber von beiden Seiten sichtbar
   const capeEdge = applyComic(new THREE.MeshToonMaterial({ color: 0xffd166, side: THREE.DoubleSide }), { soft: true, spec: 0xfff6d8, specStrength: 0.4, gloss: 40, shade: 0xd89a5a });
   const dustMat = new THREE.MeshBasicMaterial({ color: 0xcbb99a, transparent: true, opacity: 0.2, depthWrite: false });
@@ -780,6 +782,7 @@ function buildBali(): VisualRig {
   const irisMat = new THREE.MeshPhongMaterial({ color: 0x9a5a1e, specular: 0xffd9a0, shininess: 60 }); // bernsteinfarbener Irisrand
   const lineMat = new THREE.MeshBasicMaterial({ color: 0x3a1c0c }); // Mund, Lidrand, Schnurrhaar-Punkte
   const noseDark = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const padMat = new THREE.MeshPhongMaterial({ color: 0x4a2e28, specular: 0x6a5048, shininess: 30 }); // Pfotenballen
   const glowOpts = { transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false };
   const trailMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const coneMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, side: THREE.DoubleSide, ...glowOpts });
@@ -1173,8 +1176,20 @@ function buildBali(): VisualRig {
     limb(b, org.cap, accent, 0, -0.045, -0.04, 0, -0.11, -0.034, 0.006, false);
     // Fell am Handgelenk und Pfote: flauschige Faust
     fluff(0, -0.148, 0, 0.05, 0.03, 0.05, 16, 0.024, 0.034);
-    b.add(sh.sphere, fur, 0, -0.195, -0.004, 0.046, 0.046, 0.05, 0, 0, 0, false, F1);
-    fluff(0, -0.195, -0.004, 0.05, 0.05, 0.054, 22, 0.018, 0.026);
+    b.add(sh.sphere, fur, 0, -0.195, -0.004, 0.046, 0.046, 0.05, 0, 0, 0, false, DEEP);
+    fluff(0, -0.195, -0.004, 0.05, 0.05, 0.054, 30, 0.017, 0.024, (_x, y, z) => y < -0.212 && z < 0.012);
+    // Pfote: vier Zehen mit kurzem Fell, dunkle Ballen an der Unterseite
+    b.furUv = 9;
+    b.add(sh.sphere, faceFur, 0, -0.214, -0.014, 0.044, 0.03, 0.042, 0, 0, 0, false, F3);
+    for (let k = 0; k < 4; k++) {
+      const tx = (k - 1.5) * 0.021;
+      const ty = -0.232 + Math.abs(k - 1.5) * 0.004;
+      const tz = -0.04 + Math.abs(k - 1.5) * 0.007;
+      b.add(sh.sphere, faceFur, tx, ty, tz, 0.0125, 0.016, 0.02, 0.3, 0, 0, false, k % 2 ? MZ : F4);
+      b.add(sh.sphere, padMat, tx, ty - 0.011, tz + 0.002, 0.008, 0.006, 0.011, 0, 0, 0, false);
+    }
+    b.add(sh.sphere, padMat, 0, -0.24, -0.008, 0.022, 0.008, 0.018, 0, 0, 0, false);
+    b.furUv = 2.4;
     b.build(elbow);
     arms.push(arm);
     elbows.push(elbow);
