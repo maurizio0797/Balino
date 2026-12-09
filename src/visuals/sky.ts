@@ -48,8 +48,8 @@ export function createSky(): Sky {
         float sc = dot(d, sd);
         float ang = atan(d.x - sd.x, d.y - sd.y);
         float rays = 0.5 + 0.5 * sin(ang * 14.0);
-        c += uHor * smoothstep(0.9965, 0.9978, sc) * 0.9;
-        c += uHor * smoothstep(0.93, 0.9965, sc) * rays * 0.12;
+        c += uHor * smoothstep(0.9965, 0.9978, sc) * 0.45;
+        c += uHor * smoothstep(0.93, 0.9965, sc) * rays * 0.07;
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,

@@ -584,7 +584,7 @@ function buildRoadMats(): void {
   for (let zi = 0; zi < ROAD_TINT.length; zi++) {
     const tint = ROAD_TINT[zi];
     // Glanz zum Horizont hin: flach gesehener Asphalt spiegelt das Himmelslicht
-    const m = applyComic(new THREE.MeshToonMaterial({ color: tint, map }), { halftone: 0.22, rim: ZONES[zi].fog, rimStrength: 0.34, rimEdge: 0.86 });
+    const m = applyComic(new THREE.MeshToonMaterial({ color: tint, map }), { halftone: 0.22, rim: ZONES[zi].fog, rimStrength: 0.16, rimEdge: 0.88 });
     applyCurve(m);
     applyGroundShadow(m);
     roadMats.push(m);

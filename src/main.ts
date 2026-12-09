@@ -161,7 +161,9 @@ lsSet(GFX_KEY, String(gfx));
 lsSet(GFX_BOOT, 'pending');
 const GFX_POST = gfx <= 2;
 const GFX_SHADOW = gfx <= 1 || gfx === 3;
-const DPR_CAP = gfx >= GFX_MAX ? 1 : CFG.DPR_MAX;
+// Schärfe: auf der obersten Stufe volle Geräte-Auflösung bis 3; ist das Gerät zu langsam,
+// fällt sie von selbst auf CFG.DPR_MAX (2) zurück (siehe post.onSlow).
+let DPR_CAP = gfx >= GFX_MAX ? 1 : gfx === 0 ? 3 : CFG.DPR_MAX;
 
 const renderer = new THREE.WebGLRenderer({ antialias: gfx < GFX_MAX, alpha: true, powerPreference: 'high-performance' });
 renderer.domElement.addEventListener('webglcontextlost', () => {
@@ -790,6 +792,12 @@ setState('MENU');
 
 // ---- Resize aus #frame ----
 let bootFrames = 0;
+post.onSlow = () => {
+  if (DPR_CAP <= CFG.DPR_MAX) return false;
+  DPR_CAP = CFG.DPR_MAX;
+  resize();
+  return true;
+};
 document.addEventListener('visibilitychange', () => {
   // App früh verlassen, Bild lief aber schon: nicht als Fehlstart werten
   if (document.hidden && bootFrames >= 10 && !renderer.getContext().isContextLost()) lsSet(GFX_BOOT, 'ok');
