@@ -1,6 +1,6 @@
 // VisualRig + AssetFactory, prozedurale Modelle (SPEC §11, SPEC_V2 §5), Toon-Gradient + Horizont-Krümmung (Task 8).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CFG, type RigState } from './config';
 import type { SuitId } from './save';
 import { SUITS } from './economy';
@@ -67,7 +67,7 @@ function shared(): Shared {
   shadow.rotateX(-Math.PI / 2);
 
   S = {
-    sphere: new THREE.SphereGeometry(1, 12, 9),
+    sphere: new THREE.SphereGeometry(1, 20, 14),
     cyl: new THREE.CylinderGeometry(1, 1, 1, 10),
     box: new THREE.BoxGeometry(1, 1, 1),
     bolt,
@@ -167,7 +167,10 @@ class CharBuilder {
   private readonly softHull: THREE.BufferGeometry[] = [];
   /** true: Outline der folgenden Teile geht in die gemeinsame, in der Tiefe versetzte Außenhülle. */
   soft = false;
-  constructor(private readonly ow: number) {}
+  constructor(
+    private readonly ow: number,
+    private readonly outlineMat: THREE.Material | null = null,
+  ) {}
 
   private place(geo: THREE.BufferGeometry, grow: number): THREE.BufferGeometry {
     const h = halfOf(geo);
@@ -243,7 +246,7 @@ class CharBuilder {
       const geo = mergeGeometries(this.hull);
       if (!geo) throw new Error('rigs: Outline-Merge fehlgeschlagen');
       for (const g of this.hull) g.dispose();
-      parent.add(new THREE.Mesh(geo, shared().outline));
+      parent.add(new THREE.Mesh(geo, this.outlineMat ?? shared().outline));
     }
     if (this.softHull.length) {
       const geo = mergeGeometries(this.softHull);
@@ -378,7 +381,7 @@ function organic(): Organic {
     const h = Math.sin(Math.round(x * 50) * 12.9898 + Math.round(y * 50) * 78.233 + Math.round(z * 50) * 37.719) * 43758.5453;
     return h - Math.floor(h);
   };
-  const cap = new THREE.CapsuleGeometry(0.5, 1, 5, 10);
+  const cap = new THREE.CapsuleGeometry(0.5, 1, 6, 16);
   const taper = cap.clone();
   {
     const p = taper.getAttribute('position') as THREE.BufferAttribute;
@@ -391,23 +394,38 @@ function organic(): Organic {
   // Locken: Icosaeder mit leichter, je Variante anderer Beulen-Variation (geteilte Ecken bleiben zusammen)
   const curls: THREE.BufferGeometry[] = [];
   for (let v = 0; v < 3; v++) {
-    const g = new THREE.IcosahedronGeometry(1, 1);
+    // glatt verschmolzene Kugel (weiche Normalen) mit sanften Beulen -> plüschige Locke statt kantigem Stein
+    const raw = new THREE.IcosahedronGeometry(1, 2);
+    raw.deleteAttribute('normal');
+    raw.deleteAttribute('uv');
+    const g = mergeVertices(raw, 1e-4);
     const p = g.getAttribute('position') as THREE.BufferAttribute;
+    const uv = new Float32Array(p.count * 2);
     for (let i = 0; i < p.count; i++) {
-      const k = 1 + (hash(p.getX(i) + v * 3.1, p.getY(i) - v * 1.7, p.getZ(i) + v) - 0.5) * 0.34;
+      const x0 = p.getX(i);
+      const y0 = p.getY(i);
+      const z0 = p.getZ(i);
+      uv[i * 2] = Math.atan2(z0, x0) / TAU + 0.5;
+      uv[i * 2 + 1] = Math.asin(clamp(y0, -1, 1)) / Math.PI + 0.5;
+      const k =
+        1 +
+        0.11 * Math.sin(x0 * 3.1 + v * 1.7) * Math.sin(y0 * 2.7 - v) * Math.sin(z0 * 3.3 + v * 2.3) +
+        0.07 * Math.sin(x0 * 6.3 + y0 * 5.1 + z0 * 5.7 + v * 4) +
+        (hash(x0 + v * 3.1, y0 - v * 1.7, z0 + v) - 0.5) * 0.05;
       p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * (v === 2 ? 0.86 : 1), p.getZ(i) * k);
     }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.computeVertexNormals();
     curls.push(g);
   }
   const V = (x: number, y: number): THREE.Vector2 => new THREE.Vector2(x, y);
   const ear = new THREE.LatheGeometry(
     [V(0, -0.34), V(0.05, -0.33), V(0.085, -0.28), V(0.092, -0.21), V(0.07, -0.12), V(0.045, -0.05), V(0.03, 0), V(0, 0.01)],
-    10,
+    18,
   );
   const torso = new THREE.LatheGeometry(
     [V(0, -0.4), V(0.09, -0.39), V(0.15, -0.32), V(0.172, -0.2), V(0.15, -0.08), V(0.132, 0), V(0.16, 0.1), V(0.215, 0.21), V(0.238, 0.3), V(0.21, 0.38), V(0.13, 0.43), V(0, 0.445)],
-    14,
+    28,
   ).rotateX(-Math.PI / 2);
 
   // Speed-Sneaker: Seitenprofil (x = Richtung Zehen, y = hoch), in die Breite extrudiert, Kanten gerundet
@@ -466,7 +484,7 @@ function organic(): Organic {
     shoeUpper: ext(upper, 0.085, 0.018),
     shoeSole: ext(sole, 0.11, 0.012),
     arcs,
-    outlineSoft: pushBack(new THREE.MeshBasicMaterial({ color: CFG.COLORS.nose, side: THREE.BackSide }), 0.085),
+    outlineSoft: pushBack(new THREE.MeshBasicMaterial({ color: 0x3a1c0c, side: THREE.BackSide }), 0.085),
     outlineCloth: pushBack(new THREE.MeshBasicMaterial({ color: CFG.COLORS.nose, side: THREE.DoubleSide }), 0.03),
   };
   return ORG;
@@ -651,7 +669,7 @@ const SPRING_D = 9;
 // ---- Anzug-Optik (Haupt/Akzent aus economy.SUITS, Rest hier) ----
 // capeGlow = Leuchtfarbe des Cape-Emblems, glow = Leuchtkraft der Akzente (Gürtel, Manschetten, Sohlen)
 const SUIT_LOOK: Record<SuitId, { cape: number; trail: number; emblem: number; capeGlow: number; glow: number }> = {
-  classic: { cape: 0xb3161c, trail: 0xffc93c, emblem: 0xffd166, capeGlow: 0xffd166, glow: 0.2 },
+  classic: { cape: 0xb3161c, trail: 0xffc93c, emblem: 0xffd166, capeGlow: 0xffd166, glow: 0.08 },
   solar: { cape: 0x0a6b4a, trail: 0xa3e635, emblem: 0xfde047, capeGlow: 0xd9f99d, glow: 0.3 },
   shadow: { cape: 0x0c2a3a, trail: 0x22d3ee, emblem: 0x22e6ff, capeGlow: 0x22e6ff, glow: 0.75 },
   nova: { cape: 0xd9480f, trail: 0xffa31a, emblem: 0xf59e0b, capeGlow: 0xfff1c2, glow: 0.35 },
@@ -671,26 +689,42 @@ function buildBali(): VisualRig {
   const OW = 0.011;
 
   // Materialien: Anzug-Materialien werden von setSuit umgefärbt (eine Bali-Instanz)
-  const rim = { rim: RIM.bali, rimStrength: 0.5 }; // warmes Konturlicht
+  const rim = { rim: RIM.bali, rimStrength: 0.34, rimEdge: 0.7, soft: true, shade: 0xe6b8a8 }; // warmes Konturlicht
   const fur = applyComic(
-    new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: furTexture(), bumpMap: furBumpTexture(), bumpScale: 1.4 }),
-    rim,
+    new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: furTexture(), bumpMap: furBumpTexture(), bumpScale: 1.1 }),
+    { ...rim, rimStrength: 0.3, fuzz: 0xffc98a, fuzzStrength: 0.5, shade: 0xe0a488 },
   );
-  const iris = new THREE.MeshToonMaterial({ color: 0x6b3410 });
+  const iris = new THREE.MeshToonMaterial({ color: 0xb8681f });
   const arcMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const haloMat = new THREE.SpriteMaterial({ color: 0xffc93c, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const suitMap = suitTexture();
-  const main = applyComic(new THREE.MeshToonMaterial({ color: 0xd62828, map: suitMap, bumpMap: suitMap, bumpScale: 0.6 }), { rim: RIM.bali, rimStrength: 0.42, rimEdge: 0.68 });
+  suitMap.repeat.set(2, 2);
+  // Anzug: seidiger Glanz wie Lack-Stoff, Schatten leicht ins Violette
+  const main = applyComic(new THREE.MeshToonMaterial({ color: 0xd62828, map: suitMap, bumpMap: suitMap, bumpScale: 0.3 }), {
+    ...rim,
+    spec: 0xffe2c8,
+    specStrength: 0.42,
+    gloss: 26,
+    shade: 0xd9a0b4,
+  });
   // dunklere Anzug-Einsätze (Polster, Gelenke); wird von setSuit mit umgefärbt
-  const dark = applyComic(new THREE.MeshToonMaterial({ color: 0x7a1416 }), { rim: RIM.bali, rimStrength: 0.3, rimEdge: 0.7 });
+  const dark = applyComic(new THREE.MeshToonMaterial({ color: 0x7a1416 }), { ...rim, spec: 0xffd0b0, specStrength: 0.3, gloss: 40 });
   const pink = new THREE.MeshToonMaterial({ color: 0xe8788a });
-  const accent = applyComic(new THREE.MeshToonMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.2 }), rim);
+  // Gold: poliertes Metall mit hartem Glanzpunkt statt Eigenleuchten
+  const accent = applyComic(new THREE.MeshToonMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.2 }), {
+    ...rim,
+    spec: 0xfff6d8,
+    specStrength: 0.75,
+    gloss: 60,
+    shade: 0xd89a5a,
+  });
   const cape = applyComic(
     new THREE.MeshToonMaterial({ color: 0xb3161c, side: THREE.DoubleSide, emissive: 0xffd166, emissiveMap: capeTexture(), emissiveIntensity: 0.95 }),
+    { soft: true, spec: 0xffd9c0, specStrength: 0.25, gloss: 18, shade: 0xd9a0b4 },
   );
   const dustMat = new THREE.MeshBasicMaterial({ color: 0xcbb99a, transparent: true, opacity: 0.2, depthWrite: false });
   const emblem = new THREE.MeshBasicMaterial({ color: 0xffd166 }); // leuchtend
-  const white = applyComic(new THREE.MeshToonMaterial({ color: 0xf6f7fb }), rim);
+  const white = applyComic(new THREE.MeshToonMaterial({ color: 0xf6f7fb }), { ...rim, shade: 0xc8cfe6 });
   const black = new THREE.MeshPhongMaterial({ color: C.nose, specular: 0xffffff, shininess: 80 }); // glänzend
   const glint = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const glowOpts = { transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false };
@@ -710,7 +744,7 @@ function buildBali(): VisualRig {
   const PIVOT_Y = 0.5;
   const pivot = group(root, 0, PIVOT_Y, 0);
   const body = group(pivot, 0, -PIVOT_Y, 0);
-  const b = new CharBuilder(OW);
+  const b = new CharBuilder(OW, new THREE.MeshBasicMaterial({ color: 0x2a0f0a, side: THREE.BackSide }));
 
   /** Flaches Pfoten-Blitz-Emblem direkt auf dem Stoff; liegt in der lokalen XZ-Ebene (Normale +y). */
   const badge = (cb: CharBuilder, x: number, y: number, z: number, r: number, rx: number, fv: number): void => {
@@ -841,8 +875,8 @@ function buildBali(): VisualRig {
   curl(-0.075, 0.14, 0.055, 0.082, F1, 1);
   curl(0.08, 0.135, 0.045, 0.086, F1, 2);
   curl(0, 0.13, -0.075, 0.07, F3, 2);
-  curl(-0.052, 0.108, -0.105, 0.046, F3, 1); // Stirnlocken
-  curl(0.05, 0.102, -0.1, 0.05, F1, 0);
+  curl(-0.052, 0.128, -0.1, 0.044, F3, 1); // Stirnlocken
+  curl(0.05, 0.124, -0.096, 0.046, F1, 0);
   curl(0, 0.11, 0.115, 0.088, F2, 1);
   curl(-0.105, 0.072, -0.015, 0.06, F3, 2);
   curl(0.105, 0.076, -0.025, 0.062, F1, 0);
@@ -878,15 +912,16 @@ function buildBali(): VisualRig {
     for (let k = 0; k < 3; k++) b.add(sh.sphere, black, sx * (0.036 + (k % 2) * 0.016), -0.04 - k * 0.012, -0.276 + (k % 2) * 0.012, 0.005, 0.005, 0.004, 0, 0, 0, false);
   }
   for (const sx of [-1, 1]) {
-    // große Augen: dunkle Iris, Pupille, 2 scharfe Glanzpunkte, kleine Braue
-    b.add(sh.sphere, iris, sx * 0.068, 0.034, -0.124, 0.041, 0.047, 0.028, 0, 0, 0, false);
-    b.add(sh.sphere, black, sx * 0.068, 0.034, -0.136, 0.031, 0.037, 0.021, 0, 0, 0, false);
-    b.add(sh.sphere, glint, sx * 0.068 + 0.013, 0.052, -0.155, 0.013, 0.013, 0.008, 0, 0, 0, false);
-    b.add(sh.sphere, glint, sx * 0.068 - 0.011, 0.02, -0.156, 0.007, 0.007, 0.005, 0, 0, 0, false);
-    limb(b, org.cap, fur, sx * 0.034, 0.094, -0.142, sx * 0.102, 0.108, -0.122, 0.012, false, BROW);
-    // Augenweiß am Rand und dunkles Oberlid: mehr Ausdruck
-    b.add(sh.sphere, white, sx * 0.07, 0.03, -0.116, 0.05, 0.052, 0.026, 0, 0, 0, false);
-    limb(b, org.cap, black, sx * 0.034, 0.066, -0.146, sx * 0.104, 0.07, -0.13, 0.006, false);
+    // große, runde Augen: Augenweiß, bernsteinfarbene Iris, Pupille, 2 Glanzpunkte, freundliche Braue
+    const ex = sx * 0.07;
+    const ey = 0.03;
+    const ez = -0.13;
+    b.add(sh.sphere, white, ex, ey, ez, 0.05, 0.055, 0.03, 0, 0, 0, false);
+    b.add(sh.sphere, iris, ex - sx * 0.004, ey + 0.002, ez - 0.011, 0.039, 0.045, 0.026, 0, 0, 0, false);
+    b.add(sh.sphere, black, ex - sx * 0.005, ey + 0.002, ez - 0.022, 0.023, 0.029, 0.02, 0, 0, 0, false);
+    b.add(sh.sphere, glint, ex + 0.011, ey + 0.02, ez - 0.039, 0.012, 0.012, 0.007, 0, 0, 0, false);
+    b.add(sh.sphere, glint, ex - 0.012, ey - 0.012, ez - 0.039, 0.006, 0.006, 0.004, 0, 0, 0, false);
+    limb(b, org.cap, fur, sx * 0.036, 0.104, -0.15, sx * 0.104, 0.11, -0.128, 0.011, false, BROW);
   }
   b.build(head);
 
@@ -1854,11 +1889,11 @@ function chaserShared(): ChaserShared {
   if (CS) return CS;
   const C = CFG.COLORS;
   CS = {
-    armor: applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, map: armorTexture() }), { rim: RIM.villain, rimStrength: 0.42, rimEdge: 0.7 }),
+    armor: applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, map: armorTexture() }), { rim: RIM.villain, rimStrength: 0.42, rimEdge: 0.7, soft: true, spec: 0xb8d4ff, specStrength: 0.55, gloss: 34, shade: 0xb0a8d8 }),
     // Kanten-Highlights: leicht selbstleuchtend, damit die Segmente auch im Schatten lesbar bleiben
-    edge: applyComic(new THREE.MeshToonMaterial({ color: C.villainEdge, emissive: C.villainEdge, emissiveIntensity: 0.45 }), { rim: RIM.villainHot, rimStrength: 0.55 }),
+    edge: applyComic(new THREE.MeshToonMaterial({ color: C.villainEdge, emissive: C.villainEdge, emissiveIntensity: 0.45 }), { rim: RIM.villainHot, rimStrength: 0.55, soft: true, spec: 0xdde8ff, specStrength: 0.7, gloss: 50 }),
     eyes: new THREE.MeshBasicMaterial({ color: C.villainEyes, fog: false }),
-    cloak: applyComic(new THREE.MeshToonMaterial({ color: C.villainCloak, side: THREE.DoubleSide }), { rim: RIM.villain, rimStrength: 0.3, rimEdge: 0.7 }),
+    cloak: applyComic(new THREE.MeshToonMaterial({ color: C.villainCloak, side: THREE.DoubleSide }), { rim: RIM.villain, rimStrength: 0.3, rimEdge: 0.7, soft: true, spec: 0x8fa8d8, specStrength: 0.22, gloss: 14 }),
     smoke: new THREE.MeshBasicMaterial({ color: 0x0e0c12, transparent: true, opacity: 0.36, depthWrite: false }),
   };
   return CS;

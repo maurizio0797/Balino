@@ -286,10 +286,10 @@ export function suitTexture(): THREE.CanvasTexture {
           else g.moveTo(x, y);
         }
         g.closePath();
-        g.fillStyle = (i + j) % 3 === 0 ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.035)';
+        g.fillStyle = (i + j) % 3 === 0 ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.03)';
         g.fill();
-        g.strokeStyle = 'rgba(40,10,10,0.3)';
-        g.lineWidth = 1.6;
+        g.strokeStyle = 'rgba(40,10,10,0.17)';
+        g.lineWidth = 1.4;
         g.stroke();
       }
     }

@@ -34,7 +34,43 @@ export function comicGradient(): THREE.DataTexture {
   return gradient;
 }
 
+// ---- Weiche Figuren-Rampe: klarer Schattenrand, aber mit sanftem Übergang und zweitem Lichtton ----
+let softGrad: THREE.DataTexture | null = null;
+
+export function softGradient(): THREE.DataTexture {
+  if (softGrad) return softGrad;
+  const N = 64;
+  const d = new Uint8Array(N * 4);
+  const ss = (a: number, b: number, x: number): number => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let i = 0; i < N; i++) {
+    const x = i / (N - 1);
+    const v = Math.round((0.44 + 0.1 * ss(0.0, 0.42, x) + 0.3 * ss(0.44, 0.58, x) + 0.16 * ss(0.62, 0.95, x)) * 255);
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v;
+    d[i * 4 + 3] = 255;
+  }
+  softGrad = new THREE.DataTexture(d, N, 1, THREE.RGBAFormat);
+  softGrad.minFilter = THREE.LinearFilter;
+  softGrad.magFilter = THREE.LinearFilter;
+  softGrad.generateMipmaps = false;
+  softGrad.needsUpdate = true;
+  return softGrad;
+}
+
 export interface ComicOpts {
+  /** Figuren-Modus: weiche Licht-Rampe statt harter Stufen */
+  soft?: boolean;
+  /** Glanzlicht: Farbe, Stärke und Schärfe (höher = kleinerer, härterer Glanzpunkt) */
+  spec?: number;
+  specStrength?: number;
+  gloss?: number;
+  /** Weicher Flaum-Schimmer am Rand (Fell, Stoff) */
+  fuzz?: number;
+  fuzzStrength?: number;
+  /** Farbton der Schattenseite (multipliziert), z. B. warmes Rotbraun */
+  shade?: number;
   /** Farbe des Konturlichts (0 = kein Rim) */
   rim?: number;
   /** Helligkeit des Konturlichts */
@@ -49,6 +85,10 @@ interface ComicData {
   rim: { value: THREE.Color };
   edge: { value: number };
   half: { value: number };
+  spec: { value: THREE.Color };
+  gloss: { value: number };
+  fuzz: { value: THREE.Color };
+  shade: { value: THREE.Color };
 }
 
 const VERT_HEAD = 'uniform vec2 uBend;\n';
@@ -64,7 +104,7 @@ function curveBody(maxDist: number, push: number): string {
   );
 }
 
-const FRAG_HEAD = 'uniform vec3 uRim;\nuniform float uRimEdge;\nuniform float uHalf;\nuniform float uDot;\n';
+const FRAG_HEAD = 'uniform vec3 uRim;\nuniform float uRimEdge;\nuniform float uHalf;\nuniform float uDot;\nuniform vec3 uSpec;\nuniform float uGloss;\nuniform vec3 uFuzz;\nuniform vec3 uShade;\n';
 // Sitzt direkt vor <opaque_fragment>: `normal`, `vViewPosition`, `diffuseColor`, `reflectedLight` sind dort gültig.
 const FRAG_BODY = /* glsl */ `
 {
@@ -78,8 +118,15 @@ const FRAG_BODY = /* glsl */ `
   vec2 cP = mat2(0.7071, -0.7071, 0.7071, 0.7071) * gl_FragCoord.xy / uDot;
   float cDots = 1.0 - smoothstep(0.27, 0.36, length(fract(cP) - 0.5));
   outgoingLight *= 1.0 - uHalf * cDark * cDots;
+  // Schattenseite einfärben, Glanzlicht nur im Licht
+  float cSun = smoothstep(0.3, 0.8, cLit);
+  outgoingLight *= mix(uShade, vec3(1.0), cSun);
+  vec3 cH = normalize(directionalLights[0].direction + vViewPosition / max(cDist, 0.0001));
+  float cS = pow(saturate(dot(normal, cH)), uGloss);
+  outgoingLight += uSpec * (smoothstep(0.35, 0.6, cS) * 0.7 + cS * 0.3) * cSun;
   #endif
   float cF = 1.0 - saturate(dot(normal, vViewPosition / max(cDist, 0.0001)));
+  outgoingLight += uFuzz * cF * cF * cF;
   outgoingLight += uRim * smoothstep(uRimEdge - 0.05, uRimEdge + 0.05, cF);
 }
 #include <opaque_fragment>
@@ -133,6 +180,10 @@ function install(mat: THREE.Material): void {
       sh.uniforms.uRimEdge = c.edge;
       sh.uniforms.uHalf = c.half;
       sh.uniforms.uDot = DOT;
+      sh.uniforms.uSpec = c.spec;
+      sh.uniforms.uGloss = c.gloss;
+      sh.uniforms.uFuzz = c.fuzz;
+      sh.uniforms.uShade = c.shade;
       sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace('#include <opaque_fragment>', FRAG_BODY);
     }
   };
@@ -163,17 +214,30 @@ export function pushBack<T extends THREE.Material>(mat: T, dist: number): T {
 
 /** Rim-Light + Halftone auf ein Toon-Material (idempotent; erneuter Aufruf ändert nur die Werte). */
 export function applyComic<T extends THREE.MeshToonMaterial>(mat: T, o: ComicOpts = {}): T {
-  if (!mat.gradientMap) mat.gradientMap = comicGradient();
+  if (o.soft) mat.gradientMap = softGradient();
+  else if (!mat.gradientMap) mat.gradientMap = comicGradient();
   const strength = o.rim ? (o.rimStrength ?? 0.55) : 0;
   let c = mat.userData.comic as ComicData | undefined;
   if (!c) {
-    c = { rim: { value: new THREE.Color() }, edge: { value: 0.62 }, half: { value: 0 } };
+    c = {
+      rim: { value: new THREE.Color() },
+      edge: { value: 0.62 },
+      half: { value: 0 },
+      spec: { value: new THREE.Color(0) },
+      gloss: { value: 30 },
+      fuzz: { value: new THREE.Color(0) },
+      shade: { value: new THREE.Color(0xffffff) },
+    };
     mat.userData.comic = c;
     install(mat);
   }
   c.rim.value.set(o.rim ?? 0).multiplyScalar(strength);
   c.edge.value = o.rimEdge ?? 0.62;
-  c.half.value = o.halftone ?? 0.16;
+  c.half.value = o.halftone ?? (o.soft ? 0 : 0.16);
+  c.spec.value.set(o.spec ?? 0).multiplyScalar(o.spec ? (o.specStrength ?? 0.5) : 0);
+  c.gloss.value = o.gloss ?? 30;
+  c.fuzz.value.set(o.fuzz ?? 0).multiplyScalar(o.fuzz ? (o.fuzzStrength ?? 0.4) : 0);
+  c.shade.value.set(o.shade ?? 0xffffff);
   return mat;
 }
 
