@@ -130,9 +130,12 @@ document.addEventListener('contextmenu', block);
 // ---- Renderer ----
 // Grafik-Stufe (Selbstheilung): Verliert das Gerät den Grafik-Kontext oder kommt beim Start kein Bild,
 // startet das Spiel automatisch eine Stufe sparsamer neu, bis es läuft.
-// 0 = alles, 1 = ohne Nachbearbeitung, 2 = zusätzlich ohne Schatten, 3 = zusätzlich ohne Kantenglättung, DPR 1
-const GFX_KEY = 'balirun.gfx';
-const GFX_BOOT = 'balirun.gfx.boot';
+// 0 = alles (weiche Schatten) · 1 = Nachbearbeitung + harte Schatten · 2 = Nachbearbeitung, keine Schatten
+// 3 = harte Schatten · 4 = weder noch · 5 = zusätzlich ohne Kantenglättung, DPR 1
+// (Weiche Schatten nutzen Tiefen-Vergleichs-Texturen; manche Mobil-Treiber stürzen damit ab.)
+const GFX_KEY = 'balirun.gfx3';
+const GFX_MAX = 5;
+const GFX_BOOT = 'balirun.gfx3.boot';
 const lsGet = (k: string): string | null => {
   try {
     return localStorage.getItem(k);
@@ -149,15 +152,17 @@ const lsSet = (k: string, v: string): void => {
 };
 // Stufe aus dem Speicher oder (falls der gesperrt ist, z. B. eingebettet) aus der Adresse: #gfx=N
 const hashGfx = parseInt(/gfx=(\d)/.exec(location.hash)?.[1] ?? '0', 10) || 0;
-let gfx = Math.max(0, Math.min(3, Math.max(hashGfx, parseInt(lsGet(GFX_KEY) ?? '0', 10) || 0)));
-if (lsGet(GFX_BOOT) === 'pending' && gfx < 3) gfx++; // letzter Start kam nie bis zum Bild
+let gfx = Math.max(0, Math.min(GFX_MAX, Math.max(hashGfx, parseInt(lsGet(GFX_KEY) ?? '0', 10) || 0)));
+if (lsGet(GFX_BOOT) === 'pending' && gfx < GFX_MAX) gfx++; // letzter Start kam nie bis zum Bild
 lsSet(GFX_KEY, String(gfx));
 lsSet(GFX_BOOT, 'pending');
-const DPR_CAP = gfx >= 3 ? 1 : CFG.DPR_MAX;
+const GFX_POST = gfx <= 2;
+const GFX_SHADOW: 'pcf' | 'basic' | 'none' = gfx === 0 ? 'pcf' : gfx === 1 || gfx === 3 ? 'basic' : 'none';
+const DPR_CAP = gfx >= GFX_MAX ? 1 : CFG.DPR_MAX;
 
-const renderer = new THREE.WebGLRenderer({ antialias: gfx < 3, alpha: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: gfx < GFX_MAX, alpha: true, powerPreference: 'high-performance' });
 renderer.domElement.addEventListener('webglcontextlost', () => {
-  if (gfx >= 3 || document.hidden) return; // im Hintergrund darf Android den Kontext nehmen: kein Fehler
+  if (gfx >= GFX_MAX || document.hidden) return; // im Hintergrund darf Android den Kontext nehmen: kein Fehler
   lsSet(GFX_KEY, String(gfx + 1));
   lsSet(GFX_BOOT, 'ok');
   location.hash = 'gfx=' + (gfx + 1);
@@ -167,11 +172,11 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP));
 renderer.setClearColor(0x000000, 0);
 setComicDpr(renderer.getPixelRatio());
 // Echte Schatten: eine einzige 1024er-Karte, weich gefiltert (PCF)
-renderer.shadowMap.enabled = gfx < 2;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.enabled = GFX_SHADOW !== 'none';
+renderer.shadowMap.type = GFX_SHADOW === 'basic' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
 initTextures(renderer.capabilities.getMaxAnisotropy());
 frame.prepend(renderer.domElement);
-const post = createPost(renderer, gfx < 1);
+const post = createPost(renderer, GFX_POST);
 // Diagnose-Zeile (klein, unten links): Grafik-Stufe + Grafik-Chip
 {
   const gl = renderer.getContext();
@@ -197,8 +202,8 @@ sun.target.position.set(0, 0, -15);
 sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 32);
 scene.add(sun, sun.target);
 // Schatten-Kamera eng um den Laufbereich: quer ±9.5 m, längs z = +14 … -44 m
-sun.castShadow = gfx < 2;
-sun.shadow.mapSize.set(1024, 1024);
+sun.castShadow = GFX_SHADOW !== 'none';
+sun.shadow.mapSize.set(GFX_SHADOW === 'basic' ? 2048 : 1024, GFX_SHADOW === 'basic' ? 2048 : 1024);
 const sc = sun.shadow.camera;
 sc.up.set(0, 0, -1); // Karte längs zur Strecke ausrichten -> kein verschenkter Platz
 sc.left = -9.5;
