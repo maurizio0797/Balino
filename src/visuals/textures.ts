@@ -171,46 +171,252 @@ export function facadeTexture(): THREE.CanvasTexture {
   });
 }
 
-function curls(g: CanvasRenderingContext2D, w: number, h: number, n: number, tones: readonly string[], lw: number): void {
+/**
+ * Pudel-Locken: jede Locke ist eine kleine Spirale aus dunkler Furche und hellem Grat.
+ * `tone` liefert je Locke [Furche, Grat]; gleiche Saat -> Farb- und Bump-Karte decken sich.
+ */
+function ringlets(g: CanvasRenderingContext2D, w: number, h: number, groove: string, ridge: string, tip: string): void {
+  seed = 4242;
   g.lineCap = 'round';
-  for (let i = 0; i < n; i++) {
+  g.lineJoin = 'round';
+  const spiral = (cx: number, cy: number, R: number, a0: number, turn: number, dir: number, off: number): void => {
+    g.beginPath();
+    for (let k = 0; k <= 14; k++) {
+      const u = k / 14;
+      // gekräuselte kurze Strähne statt Spirale: läuft in Richtung a0 und schlängelt quer dazu
+      const l = (u - 0.5) * R * 2.6;
+      const s = Math.sin(u * turn * 1.5) * R * 0.34 * dir;
+      const x = cx + Math.cos(a0) * l - Math.sin(a0) * s + off;
+      const y = cy + Math.sin(a0) * l + Math.cos(a0) * s + off;
+      if (k === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+    g.stroke();
+  };
+  for (let i = 0; i < 1300; i++) {
     const x = rnd() * w;
     const y = rnd() * h;
-    const r = rr(5, 11);
+    const R = rr(6.5, 12);
     const a0 = rnd() * Math.PI * 2;
-    g.strokeStyle = tones[i % tones.length];
-    g.lineWidth = lw * rr(0.7, 1.3);
+    const turn = rr(3.6, 5.4);
+    const dir = rnd() < 0.5 ? -1 : 1;
+    const hi = rnd() < 0.3;
     // an den Rändern gespiegelt zeichnen -> kachelbar
     for (const ox of [0, -w, w]) {
       for (const oy of [0, -h, h]) {
-        if ((ox && (x + ox < -r || x + ox > w + r)) || (oy && (y + oy < -r || y + oy > h + r))) continue;
+        if ((ox && (x + ox < -R - 4 || x + ox > w + R + 4)) || (oy && (y + oy < -R - 4 || y + oy > h + R + 4))) continue;
+        g.strokeStyle = groove;
+        g.lineWidth = R * 0.5;
+        spiral(x + ox, y + oy, R, a0, turn, dir, 1.2);
+        g.strokeStyle = hi ? tip : ridge;
+        g.lineWidth = R * 0.26;
+        spiral(x + ox, y + oy, R, a0, turn, dir, -0.6);
+      }
+    }
+  }
+}
+
+/** Auge: Iris mit feinen Fasern (unten heller), dunkler Rand, große Pupille. Mitte der Textur = Blickachse. */
+export function irisTexture(): THREE.CanvasTexture {
+  return make('iris', 128, 128, true, (g, w, h) => {
+    const c = w / 2;
+    g.fillStyle = '#140904';
+    g.fillRect(0, 0, w, h);
+    // Iris: oben dunkel (Lidschatten), unten bernsteinfarben
+    const gr = g.createLinearGradient(0, c - 56, 0, c + 56);
+    gr.addColorStop(0, '#3a1c08');
+    gr.addColorStop(0.55, '#7a4416');
+    gr.addColorStop(1, '#c07a2a');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(c, c, 56, 0, Math.PI * 2);
+    g.fill();
+    // Fasern
+    for (let i = 0; i < 150; i++) {
+      const a = rnd() * Math.PI * 2;
+      const r0 = rr(22, 30);
+      const r1 = rr(40, 55);
+      g.strokeStyle = i % 3 === 0 ? 'rgba(255,200,120,0.4)' : 'rgba(40,16,4,0.4)';
+      g.lineWidth = rr(0.6, 1.6);
+      g.beginPath();
+      g.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
+      g.lineTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
+      g.stroke();
+    }
+    // dunkler Irisrand
+    g.strokeStyle = 'rgba(20,8,2,0.9)';
+    g.lineWidth = 7;
+    g.beginPath();
+    g.arc(c, c, 56, 0, Math.PI * 2);
+    g.stroke();
+    // Pupille mit weichem Rand
+    const pg = g.createRadialGradient(c, c, 22, c, c, 29);
+    pg.addColorStop(0, '#050202');
+    pg.addColorStop(1, 'rgba(5,2,2,0)');
+    g.fillStyle = pg;
+    g.beginPath();
+    g.arc(c, c, 29, 0, Math.PI * 2);
+    g.fill();
+  });
+}
+
+/** Fellbüschel: unten (Ansatz) dunkel, zur Spitze hell, mit feinen Längssträhnen. Zum Multiplizieren. */
+export function tuftTexture(): THREE.CanvasTexture {
+  return make('tuft', 64, 64, true, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#fffaf0');
+    gr.addColorStop(0.45, '#f0dcc4');
+    gr.addColorStop(1, '#a06c44');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 22; i++) {
+      const x = rnd() * w;
+      g.fillStyle = i % 2 ? 'rgba(120,76,44,0.4)' : 'rgba(255,255,255,0.6)';
+      for (const ox of [0, -w, w]) g.fillRect(x + ox, 0, rr(1, 2.4), h);
+    }
+  });
+}
+
+/** Energie-Schlieren für den Boost-Kegel: helle Streifen auf Schwarz (additiv), in v kachelbar. */
+export function streakTexture(): THREE.CanvasTexture {
+  return make('streak', 128, 256, true, (g, w, h) => {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 46; i++) {
+      const x = rnd() * w;
+      const y = rnd() * h;
+      const l = rr(50, 150);
+      const wd = rr(1.2, 4.5);
+      for (const oy of [0, -h, h]) {
+        const gr = g.createLinearGradient(0, y + oy, 0, y + oy + l);
+        gr.addColorStop(0, 'rgba(255,255,255,0)');
+        gr.addColorStop(0.25, `rgba(255,255,255,${rr(0.35, 1).toFixed(2)})`);
+        gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr;
+        for (const ox of [0, -w, w]) g.fillRect(x + ox, y + oy, wd, l);
+      }
+    }
+  });
+}
+
+/** Nasenleder: feine Noppen als Höhenkarte. */
+export function noseTexture(): THREE.CanvasTexture {
+  return make('nose', 128, 128, false, (g, w, h) => {
+    g.fillStyle = '#6a6a6a';
+    g.fillRect(0, 0, w, h);
+    for (let j = 0; j < 16; j++) {
+      for (let i = 0; i < 16; i++) {
+        const x = i * 8 + (j & 1 ? 4 : 0) + rr(-1, 1);
+        const y = j * 8 + rr(-1, 1);
+        const gr = g.createRadialGradient(x, y, 0, x, y, 4.2);
+        gr.addColorStop(0, 'rgba(235,235,235,0.95)');
+        gr.addColorStop(1, 'rgba(235,235,235,0)');
+        g.fillStyle = gr;
+        for (const ox of [0, -w, w]) g.fillRect(x + ox - 5, y - 5, 10, 10);
+      }
+    }
+  });
+}
+
+/** Haarsträhnen entlang einer Locke: feine helle und dunkle Linien in x-Richtung (u läuft die Locke entlang). */
+function strands(g: CanvasRenderingContext2D, w: number, h: number, dark: string, light: string): void {
+  seed = 9191;
+  for (let i = 0; i < 26; i++) {
+    const y = rnd() * h;
+    const th = rr(1, 3.2);
+    g.fillStyle = i % 3 === 0 ? light : dark;
+    for (const oy of [0, -h, h]) {
+      g.beginPath();
+      g.moveTo(0, y + oy);
+      for (let x = 0; x <= w; x += 8) g.lineTo(x, y + oy + Math.sin((x / w) * Math.PI * 2 * 2 + i) * 1.5);
+      for (let x = w; x >= 0; x -= 8) g.lineTo(x, y + oy + th + Math.sin((x / w) * Math.PI * 2 * 2 + i) * 1.5);
+      g.fill();
+    }
+  }
+}
+
+/** Locken-Strähnen (Farbkarte zum Multiplizieren) für die geformten Spiral-Locken. */
+export function strandTexture(): THREE.CanvasTexture {
+  return make('strand', 128, 64, true, (g, w, h) => {
+    // Verlauf entlang der Locke: Spitze (u = 0) hell-golden, Ansatz (u = 1) dunkel -> jede Locke hat Tiefe
+    const gr = g.createLinearGradient(0, 0, w, 0);
+    gr.addColorStop(0, '#FFF8E6');
+    gr.addColorStop(0.3, '#F6E2C2');
+    gr.addColorStop(0.7, '#D2A679');
+    gr.addColorStop(1, '#9A6A44');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+    strands(g, w, h, 'rgba(120,74,44,0.5)', 'rgba(255,252,240,0.9)');
+  });
+}
+
+/** Höhenkarte zu `strandTexture`. */
+export function strandBumpTexture(): THREE.CanvasTexture {
+  return make('strandBump', 128, 64, false, (g, w, h) => {
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, w, h);
+    strands(g, w, h, 'rgba(20,20,20,0.85)', 'rgba(250,250,250,0.9)');
+  });
+}
+
+/** Kurzes Gesichtsfell: viele feine, kurze Striche (meist nach unten gekämmt). */
+function shortHair(g: CanvasRenderingContext2D, w: number, h: number, dark: string, light: string): void {
+  seed = 5151;
+  g.lineCap = 'round';
+  for (let i = 0; i < 2600; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const a = Math.PI / 2 + rr(-0.55, 0.55);
+    const l = rr(5, 11);
+    g.strokeStyle = i % 3 === 0 ? light : dark;
+    g.lineWidth = rr(0.8, 1.6);
+    for (const ox of [0, -w, w]) {
+      for (const oy of [0, -h, h]) {
+        if ((ox && (x + ox < -12 || x + ox > w + 12)) || (oy && (y + oy < -12 || y + oy > h + 12))) continue;
         g.beginPath();
-        g.arc(x + ox, y + oy, r, a0, a0 + rr(2.6, 4.6));
+        g.moveTo(x + ox, y + oy);
+        g.lineTo(x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l);
         g.stroke();
       }
     }
   }
 }
 
+export function shortFurTexture(): THREE.CanvasTexture {
+  return make('shortFur', 256, 256, true, (g, w, h) => {
+    g.fillStyle = '#F3E8DA';
+    g.fillRect(0, 0, w, h);
+    shortHair(g, w, h, 'rgba(150,104,74,0.34)', 'rgba(255,252,244,0.8)');
+  });
+}
+
+export function shortFurBumpTexture(): THREE.CanvasTexture {
+  return make('shortFurBump', 256, 256, false, (g, w, h) => {
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, w, h);
+    shortHair(g, w, h, 'rgba(30,30,30,0.7)', 'rgba(240,240,240,0.8)');
+  });
+}
+
 /**
- * Fell: feine Lockenstruktur als helle Multiplikations-Karte. Die Apricot-/Kupfer-Töne
- * (#C97838, #DF9753, #A85922) kommen je Locke aus den Vertex-Farben und bleiben so erhalten.
+ * Fell: Locken-Karte zum Multiplizieren. Die Apricot-, Karamell- und Goldtöne kommen je Büschel
+ * aus den Vertex-Farben; die Karte legt nur Furchen und helle Grate darüber.
  */
 export function furTexture(): THREE.CanvasTexture {
-  return make('fur', 256, 256, true, (g, w, h) => {
-    g.fillStyle = '#F1E6DC';
+  return make('fur', 512, 512, true, (g, w, h) => {
+    g.fillStyle = '#F0E3D4';
     g.fillRect(0, 0, w, h);
-    curls(g, w, h, 520, ['#C9A98C', '#E2CDBB', '#FFFFFF', '#FFF6EC', '#D4B79D'], 3.2);
-    grain(g, w, h, 4);
+    ringlets(g, w, h, 'rgba(150,104,74,0.5)', 'rgba(255,246,232,0.85)', 'rgba(255,255,255,0.95)');
+    grain(g, w, h, 3);
   });
 }
 
 /** Fell: passende Bump-Karte (hell = erhaben). */
 export function furBumpTexture(): THREE.CanvasTexture {
-  return make('furBump', 256, 256, false, (g, w, h) => {
-    g.fillStyle = '#6a6a6a';
+  return make('furBump', 512, 512, false, (g, w, h) => {
+    g.fillStyle = '#707070';
     g.fillRect(0, 0, w, h);
-    curls(g, w, h, 520, ['#3c3c3c', '#8c8c8c', '#c8c8c8', '#f0f0f0', '#5a5a5a'], 3.2);
+    ringlets(g, w, h, 'rgba(30,30,30,0.8)', 'rgba(235,235,235,0.9)', 'rgba(255,255,255,1)');
   });
 }
 
@@ -393,6 +599,35 @@ export function shadowTexture(kind: 'round' | 'box'): THREE.CanvasTexture {
   return t;
 }
 
+/** Lack-Rüstung: sehr feine Schlieren und einzelne Kratzer (hell = Multiplikation/erhaben). */
+export function plateTexture(): THREE.CanvasTexture {
+  return make('plate', 256, 256, true, (g, w, h) => {
+    g.fillStyle = '#f2f0ee';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 220; i++) {
+      g.strokeStyle = i % 3 ? 'rgba(255,255,255,0.35)' : 'rgba(120,110,110,0.22)';
+      g.lineWidth = rr(0.6, 1.6);
+      const y = rnd() * h;
+      const x = rnd() * w;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + rr(20, 90), y + rr(-3, 3));
+      g.stroke();
+    }
+    for (let i = 0; i < 26; i++) {
+      g.strokeStyle = 'rgba(90,80,80,0.3)';
+      g.lineWidth = 0.8;
+      const x = rnd() * w;
+      const y = rnd() * h;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + rr(-14, 14), y + rr(-14, 14));
+      g.stroke();
+    }
+    grain(g, w, h, 3);
+  });
+}
+
 /** Alle Texturen einmalig beim Start erzeugen. */
 export function initTextures(maxAnisotropy: number): void {
   aniso = Math.max(1, Math.min(8, maxAnisotropy));
@@ -400,6 +635,15 @@ export function initTextures(maxAnisotropy: number): void {
   facadeTexture();
   furTexture();
   furBumpTexture();
+  strandTexture();
+  irisTexture();
+  noseTexture();
+  streakTexture();
+  tuftTexture();
+  strandBumpTexture();
+  shortFurTexture();
+  shortFurBumpTexture();
+  plateTexture();
   armorTexture();
   suitTexture();
   glowTexture();

@@ -111,7 +111,7 @@ API (`missions.ts`): `missionEvent(type, amount = 1) → CompletedMission[]`, `m
 ## 5 Charakter-Rigs
 Interface bleibt die Naht für spätere `.glb`-Modelle:
 ```ts
-type RigState = 'idle' | 'run' | 'jump' | 'roll' | 'stumble' | 'boost' | 'caught'   // Bali
+type RigState = 'idle' | 'ready' | 'run' | 'jump' | 'roll' | 'stumble' | 'boost' | 'caught'   // Bali
               | 'lurk' | 'chase' | 'catch';                                          // Bösewicht
 interface VisualRig {
   root: THREE.Object3D;
@@ -121,29 +121,35 @@ interface VisualRig {
 ```
 
 ### Bali – Teile
+Aufrecht laufender Zwergpudel in rot-goldener Rüstung (zwei Beine, zwei Arme). Nur Optik; Hitbox und Steuerung bleiben in `player.ts`.
+
 | Teil | Aufbau |
 |---|---|
-| Kopf | 10–14 Locken-Cluster (Icosahedron, Detail 0–1) in `#C87533`, `#B35E24`, `#DE9351` auf Schädel, Wangen, Brustkrause |
-| Gesicht | vorstehende Schnauze, Nase `#111111` glänzend, große dunkle Augen mit weißem Glanzpunkt |
-| Ohren | 2 Schlappohren an seitlichen Pivots, je 3 Locken; Feder-Dämpfer (`k ≈ 90`, `d ≈ 9`) auf Winkel |
-| Körper | Torso im Anzug (Hauptfarbe), Brust-Emblem Pfote + Blitz (Akzent, emissive) |
-| Beine | 4 einzeln angelenkt (Hüfte/Schulter-Pivot), Sneaker (Akzent), Fell-Bündchen |
-| Schwanz | Stiel + Locken-Pompon, gleicher Feder-Dämpfer |
-| Cape | ≥ 4 verkettete Segmente, jedes folgt dem Vorgänger mit Verzögerung |
-| Trails | gepoolte Blitz-Streifen an Pfoten und Körper, Farbe vom Anzug |
+| Kopf | Schädel + krauses Pudelhaar (dunkler Kern, darauf Büschel aus je vier gekräuselten Strähnen mit Verlauf vom Ansatz zur Spitze) in Apricot-/Karamell-/Goldtönen, Schopf als eigene Gruppe, Stirn frei |
+| Gesicht | kurzes Fell aus vielen einzelnen Büscheln (dunkler Ansatz, helle Spitze, von der Nase weg gekämmt), Schnauze aus Nasenrücken, zwei Polstern und Kinn, Nase aus Leder mit Noppen, Flügeln, Nasenlöchern und Rinne, Mundlinie als Lächeln, Schnurrhaare, große Augen mit Iris-Textur und zwei Glanzpunkten, Lider zum Blinzeln |
+| Ohren | 2 lockige Hängeohren in je drei Gliedern (Ansatz, Mitte, Spitze) mit langen Korkenzieher-Strähnen; Ansatz mit Feder-Dämpfer (`k ≈ 90`, `d ≈ 9`), Mitte und Spitze weicher -> schwingen nach |
+| Körper | Becken + Brustkorb (drehen gegeneinander), Brust-Emblem Pfote + Blitz |
+| Arme | Schulter → Ellenbogen, Schulterschützer, Unterarmschiene, Fell-Pfote mit vier Zehen und Ballen |
+| Beine | Hüfte → Knie → Knöchel, Winkel aus 2-Gelenk-IK (Fußziel am Boden), rot-goldene Stiefel, Fell-Bündchen |
+| Schwanz | Stiel + Locken-Pompon, nach hinten geneigt, gleicher Feder-Dämpfer |
+| Rüstung | gefaste Platten mit Goldrand und Nieten, Gürtel mit Gliedern und Schnalle |
+| Trails | gepoolte Blitz-Streifen an Stiefeln und Körper, Farbe vom Anzug |
 
-`setSuit` tauscht nur Farben geteilter Materialien (Haupt, Akzent, Cape, Emblem, Trail). Keine neuen Meshes.
+`setSuit` tauscht nur Farben geteilter Materialien (Haupt, Akzent, Emblem, Trail). Keine neuen Meshes.
+
+Detailstufen: Locken liegen je Knochen in einem `THREE.LOD`. Unter 5 m Kamera-Abstand (Menü, Shop) volle Stufe, darüber (Lauf) sparsame Stufe. Ganze Figur: rund 392.000 bzw. 205.000 Dreiecke.
 
 ### Bali – Zustände
 | State | Bewegung |
 |---|---|
-| `idle` | Federn, Atmen, alle ~4 s Kopf neigen, Cape weht leicht |
-| `run` | 4-Pfoten-Galopp phasenversetzt, Frequenz `∝ speedRatio`, Banking, Trails |
-| `jump` | gestreckte Flugpose, Ohren nach hinten, Cape weht hoch |
-| `roll` | kompakt, schnelle Vorwärtsrolle, Cape am Rücken, Funken |
-| `stumble` | Zurückzucken, Schütteln, Trails flackern |
-| `boost` | Flugpose, Blitz-Kegel, Aura, starke Trails |
-| `caught` | Schreck-Pose, eingefroren |
+| `idle` | Atmen, Gewicht verlagern, Blinzeln, alle ~5 s Kopf neigen |
+| `ready` | Heldenpose im Menü: breiter Stand, Pfoten in den Hüften |
+| `run` | Zweibein-Lauf: Aufsetzen → Abfedern → Abstoßen → Flugphase; Arme gegengleich; Frequenz und Schrittlänge `∝ speedRatio`; Antritt über ~0,5 s |
+| `jump` | Steigen: Knie hoch, Gegenarm vor; Fallen: Beine strecken, Arme stabilisieren; Landung federt ab |
+| `roll` | Knie an die Brust, schnelle Vorwärtsrolle, Funken |
+| `stumble` | Oberkörper zurück, Arme rudern, Kopfschütteln, Trails flackern |
+| `boost` | Sprint mit starker Vorneigung, Blitz-Kegel, Aura, starke Trails |
+| `caught` | Schreck-Pose, Pfoten hoch |
 
 ### Bösewicht
 - Kantiger Helm mit spitzen Masken-Kanten, Augen `#FF1E2D` (emissive), Rüstung `#15171C` in Segmenten, Kanten-Highlights `#3A3F4B`, breite Schulterpanzer, 4-Segment-Umhang mit Zacken.
