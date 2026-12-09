@@ -732,12 +732,12 @@ const SUIT_LOOK: Record<SuitId, { cape: number; trail: number; emblem: number; c
 
 // ---- Bali: aufrecht laufender Zwergpudel in rot-goldener Rüstung (Blick nach -z, Sohlen bei y = 0) ----
 // Nur Optik: Hitbox, Tempo und Steuerung liegen in player.ts und bleiben unberührt.
-const B_THIGH = 0.25; // Hüfte -> Knie
-const B_SHIN = 0.25; // Knie -> Knöchel
+const B_THIGH = 0.2; // Hüfte -> Knie
+const B_SHIN = 0.2; // Knie -> Knöchel
 const B_ANKLE = 0.09; // Knöchel über der Sohle
 const B_REACH = (B_THIGH + B_SHIN) * 0.995;
 const B_HIP_X = 0.074;
-const B_STAND = 0.578; // Hüfthöhe im Stand (Knie minimal gebeugt)
+const B_STAND = 0.48; // Hüfthöhe im Stand (Knie minimal gebeugt)
 
 // Posen-Kanäle (ein Zielwert je Kanal, weich nachgeführt)
 const PEL_Y = 0; // Hüfthöhe
@@ -925,10 +925,10 @@ function buildBali(): VisualRig {
   root.add(shadowMesh);
 
   // Pivot in Körpermitte (für Rolle), body darunter in Root-Koordinaten
-  const PIVOT_Y = 0.64;
+  const PIVOT_Y = 0.56;
   // Gesamtgröße der Figur (um den Boden skaliert): eine Stellschraube, ohne die Hitbox zu berühren
   const fig = group(root, 0, 0, 0);
-  fig.scale.set(1.03, 0.95, 1.03); // etwas kompakter: kleiner Hund, kein langer Mensch
+  fig.scale.set(1.08, 0.97, 1.08); // etwas kompakter: kleiner Hund, kein langer Mensch
   const pivot = group(fig, 0, PIVOT_Y, 0);
   const body = group(pivot, 0, -PIVOT_Y, 0);
   const b = new CharBuilder(OW, new THREE.MeshBasicMaterial({ color: 0x2a0f0a, side: THREE.BackSide }));
@@ -1431,8 +1431,8 @@ function buildBali(): VisualRig {
     if (run) {
       // Laufzyklus: Stand (Aufsetzen -> Abfedern -> Abstoßen), kurze Flugphase, Schwung nach vorn
       const d = boost ? 0.3 : 0.4 - 0.06 * gait; // Anteil mit Bodenkontakt; < 0.5 = Flugphase
-      const L = (0.26 + 0.15 * gait) * (1 + 0.26 * s01) + (boost ? 0.04 : 0);
-      const lift = 0.13 + 0.09 * gait + 0.05 * s01 + (boost ? 0.03 : 0);
+      const L = (0.22 + 0.13 * gait) * (1 + 0.26 * s01) + (boost ? 0.035 : 0);
+      const lift = 0.11 + 0.08 * gait + 0.04 * s01 + (boost ? 0.025 : 0);
       const uL = phase;
       const uR = phase + 0.5 - Math.floor(phase + 0.5);
       footPath(LF, uL, d, L, lift);
@@ -1440,7 +1440,7 @@ function buildBali(): VisualRig {
       const c = Math.cos(TAU * uL); // +1: linkes Bein vorn
       const sn = Math.sin(TAU * uL);
       // Schwerpunkt: am tiefsten kurz nach dem Aufsetzen, am höchsten in der Flugphase
-      tg[PEL_Y] = 0.548 - 0.024 * s01 - 0.014 * gait - (boost ? 0.014 : 0) - 0.03 * Math.cos(2 * TAU * (uL - d / 2));
+      tg[PEL_Y] = B_STAND - 0.026 - 0.02 * s01 - 0.014 * gait - (boost ? 0.014 : 0) - 0.03 * Math.cos(2 * TAU * (uL - d / 2));
       const accel = (1 - gait) * 0.2; // Beschleunigen: stärkere Vorneigung
       tg[LEAN] = 0.15 + 0.07 * s01 + accel + (boost ? 0.16 : 0) + 0.02 * Math.cos(2 * TAU * uL);
       tg[PEL_Z] = 0.03;
@@ -1537,7 +1537,7 @@ function buildBali(): VisualRig {
       // (Becken nach hinten/unten versetzt: die Kugel dreht um ihre eigene Mitte, nicht um die Hüfte)
       tg[PIV_Y] = 0.3;
       tg[PIV_S] = 0.76;
-      tg[PEL_Y] = 0.48;
+      tg[PEL_Y] = B_STAND - 0.09;
       tg[PEL_Z] = -0.2;
       tg[LEAN] = 0.95;
       tg[HD_X] = 0.55;

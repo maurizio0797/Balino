@@ -23,9 +23,17 @@ const _from = new THREE.Vector3();
 const _fromLook = new THREE.Vector3();
 const _pos = new THREE.Vector3();
 const _curLook = new THREE.Vector3(CFG.CAM_LOOK.x, CFG.CAM_LOOK.y, CFG.CAM_LOOK.z);
-const SHOP_SHIFT = 0.24;
+const SHOP_SHIFT = 0.27;
 const OVER_SHIFT = 0.3;
-const SHOP_FOV = 59; // Vorschau etwas größer
+const SHOP_FOV = 30; // lange Brennweite: Bali ohne Weitwinkel-Verzerrung
+let aspectK = 1; // < 1 auf Bildschirmen schmaler als 9:16
+
+/** Hochformat schmaler als 9:16: vertikalen Bildwinkel öffnen, damit die Breite (drei Spuren) gleich bleibt. */
+export function setCamAspect(aspect: number): void {
+  aspectK = Math.sqrt(Math.min(1, aspect / (9 / 16))); // halb ausgleichen: Spuren bleiben im Bild, Bali wird nicht zu klein
+  if (cam) lastF = -1;
+}
+let lastF = -1;
 
 // Shake
 let shakeAmp = 0;
@@ -45,7 +53,7 @@ export function initCamera(aspect: number): THREE.PerspectiveCamera {
 export function setCamMode(m: CamMode, dur: number): void {
   _from.copy(cam.position);
   _fromLook.copy(_curLook);
-  fromFov = cam.fov;
+  fromFov = lastF > 0 ? lastF : cam.fov;
   fromShift = shift;
   mode = m;
   blendDur = dur > 0 ? dur : 1;
@@ -136,8 +144,9 @@ export function updateCamera(
     f = fromFov + (fov - fromFov) * e;
     shift = fromShift + (shiftTarget - fromShift) * e;
   }
-  if (Math.abs(cam.fov - f) > 0.001) {
-    cam.fov = f;
+  if (Math.abs(lastF - f) > 0.001) {
+    lastF = f;
+    cam.fov = aspectK < 1 ? (2 * Math.atan(Math.tan((f * Math.PI) / 360) / aspectK) * 180) / Math.PI : f;
     cam.updateProjectionMatrix();
   }
   applyShift();

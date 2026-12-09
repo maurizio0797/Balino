@@ -122,9 +122,9 @@ export const CFG = {
   CAM_MENU_FOV: 50,
   MENU_YAW: 0.1, // Bali steht 3/4 schräg zur Kamera
   CAM_START_T: 0.65, // Menü -> Run, Cubic-Ease-In-Out
-  CAM_SHOP_R: 3.0, // SPEC 2.6: etwas weiter, damit Bali ganz über das Shop-Panel passt
-  CAM_SHOP_H: 0.9,
-  CAM_SHOP_YAW: 0.38, // Blickwinkel schräg von vorn (rad)
+  CAM_SHOP_R: 5.6, // weit weg + lange Brennweite: natürliche Proportionen
+  CAM_SHOP_H: 0.95,
+  CAM_SHOP_YAW: 0.5, // Blickwinkel schräg von vorn (rad)
   CAM_SHOP_IN: 0.4,
   CAM_SHOP_DRAG: 0.008, // rad/px
   CAM_SHOP_DAMP: 8,

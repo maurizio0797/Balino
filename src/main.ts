@@ -40,6 +40,7 @@ import {
   updateSpeedlines,
   toast,
   clearToasts,
+  setCamAspect,
   setCamMode,
   camBlend,
 } from './fx';
@@ -820,6 +821,7 @@ function resize(): void {
   renderer.setSize(w, h, false);
   post.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
   camera.aspect = w / h;
+  setCamAspect(w / h);
   camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(frame);
@@ -849,7 +851,7 @@ function loop(now: number): void {
     const kd = state === 'SHOP' ? CFG.CAM_SHOP_DAMP : YAW_BACK_DAMP;
     baliYaw += (yawTarget - baliYaw) * (1 - Math.exp(-kd * rdt));
     bali.root.rotation.y = baliYaw;
-    bali.update(rdt, state === 'SHOP' ? 'idle' : 'ready', 0);
+    bali.update(rdt, 'ready', 0); // überall dieselbe Helden-Pose (Hände in den Hüften)
     updateChaser(rdt, player);
     if (state !== 'MENU') chaser.root.visible = false; // Shop/Missionen: nur Bali in der Vorschau
     updateCamera(rdt, 0, 0, 0, false);
