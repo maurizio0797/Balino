@@ -346,7 +346,7 @@ export function strandTexture(): THREE.CanvasTexture {
     gr.addColorStop(1, '#9A6A44');
     g.fillStyle = gr;
     g.fillRect(0, 0, w, h);
-    strands(g, w, h, 'rgba(120,74,44,0.5)', 'rgba(255,252,240,0.9)');
+    strands(g, w, h, 'rgba(120,74,44,0.3)', 'rgba(255,252,240,0.6)');
   });
 }
 

@@ -785,8 +785,8 @@ function buildBali(): VisualRig {
     ...rim,
     rimStrength: 0.26,
     spec: 0xfff0d0,
-    specStrength: 0.42,
-    gloss: 26,
+    specStrength: 0.26,
+    gloss: 18,
     fuzz: 0xffd29a,
     fuzzStrength: 0.34,
     shade: 0xd08a66,
@@ -940,101 +940,140 @@ function buildBali(): VisualRig {
   };
   // [Form][Wölbung]: Form 0 = Oval, 1 = Schild (oben breiter), 2 = Tropfen (unten breiter)
   const PLATES = [0, 0.3, -0.3].map((tp) => [0.35, 0.9].map((bd) => ({ top: mkPlate(tp, bd, true), rim: mkPlate(tp, bd, false) })));
-  // Korkenzieher-Locke: kurze Spirale, sitzt als oberste Fell-Lage auf den Büscheln
-  class Helix extends THREE.Curve<THREE.Vector3> {
-    constructor(private readonly turns: number) {
-      super();
-    }
-    override getPoint(u: number, target = new THREE.Vector3()): THREE.Vector3 {
-      const a = u * this.turns * TAU;
-      const r = 0.62 * (1 - 0.35 * u);
-      return target.set(Math.cos(a) * r, u * 1.5 - 0.75, Math.sin(a) * r);
-    }
-  }
-  const ringletGeos = [1.6, 2.1].map((tn) => new THREE.TubeGeometry(new Helix(tn), 12, 0.3, 4, false));
-  const ringletLite = [1.6, 2.1].map((tn) => new THREE.TubeGeometry(new Helix(tn), 6, 0.3, 3, false));
-  /** Röhre an beiden Enden zuspitzen (keine offenen Löcher). */
-  const taperTube = (g: THREE.TubeGeometry, c: THREE.Curve<THREE.Vector3>, seg: number, rad: number): THREE.BufferGeometry => {
-    const p = g.getAttribute('position') as THREE.BufferAttribute;
-    const cp = new THREE.Vector3();
+  // ---- Haar: weiche, breite Strähnen statt dünner Kräusel-Drähte ----
+  const hrnd = (n: number): number => {
+    const h = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const hss = (a: number, c: number, x: number): number => {
+    const t = clamp((x - a) / (c - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  /**
+   * Flache, runde Strähne entlang einer Mittellinie. t = 0 Ansatz, t = 1 Spitze; `up(t)` zeigt vom Körper weg.
+   * Am Ansatz schmal, im ersten Drittel am breitesten, zur Spitze weich auslaufend. UV: u = 0 Spitze, u = 1 Ansatz.
+   */
+  const ribbon = (line: (t: number, o: THREE.Vector3) => void, up: (t: number, p: THREE.Vector3, o: THREE.Vector3) => void, seg: number, rad: number, wide: number, flat: number): THREE.BufferGeometry => {
+    const pos: number[] = [];
+    const nor: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    const c = new THREE.Vector3();
+    const c0 = new THREE.Vector3();
+    const c1 = new THREE.Vector3();
+    const T = new THREE.Vector3();
+    const U = new THREE.Vector3();
+    const S = new THREE.Vector3();
     for (let i = 0; i <= seg; i++) {
-      const f = Math.sqrt(clamp(Math.min(i, seg - i) / 2.5, 0, 1));
-      if (f >= 1) continue;
-      c.getPointAt(i / seg, cp);
+      const t = i / seg;
+      line(t, c);
+      line(Math.max(0, t - 0.02), c0);
+      line(Math.min(1, t + 0.02), c1);
+      T.subVectors(c1, c0).normalize();
+      up(t, c, U);
+      U.addScaledVector(T, -U.dot(T)).normalize();
+      S.crossVectors(T, U);
+      const f = (0.55 + 0.45 * hss(0, 0.3, t)) * Math.pow(Math.max(0, 1 - Math.pow(t, 2.2)), 0.7);
+      const w = wide * f;
+      const h = wide * flat * f;
       for (let j = 0; j <= rad; j++) {
-        const k = i * (rad + 1) + j;
-        p.setXYZ(k, cp.x + (p.getX(k) - cp.x) * f, cp.y + (p.getY(k) - cp.y) * f, cp.z + (p.getZ(k) - cp.z) * f);
+        const a = (j / rad) * TAU;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        pos.push(c.x + S.x * ca * w + U.x * sa * h, c.y + S.y * ca * w + U.y * sa * h, c.z + S.z * ca * w + U.z * sa * h);
+        const nx = S.x * ca * flat + U.x * sa;
+        const ny = S.y * ca * flat + U.y * sa;
+        const nz = S.z * ca * flat + U.z * sa;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nor.push(nx / nl, ny / nl, nz / nl);
+        uv.push(1 - t, j / rad);
       }
     }
-    g.computeVertexNormals();
+    const W = rad + 1;
+    for (let i = 0; i < seg; i++) {
+      for (let j = 0; j < rad; j++) {
+        const k = i * W + j;
+        idx.push(k, k + W, k + 1, k + 1, k + W, k + W + 1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
     return g;
   };
-  // Haarsträhne: kurze, eng gekräuselte Strähne. Wächst schräg aus dem Fell (+y = nach außen) und kringelt sich
-  // um ihre eigene Achse; u = 0 ist die Spitze, u = 1 der Ansatz im Fell.
-  class Wisp extends THREE.Curve<THREE.Vector3> {
-    private readonly ax = new THREE.Vector3();
-    private readonly p1 = new THREE.Vector3();
-    private readonly p2 = new THREE.Vector3();
-    constructor(
-      az: number,
-      tilt: number,
-      private readonly turns: number,
-      private readonly ph: number,
-      private readonly len: number,
-    ) {
-      super();
-      this.ax.set(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az));
-      this.p1.set(-Math.sin(az), 0, Math.cos(az));
-      this.p2.crossVectors(this.ax, this.p1);
-    }
-    override getPoint(u: number, target = new THREE.Vector3()): THREE.Vector3 {
-      const s = 1 - u;
-      const a = s * this.turns * TAU + this.ph;
-      const amp = 0.3 * (0.5 + 0.5 * s);
-      return target
-        .set(0, -0.3, 0)
-        .addScaledVector(this.ax, s * this.len)
-        .addScaledVector(this.p1, Math.cos(a) * amp)
-        .addScaledVector(this.p2, Math.sin(a) * amp * 0.7);
-    }
-  }
-  /** Büschel aus `count` Strähnen, die in verschiedene Richtungen aus einem Punkt wachsen. */
-  const mkWisps = (v: number, seg: number, rad: number, thick: number, count: number): THREE.BufferGeometry => {
-    const rnd01 = (n: number): number => {
-      const h = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-      return h - Math.floor(h);
-    };
-    const parts: THREE.BufferGeometry[] = [];
-    for (let k = 0; k < count; k++) {
-      const s = v * 13.7 + k * 5.1;
-      const c = new Wisp((k * TAU) / count + rnd01(s) * 1.1, 0.85 + rnd01(s + 1) * 0.5, 1.5 + rnd01(s + 2) * 0.6, rnd01(s + 3) * TAU, 1.45 + rnd01(s + 4) * 0.5);
-      parts.push(taperTube(new THREE.TubeGeometry(c, seg, thick, rad, false), c, seg, rad));
-    }
+  const mergeAll = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => {
     const g = mergeGeometries(parts);
     if (!g) throw new Error('rigs: Strähnen-Merge fehlgeschlagen');
     return g;
   };
-  const snailGeos = [0, 1, 2, 3, 4, 5].map((v) => mkWisps(v, 12, 3, 0.11, 4));
-  const snailLite = [0, 1, 2, 3, 4, 5].map((v) => mkWisps(v, 5, 3, 0.15, 2)); // Fern-Stufe: zwei dickere Strähnen
-  // lange Korkenzieher-Strähne (hängt an den Ohren herab): Radius 1, y von +4.5 (Ansatz) bis -4.5 (Spitze)
-  class Cork extends THREE.Curve<THREE.Vector3> {
-    constructor(private readonly turns: number) {
-      super();
+  // Locke: `count` Strähnen legen sich vom Wirbel aus in einem sanften Schwung über das Fellpolster
+  // (Polster: Kugel um (0, LOCK_CY, 0) mit Radius LOCK_R im Raum der Locke, +y = nach außen).
+  const LOCK_CY = -0.346;
+  const LOCK_R = 0.8;
+  const mkWaves = (v: number, seg: number, rad: number, wide: number, count: number): THREE.BufferGeometry => {
+    const parts: THREE.BufferGeometry[] = [];
+    for (let k = 0; k < count; k++) {
+      const s = v * 13.7 + k * 5.1;
+      // Strähnen liegen nebeneinander und laufen in einer gemeinsamen Welle über das Polster: Ansatz auf der einen
+      // Seite, Schwung über die Kuppe, Spitze rollt auf der anderen Seite leicht ein
+      const off = (k - (count - 1) / 2) * 0.62 + (hrnd(s) - 0.5) * 0.2;
+      const a0 = -1.25 + hrnd(s + 1) * 0.35;
+      const a1 = 1.2 + hrnd(s + 4) * 0.5;
+      const wav = 0.2 + hrnd(s + 2) * 0.12;
+      const wph = v * 1.9 + hrnd(s + 3) * 0.8; // Nachbarn schwingen fast gleich -> eine Welle, kein Durcheinander
+      parts.push(
+        ribbon(
+          (t, o) => {
+            const al = a0 + (a1 - a0) * t;
+            const be = off * (1 - 0.25 * t) + wav * Math.sin(t * 6.4 + wph);
+            const rr = LOCK_R * (1 + 0.1 * Math.sin(t * Math.PI)) + 0.1 * t * t * t;
+            o.set(Math.sin(be) * rr, LOCK_CY + Math.cos(be) * Math.cos(al) * rr, Math.cos(be) * Math.sin(al) * rr);
+          },
+          (_t, p, o) => o.set(p.x, p.y - LOCK_CY, p.z),
+          seg,
+          rad,
+          wide * (0.85 + hrnd(s + 5) * 0.3),
+          0.5,
+        ),
+      );
     }
-    override getPoint(u: number, target = new THREE.Vector3()): THREE.Vector3 {
-      const a = u * this.turns * TAU;
-      const r = 0.6 + 0.4 * Math.sin(u * Math.PI);
-      return target.set(Math.cos(a) * r, (u - 0.5) * 9, Math.sin(a) * r); // u = 0 ist die Spitze (unten)
-    }
-  }
-  const corkGeos = [3.5, 4.5].map((tn) => {
-    const c = new Cork(tn);
-    return taperTube(new THREE.TubeGeometry(c, 34, 0.5, 4, false), c, 34, 4);
-  });
-  const corkLite = [3.5, 4.5].map((tn) => {
-    const c = new Cork(tn);
-    return taperTube(new THREE.TubeGeometry(c, 14, 0.55, 3, false), c, 14, 3);
-  });
+    return mergeAll(parts);
+  };
+  const snailGeos = [0, 1, 2, 3, 4, 5].map((v) => mkWaves(v, 10, 5, 0.33, 3));
+  const snailLite = [0, 1, 2, 3, 4, 5].map((v) => mkWaves(v, 5, 3, 0.35, 3)); // Fern-Stufe
+  // lose Locke: kurzer Bogen, der sich an der Spitze einrollt (lockert die Silhouette auf). y von -0.75 bis ~0.5
+  const mkHook = (v: number, seg: number, rad: number): THREE.BufferGeometry =>
+    ribbon(
+      (t, o) => {
+        const a = (1.9 + v * 0.7) * Math.pow(t, 1.3);
+        o.set(0.55 * (1 - Math.cos(a)), -0.75 + 0.85 * Math.sin(a) + 0.25 * t, 0.2 * Math.sin(t * 5 + v));
+      },
+      (_t, _p, o) => o.set(0, 0, 1),
+      seg,
+      rad,
+      0.3,
+      0.55,
+    );
+  const ringletGeos = [0, 1].map((v) => mkHook(v, 9, 5));
+  const ringletLite = [0, 1].map((v) => mkHook(v, 4, 3));
+  // lange Strähne (hängt an den Ohren herab): sanfte Welle, Spitze dreht leicht ein. y von +4.5 (Ansatz) bis -4.5 (Spitze)
+  const mkLong = (v: number, seg: number, rad: number): THREE.BufferGeometry =>
+    ribbon(
+      (t, o) => {
+        const a = t * (6.2 + v * 1.6) + v * 2;
+        const amp = 0.25 + 0.5 * t;
+        o.set(Math.sin(a) * amp, 4.5 - 9 * t + 0.6 * t * t * t, Math.cos(a * 0.5) * amp * 0.5 + 0.9 * t * t * t);
+      },
+      (_t, _p, o) => o.set(0, 0, 1),
+      seg,
+      rad,
+      0.95,
+      0.5,
+    );
+  const corkGeos = [0, 1].map((v) => mkLong(v, 14, 5));
+  const corkLite = [0, 1].map((v) => mkLong(v, 6, 3));
   // Fellbüschel fürs Gesicht: kurzes, spitz zulaufendes Blatt (Ansatz bei y = 0, Spitze bei y = 1)
   const tuftGeo = new THREE.LatheGeometry([V2(0.5, 0), V2(1, 0.28), V2(0.72, 0.66), V2(0, 1)], 4);
   // Iris: Kugelkappe mit Blick nach -z, Textur von vorn aufgelegt
@@ -1353,7 +1392,7 @@ function buildBali(): VisualRig {
   head.scale.setScalar(0.86);
   const faceZone = (x: number, y: number, z: number): boolean => z < -0.05 && y < 0.1 && Math.abs(x) < 0.112 + (y + 0.1) * 0.1;
   b.add(sh.sphere, fur, 0, 0, 0.005, 0.146, 0.146, 0.158, 0, 0, 0, false, DEEP);
-  fluff(0, 0.005, 0.012, 0.158, 0.158, 0.17, 190, 0.024, 0.036, faceZone);
+  fluff(0, 0.005, 0.012, 0.158, 0.158, 0.17, 150, 0.028, 0.041, faceZone);
   // Gesicht: kurzes Fell aus vielen kleinen Büscheln, die von der Nase weg nach außen liegen.
   // Unterbau aus Ellipsoiden (etwas dunkler -> die Büschel heben sich ab): [x, y, z, rx, ry, rz, Büschel, Farbsatz, Länge]
   const FC = 0xeaa860; // Gesichtsfell
@@ -1504,8 +1543,8 @@ function buildBali(): VisualRig {
 
   // Schopf: rundes Lockenvolumen auf dem Kopf (eigene Gruppe, wippt sparsam nach); die Stirn bleibt frei
   const tuft = group(head, 0, 0.09, 0.02);
-  b.add(sh.sphere, fur, 0, 0.075, 0.005, 0.134, 0.108, 0.136, 0, 0, 0, false, DEEP);
-  fluff(0, 0.075, 0.005, 0.15, 0.124, 0.152, 150, 0.024, 0.037, (_x, y, z) => y < 0.0 || (z < -0.08 && y < 0.03));
+  b.add(sh.sphere, fur, 0, 0.065, 0.005, 0.128, 0.092, 0.13, 0, 0, 0, false, DEEP);
+  fluff(0, 0.065, 0.005, 0.145, 0.108, 0.148, 120, 0.028, 0.042, (_x, y, z) => y < 0.0 || (z < -0.08 && y < 0.03));
   // lose Korkenzieher-Strähnen fallen seitlich und hinten aus dem Schopf
   for (let k = 0; k < 9; k++) {
     const th = 0.35 + (k / 8) * (Math.PI - 0.7); // hinterer Halbkreis (z > 0), Stirn bleibt frei
@@ -1527,7 +1566,7 @@ function buildBali(): VisualRig {
       // dunkler Kern je Glied (überlappt das nächste, damit beim Biegen keine Lücke entsteht)
       const cyK = [-0.06, -0.17, -0.27][s] - y0;
       b.add(sh.sphere, fur, sx * 0.028, cyK, 0, [0.04, 0.052, 0.048][s], [0.075, 0.08, 0.07][s], [0.066, 0.086, 0.08][s], 0, 0, 0, false, DEEP);
-      fluff(sx * 0.03, -0.17 - y0, 0, 0.058, 0.165, 0.092, 84, 0.024, 0.034, (_x, y) => y + y0 > EAR_J[s] + 0.012 || y + y0 <= lo + 0.012);
+      fluff(sx * 0.03, -0.17 - y0, 0, 0.058, 0.165, 0.092, 70, 0.027, 0.038, (_x, y) => y + y0 > EAR_J[s] + 0.012 || y + y0 <= lo + 0.012);
       if (s === 2) {
         for (let k = 0; k < 9; k++) {
           const th = -1.4 + k * 0.35;
