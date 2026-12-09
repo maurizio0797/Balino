@@ -1662,7 +1662,7 @@ function buildBali(): VisualRig {
 
   // Ohren: lange Hängeohren mit Spiral-Locken, in drei Gliedern (Ansatz, Mitte, Spitze) -> schwingen weich nach.
   // Außen und unten hängen lange Korkenzieher-Strähnen an der Spitze.
-  const EAR_J = [0, -0.115, -0.225]; // Gelenkhöhen im Ohr
+  const EAR_J = [0, -0.085, -0.165]; // Gelenkhöhen im Ohr
   const ears: THREE.Group[] = []; // je Ohr: Ansatz, Mitte, Spitze
   for (const sx of [-1, 1]) {
     let parent: THREE.Object3D = head;
@@ -1671,16 +1671,16 @@ function buildBali(): VisualRig {
       const seg: THREE.Group = s === 0 ? group(parent, sx * 0.14, 0.05, 0.015) : group(parent, 0, y0 - EAR_J[s - 1], 0);
       const lo = s < 2 ? EAR_J[s + 1] : -9;
       // dunkler Kern je Glied (überlappt das nächste, damit beim Biegen keine Lücke entsteht)
-      const cyK = [-0.06, -0.17, -0.27][s] - y0;
-      b.add(sh.sphere, fur, sx * 0.028, cyK, 0, [0.04, 0.052, 0.048][s], [0.075, 0.08, 0.07][s], [0.066, 0.086, 0.08][s], 0, 0, 0, false, DEEP);
-      fluff(sx * 0.03, -0.17 - y0, 0, 0.058, 0.165, 0.092, 70, 0.027, 0.038, (_x, y) => y + y0 > EAR_J[s] + 0.012 || y + y0 <= lo + 0.012);
+      const cyK = [-0.045, -0.125, -0.2][s] - y0;
+      b.add(sh.sphere, fur, sx * 0.028, cyK, 0, [0.04, 0.052, 0.048][s], [0.058, 0.06, 0.052][s], [0.066, 0.086, 0.08][s], 0, 0, 0, false, DEEP);
+      fluff(sx * 0.03, -0.125 - y0, 0, 0.058, 0.122, 0.092, 54, 0.027, 0.038, (_x, y) => y + y0 > EAR_J[s] + 0.012 || y + y0 <= lo + 0.012);
       if (s === 2) {
         for (let k = 0; k < 9; k++) {
           const th = -1.4 + k * 0.35;
           const h = rnd01(k * 3.1 + (sx > 0 ? 7 : 0));
-          cork(sx * (0.03 + Math.cos(th) * 0.064), -0.2 - h * 0.04 - y0, Math.sin(th) * 0.098, 0.15 + (1 - h) * 0.05, 0.02, k % 3 === 0 ? F4 : k % 3 === 1 ? F3 : F1);
+          cork(sx * (0.03 + Math.cos(th) * 0.064), -0.15 - h * 0.03 - y0, Math.sin(th) * 0.098, 0.085 + (1 - h) * 0.03, 0.02, k % 3 === 0 ? F4 : k % 3 === 1 ? F3 : F1);
         }
-        for (let k = 0; k < 4; k++) cork(sx * 0.03, -0.27 - y0, (k - 1.5) * 0.045, 0.12 + (k % 2) * 0.025, 0.018, k % 2 ? F4 : F3);
+        for (let k = 0; k < 4; k++) cork(sx * 0.03, -0.2 - y0, (k - 1.5) * 0.045, 0.07 + (k % 2) * 0.02, 0.018, k % 2 ? F4 : F3);
       }
       b.build(seg);
       ears.push(seg);
