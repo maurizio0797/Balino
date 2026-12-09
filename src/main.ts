@@ -48,6 +48,8 @@ import { proceduralFactory, toonify, createPowerFx } from './rigs';
 import { setComicDpr } from './visuals/comicMaterial';
 import { initTextures } from './visuals/textures';
 import { createPost } from './visuals/post';
+import { createGroundShadow } from './visuals/groundShadow';
+import { GROUND_SHADOW } from './visuals/comicMaterial';
 import { burst, initBursts, resetBursts, updateBursts } from './visuals/burst';
 import { createPlayer, updatePlayer, resetPlayer, stumblePlayer } from './player';
 import {
@@ -130,12 +132,13 @@ document.addEventListener('contextmenu', block);
 // ---- Renderer ----
 // Grafik-Stufe (Selbstheilung): Verliert das Gerät den Grafik-Kontext oder kommt beim Start kein Bild,
 // startet das Spiel automatisch eine Stufe sparsamer neu, bis es läuft.
-// 0 = alles (weiche Schatten) · 1 = Nachbearbeitung + harte Schatten · 2 = Nachbearbeitung, keine Schatten
-// 3 = harte Schatten · 4 = weder noch · 5 = zusätzlich ohne Kantenglättung, DPR 1
-// (Weiche Schatten nutzen Tiefen-Vergleichs-Texturen; manche Mobil-Treiber stürzen damit ab.)
-const GFX_KEY = 'balirun.gfx3';
-const GFX_MAX = 5;
-const GFX_BOOT = 'balirun.gfx3.boot';
+// 0 = alles · 1 = Nachbearbeitung, keine Schatten · 2 = Schatten, keine Nachbearbeitung · 3 = weder noch
+// 4 = zusätzlich ohne Kantenglättung, DPR 1
+// (Schatten laufen über eine eigene Silhouetten-Textur statt Shadow-Maps: deren Tiefen-Texturen
+// lassen manche Mobil-Treiber abstürzen, z. B. Pixel 10 Pro.)
+const GFX_KEY = 'balirun.gfx4';
+const GFX_MAX = 4;
+const GFX_BOOT = 'balirun.gfx4.boot';
 const lsGet = (k: string): string | null => {
   try {
     return localStorage.getItem(k);
@@ -156,8 +159,8 @@ let gfx = Math.max(0, Math.min(GFX_MAX, Math.max(hashGfx, parseInt(lsGet(GFX_KEY
 if (lsGet(GFX_BOOT) === 'pending' && gfx < GFX_MAX) gfx++; // letzter Start kam nie bis zum Bild
 lsSet(GFX_KEY, String(gfx));
 lsSet(GFX_BOOT, 'pending');
-const GFX_POST = gfx <= 2;
-const GFX_SHADOW: 'pcf' | 'basic' | 'none' = gfx === 0 ? 'pcf' : gfx === 1 || gfx === 3 ? 'basic' : 'none';
+const GFX_POST = gfx <= 1;
+const GFX_SHADOW = gfx === 0 || gfx === 2;
 const DPR_CAP = gfx >= GFX_MAX ? 1 : CFG.DPR_MAX;
 
 const renderer = new THREE.WebGLRenderer({ antialias: gfx < GFX_MAX, alpha: true, powerPreference: 'high-performance' });
@@ -171,9 +174,6 @@ renderer.domElement.addEventListener('webglcontextlost', () => {
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP));
 renderer.setClearColor(0x000000, 0);
 setComicDpr(renderer.getPixelRatio());
-// Echte Schatten: eine einzige 1024er-Karte, weich gefiltert (PCF)
-renderer.shadowMap.enabled = GFX_SHADOW !== 'none';
-renderer.shadowMap.type = GFX_SHADOW === 'basic' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
 initTextures(renderer.capabilities.getMaxAnisotropy());
 frame.prepend(renderer.domElement);
 const post = createPost(renderer, GFX_POST);
@@ -201,21 +201,6 @@ const SUN_DIR = new THREE.Vector3(5, 10, -3).normalize();
 sun.target.position.set(0, 0, -15);
 sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 32);
 scene.add(sun, sun.target);
-// Schatten-Kamera eng um den Laufbereich: quer ±9.5 m, längs z = +14 … -44 m
-sun.castShadow = GFX_SHADOW !== 'none';
-sun.shadow.mapSize.set(GFX_SHADOW === 'basic' ? 2048 : 1024, GFX_SHADOW === 'basic' ? 2048 : 1024);
-const sc = sun.shadow.camera;
-sc.up.set(0, 0, -1); // Karte längs zur Strecke ausrichten -> kein verschenkter Platz
-sc.left = -9.5;
-sc.right = 9.5;
-sc.top = 29;
-sc.bottom = -29;
-sc.near = 8;
-sc.far = 60;
-sc.updateProjectionMatrix();
-sun.shadow.bias = -0.0015;
-sun.shadow.normalBias = 0.03;
-
 const camera = initCamera(9 / 16);
 initWorld(scene, proceduralFactory, { hemi, sun });
 
@@ -236,6 +221,7 @@ initChaser(chaser);
 
 // Gradient-Map + Horizont-Krümmung auf alles in der Szene (Partikel krümmen sich selbst)
 toonify(scene);
+const groundShadow = GFX_SHADOW ? createGroundShadow(renderer, scene, sun) : null; // nach dem Aufbau: sammelt alle Werfer
 initBursts(scene); // Funken/Tempo-Streifen (nah an der Kamera, ohne Krümmung)
 const FX_COL = { coin: 0xffd23c, smash: 0xffb020, shield: 0x5ad1ff, hit: 0xff5a3c, power: 0x8cf5ff };
 
@@ -365,6 +351,7 @@ if (import.meta.env.DEV) {
     /** Spiel einfrieren/fortsetzen (für Standbilder) */
     boost: () => startBoost(CFG.BOOST_T),
     burst,
+    gs: GROUND_SHADOW,
     post,
     freeze: (on = true) => {
       frozen = on;
@@ -1030,6 +1017,7 @@ function loop(now: number): void {
   hum(state === 'PLAYING' && !frozen && (pw.t.boost > 0 || hs.active || hsEnv > 0));
 
   if (bootFrames < 150 && ++bootFrames === 150) lsSet(GFX_BOOT, 'ok'); // Bild steht stabil
+  groundShadow?.update();
   post.render(scene, camera, rdt, state === 'PLAYING' && (pw.t.boost > 0 || hs.active) ? 1 : 0);
   requestAnimationFrame(loop);
 }

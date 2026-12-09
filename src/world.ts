@@ -7,7 +7,7 @@ import { CURVE, PartBuilder, applyCurve, partMats, stripGeometry, type AssetFact
 import type { Player } from './player';
 import { banner } from './fx';
 import { POWER_IDS, type PowerId } from './powerups';
-import { applyComic } from './visuals/comicMaterial';
+import { applyComic, applyGroundShadow } from './visuals/comicMaterial';
 import { asphaltTexture } from './visuals/textures';
 import { createSky, type Sky } from './visuals/sky';
 
@@ -586,6 +586,7 @@ function buildRoadMats(): void {
     // Glanz zum Horizont hin: flach gesehener Asphalt spiegelt das Himmelslicht
     const m = applyComic(new THREE.MeshToonMaterial({ color: tint, map }), { halftone: 0.22, rim: ZONES[zi].fog, rimStrength: 0.34, rimEdge: 0.86 });
     applyCurve(m);
+    applyGroundShadow(m);
     roadMats.push(m);
   }
 }

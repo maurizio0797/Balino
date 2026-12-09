@@ -85,12 +85,47 @@ const FRAG_BODY = /* glsl */ `
 #include <opaque_fragment>
 `;
 
+/** Geteilte Uniforms des Boden-Schattens (siehe groundShadow.ts); Stärke 0 = aus. */
+export const GROUND_SHADOW = {
+  uGsMap: { value: null as THREE.Texture | null },
+  uGsMatrix: { value: new THREE.Matrix4() },
+  uGsStrength: { value: 0 },
+};
+const GS_FRAG = /* glsl */ `
+{
+  vec2 g = vGs.xy;
+  float gt = 1.6 / 1024.0;
+  float gs = texture2D(uGsMap, g).r * 0.36
+    + (texture2D(uGsMap, g + vec2(gt, gt)).r + texture2D(uGsMap, g + vec2(-gt, gt)).r
+     + texture2D(uGsMap, g + vec2(gt, -gt)).r + texture2D(uGsMap, g + vec2(-gt, -gt)).r) * 0.16;
+  gs *= step(0.0, g.x) * step(g.x, 1.0) * step(0.0, g.y) * step(g.y, 1.0) * uGsStrength;
+  outgoingLight *= mix(vec3(1.0), vec3(0.36, 0.4, 0.56), gs);
+}
+#include <opaque_fragment>
+`;
+
+/** Material empfängt den Boden-Schatten (nur flache Fahrbahn). */
+export function applyGroundShadow(mat: THREE.Material): void {
+  mat.userData.gshadow = true;
+  install(mat);
+}
+
 function install(mat: THREE.Material): void {
   const u = mat.userData;
   mat.onBeforeCompile = (sh) => {
     if (u.curved) {
       sh.uniforms.uBend = CURVE.uBend;
       sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', curveBody(u.curveMax as number, (u.push as number | undefined) ?? 0));
+    }
+    if (u.gshadow) {
+      sh.uniforms.uGsMap = GROUND_SHADOW.uGsMap;
+      sh.uniforms.uGsMatrix = GROUND_SHADOW.uGsMatrix;
+      sh.uniforms.uGsStrength = GROUND_SHADOW.uGsStrength;
+      sh.vertexShader =
+        'uniform mat4 uGsMatrix;\nvarying vec3 vGs;\n' +
+        sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGs = (uGsMatrix * modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader =
+        'uniform sampler2D uGsMap;\nuniform float uGsStrength;\nvarying vec3 vGs;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', GS_FRAG);
     }
     const c = u.comic as ComicData | undefined;
     if (c) {
@@ -101,7 +136,7 @@ function install(mat: THREE.Material): void {
       sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace('#include <opaque_fragment>', FRAG_BODY);
     }
   };
-  mat.customProgramCacheKey = () => (u.curved ? 'curve' + u.curveMax + 'p' + (u.push ?? 0) : 'flat') + (u.comic ? '|comic' : '');
+  mat.customProgramCacheKey = () => (u.curved ? 'curve' + u.curveMax + 'p' + (u.push ?? 0) : 'flat') + (u.comic ? '|comic' : '') + (u.gshadow ? '|gs' : '');
   mat.needsUpdate = true;
 }
 
