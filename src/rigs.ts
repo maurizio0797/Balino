@@ -644,12 +644,12 @@ const SUIT_LOOK: Record<SuitId, { cape: number; trail: number; emblem: number; c
 
 // ---- Bali: aufrecht laufender Zwergpudel in rot-goldener Rüstung (Blick nach -z, Sohlen bei y = 0) ----
 // Nur Optik: Hitbox, Tempo und Steuerung liegen in player.ts und bleiben unberührt.
-const B_THIGH = 0.21; // Hüfte -> Knie
-const B_SHIN = 0.21; // Knie -> Knöchel
-const B_ANKLE = 0.085; // Knöchel über der Sohle
+const B_THIGH = 0.25; // Hüfte -> Knie
+const B_SHIN = 0.25; // Knie -> Knöchel
+const B_ANKLE = 0.09; // Knöchel über der Sohle
 const B_REACH = (B_THIGH + B_SHIN) * 0.995;
 const B_HIP_X = 0.074;
-const B_STAND = 0.492; // Hüfthöhe im Stand (Knie minimal gebeugt)
+const B_STAND = 0.578; // Hüfthöhe im Stand (Knie minimal gebeugt)
 
 // Posen-Kanäle (ein Zielwert je Kanal, weich nachgeführt)
 const PEL_Y = 0; // Hüfthöhe
@@ -694,12 +694,12 @@ function buildBali(): VisualRig {
   const org = organic();
   const C = CFG.COLORS;
   // Fell: warme Apricot-, Karamell- und Goldtöne
-  const F1 = 0xdc9048; // Apricot
-  const F2 = 0xbc6e30; // Karamell (Schattenlagen)
+  const F1 = 0xe29a50; // Apricot
+  const F2 = 0xc27634; // Karamell (Schattenlagen)
   const F3 = 0xeaa962; // helles Apricot
   const F4 = 0xf4c488; // goldene Spitzen
   const MZ = 0xedbb88; // Schnauze: etwas heller
-  const OW = 0.009;
+  const OW = 0.006;
 
   // Materialien: Anzug-Materialien werden von setSuit umgefärbt (eine Bali-Instanz)
   const rim = { rim: RIM.bali, rimStrength: 0.3, rimEdge: 0.7, soft: true, shade: 0xe6b8a8 }; // warmes Konturlicht
@@ -777,6 +777,7 @@ function buildBali(): VisualRig {
     [V2(0, 0.055), V2(0.085, 0.06), V2(0.104, 0.085), V2(0.13, 0.13), V2(0.15, 0.185), V2(0.148, 0.225), V2(0.12, 0.262), V2(0.07, 0.284), V2(0, 0.29)],
     24,
   );
+  const ball = new THREE.SphereGeometry(1, 14, 9); // sparsame Kugel für die vielen Rüstungsplatten
   const ring = new THREE.TorusGeometry(1, 0.16, 6, 20).rotateX(Math.PI / 2); // liegender Ring (Einfassungen)
 
   const root = new THREE.Group();
@@ -788,106 +789,152 @@ function buildBali(): VisualRig {
   root.add(shadowMesh);
 
   // Pivot in Körpermitte (für Rolle), body darunter in Root-Koordinaten
-  const PIVOT_Y = 0.56;
+  const PIVOT_Y = 0.64;
   // Gesamtgröße der Figur (um den Boden skaliert): eine Stellschraube, ohne die Hitbox zu berühren
   const fig = group(root, 0, 0, 0);
-  fig.scale.setScalar(1);
+  fig.scale.setScalar(0.95);
   const pivot = group(fig, 0, PIVOT_Y, 0);
   const body = group(pivot, 0, -PIVOT_Y, 0);
   const b = new CharBuilder(OW, new THREE.MeshBasicMaterial({ color: 0x2a0f0a, side: THREE.BackSide }));
   b.furUv = 2.4;
 
   let lockN = 0;
-  /** Locken-Büschel (gemeinsame, weiche Außenhülle statt Strichen zwischen den Locken). */
+  const rnd01 = (n: number): number => {
+    const h = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  /** Einzelne Locke (ohne Kontur: das Fell wirkt weich wie in der Vorlage). */
   const curl = (x: number, y: number, z: number, r: number, tint: number): void => {
     const n = lockN++;
-    const geo = r >= 0.04 ? locksBig[n % 4] : locksSmall[n % 3];
-    b.add(geo, fur, x, y, z, r, r * (0.92 + (n % 3) * 0.06), r, n * 1.3, n * 2.1 + x * 9, n * 0.7, true, tint);
+    const geo = r >= 0.05 ? locksBig[n % 4] : locksSmall[n % 3];
+    b.add(geo, fur, x, y, z, r, r * (0.9 + (n % 3) * 0.07), r, n * 1.3, n * 2.1 + x * 9, n * 0.7, false, tint);
+  };
+  const TONES = [F2, F1, F1, F3, F1, F3, F4];
+  /**
+   * Lockenfell: viele kleine, unterschiedlich große Locken dicht auf einem Ellipsoid verteilt
+   * (oben heller, unten dunkler). `skip` lässt Bereiche frei (Gesicht).
+   */
+  const fluff = (
+    cx: number,
+    cy: number,
+    cz: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    n: number,
+    r0: number,
+    r1: number,
+    skip?: (x: number, y: number, z: number) => boolean,
+  ): void => {
+    for (let k = 0; k < n; k++) {
+      const s = lockN * 3.7 + k;
+      const yy = 1 - (2 * (k + 0.5)) / n;
+      const rr = Math.sqrt(1 - yy * yy);
+      const th = k * 2.399963 + rnd01(s) * 0.5;
+      const j = 0.9 + rnd01(s + 1) * 0.16;
+      const x = cx + Math.cos(th) * rr * rx * j;
+      const y = cy + yy * ry * j;
+      const z = cz + Math.sin(th) * rr * rz * j;
+      if (skip && skip(x, y, z)) continue;
+      const tone = clamp(Math.floor(rnd01(s + 2) * 4.2 + (yy + 1) * 1.5), 0, TONES.length - 1);
+      curl(x, y, z, r0 + (r1 - r0) * rnd01(s + 3), TONES[tone]);
+    }
   };
   /** Liegender Gold-Ring um eine Gliedmaße. */
   const band = (y: number, r: number, thick = 1.5, x = 0, z = 0): void => {
     b.add(ring, accent, x, y, z, r, r * thick, r, 0, 0, 0, false);
   };
+  /** Rüstungsplatte mit Gold-Einfassung: Gold liegt als flacher Rand unter der gewölbten roten Schale (dünne Achse = lokales z). */
+  const plate = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0, edge = 0.006): void => {
+    b.add(ball, accent, x, y, z, sx, sy, sz * 0.72, rx, ry, rz, false);
+    b.add(ball, main, x, y, z, sx - edge, sy - edge, sz, rx, ry, rz, false);
+  };
 
   // ---- Becken ----
   const hips = group(body, 0, B_STAND, 0);
-  b.add(sh.sphere, dark, 0, 0.005, 0, 0.108, 0.078, 0.09);
-  b.add(sh.sphere, main, 0, -0.012, -0.03, 0.09, 0.064, 0.066); // Hüftschale vorn
-  b.add(sh.sphere, main, 0, -0.005, 0.034, 0.094, 0.06, 0.06); // hinten
-  b.add(ring, accent, 0, 0.05, 0, 0.1, 0.17, 0.084, 0, 0, 0, false); // Gürtel
-  b.add(sh.sphere, accent, 0, 0.05, -0.084, 0.026, 0.022, 0.012, 0, 0, 0, false); // Schnalle
+  b.add(sh.sphere, dark, 0, 0.005, 0, 0.104, 0.08, 0.088);
+  plate(0, -0.012, -0.052, 0.07, 0.056, 0.05, 0.25); // Hüftschale vorn
+  plate(0, -0.006, 0.05, 0.078, 0.056, 0.05, -0.2); // hinten
+  for (const sx of [-1, 1]) plate(sx * 0.082, 0.0, 0, 0.05, 0.05, 0.04, 0, sx * 1.57, 0); // Hüftplatten seitlich
+  b.add(ring, accent, 0, 0.052, 0, 0.098, 0.18, 0.084, 0, 0, 0, false); // Gürtel
+  b.add(sh.octa, accent, 0, 0.05, -0.088, 0.03, 0.026, 0.012, 0, 0, 0, false); // Schnalle
   b.build(hips);
 
   // Schwanz: kurzer Stiel + Locken-Pompon
   const tail = group(hips, 0, 0.03, 0.085);
-  b.soft = true;
-  limb(b, org.cap, fur, 0, 0.09, 0, 0, 0, 0, 0.02, true, F1);
-  curl(0, 0.125, 0, 0.062, F3);
-  curl(-0.035, 0.11, 0.015, 0.042, F1);
-  curl(0.035, 0.108, 0.012, 0.042, F2);
-  curl(0, 0.165, 0.012, 0.04, F4);
-  curl(0, 0.1, 0.045, 0.038, F2);
-  b.soft = false;
+  limb(b, org.cap, fur, 0, 0.1, 0, 0, 0, 0, 0.018, false, F1);
+  b.add(sh.sphere, fur, 0, 0.14, 0, 0.05, 0.05, 0.05, 0, 0, 0, false, F2);
+  fluff(0, 0.14, 0, 0.055, 0.055, 0.055, 18, 0.024, 0.034);
   b.build(tail);
 
   // ---- Brustkorb (dreht gegen das Becken) ----
-  const chest = group(hips, 0, 0.045, 0);
-  limb(b, org.cap, dark, 0, 0.1, 0, 0, 0, 0, 0.092); // Taille: bewegliches Gewebe
-  b.add(sh.sphere, main, 0, 0.03, -0.04, 0.074, 0.024, 0.05, 0, 0, 0, false); // Bauch-Segmente
-  b.add(sh.sphere, main, 0, 0.072, -0.044, 0.084, 0.024, 0.052, 0, 0, 0, false);
-  b.add(chestGeo, main, 0, 0, 0, 1.08, 1, 0.82);
-  b.add(ring, accent, 0, 0.283, 0, 0.07, 0.1, 0.062, 0, 0, 0, false); // Kragenring
-  for (const sx of [-1, 1]) {
-    // Rippen-Linie zur Taille
-    limb(b, org.cap, accent, sx * 0.146, 0.17, -0.05, sx * 0.022, 0.085, -0.09, 0.009, false);
-    // Umhang-Schließe auf der Schulter
-    b.add(sh.sphere, accent, sx * 0.105, 0.272, 0.02, 0.024, 0.016, 0.024, 0, 0, 0, false);
+  const chest = group(hips, 0, 0.05, 0);
+  limb(b, org.cap, dark, 0, 0.11, 0, 0, 0, 0, 0.088); // Taille: bewegliches Gewebe
+  // Bauchplatten: drei Reihen, je zwei Segmente mit Goldrand
+  for (let r = 0; r < 3; r++) {
+    const y = 0.022 + r * 0.04;
+    const w = 0.03 + r * 0.004;
+    for (const sx of [-1, 1]) plate(sx * (w + 0.003), y, -0.074 - r * 0.004, w, 0.019, 0.022, 0, sx * -0.35, 0, 0.005);
   }
-  // Brust-Emblem: goldene Pfote mit Blitz, flach auf der Platte (Blick nach -z)
+  for (const sx of [-1, 1]) plate(sx * 0.086, 0.07, -0.012, 0.04, 0.05, 0.022, 0, sx * -1.35, 0, 0.006); // Flanken
+  b.add(chestGeo, main, 0, 0, 0, 1.1, 1, 0.82);
+  for (const sx of [-1, 1]) {
+    // Brustplatten: zwei gewölbte Schalen mit Goldkante, dazwischen sitzt das Emblem
+    plate(sx * 0.068, 0.208, -0.1, 0.064, 0.046, 0.022, 0.1, sx * -0.4, sx * -0.25, 0.006);
+    // Schlüsselbein-Kante und Rippenbogen
+    limb(b, org.cap, accent, sx * 0.14, 0.262, -0.03, sx * 0.03, 0.262, -0.092, 0.007, false);
+    limb(b, org.cap, accent, sx * 0.15, 0.15, -0.045, sx * 0.02, 0.128, -0.1, 0.007, false);
+    // Rückenplatte
+    plate(sx * 0.06, 0.18, 0.082, 0.06, 0.07, 0.04, -0.1, sx * 0.4, 0, 0.006);
+  }
+  // Brust-Emblem: goldene Pfote mit Blitz auf runder Mittelplatte (Blick nach -z)
   {
-    const ex = 0;
-    const ey = 0.166;
-    const ez = -0.126;
-    const r = 0.06;
-    b.add(sh.sphere, emblem, ex, ey - r * 0.2, ez, r * 0.5, r * 0.44, 0.008, 0, 0, 0, false); // Ballen
+    const ey = 0.186;
+    const ez = -0.132;
+    const r = 0.05;
+    b.add(sh.sphere, dark, 0, ey - 0.004, ez + 0.012, r * 1.22, r * 1.22, 0.014, 0, 0, 0, false);
+    b.add(sh.sphere, emblem, 0, ey - r * 0.24, ez, r * 0.52, r * 0.46, 0.008, 0, 0, 0, false); // Ballen
     for (let k = 0; k < 4; k++) {
       const a = -0.95 + k * 0.63;
-      b.add(sh.sphere, emblem, ex + Math.sin(a) * r * 0.74, ey + Math.cos(a) * r * 0.62 + r * 0.02, ez + Math.abs(Math.sin(a)) * 0.01, r * 0.19, r * 0.23, 0.007, 0, 0, -a * 0.5, false);
+      b.add(sh.sphere, emblem, Math.sin(a) * r * 0.74, ey + Math.cos(a) * r * 0.62, ez + Math.abs(Math.sin(a)) * 0.004, r * 0.2, r * 0.24, 0.007, 0, 0, -a * 0.5, false);
     }
-    b.add(sh.bolt, boltMat, ex + 0.003, ey - r * 0.2, ez - 0.02, r * 3.6, r * 3.0, 0.5, 0, 0, 0.2, false);
+    b.add(sh.bolt, boltMat, 0.003, ey - r * 0.24, ez - 0.02, r * 3.4, r * 2.8, 0.5, 0, 0, 0.2, false);
   }
-  b.add(sh.cyl, dark, 0, 0.3, 0, 0.052, 0.05, 0.05); // Hals
+  // Umhang-Kragen: roter Wulst mit Goldrand über den Schultern
+  b.add(ring, main, 0, 0.29, 0.012, 0.094, 0.2, 0.078);
+  b.add(ring, accent, 0, 0.276, 0.012, 0.104, 0.09, 0.086, 0, 0, 0, false);
+  b.add(sh.cyl, dark, 0, 0.315, 0, 0.046, 0.06, 0.044); // Hals
   b.build(chest);
 
   // ---- Arme: Schulter -> Oberarm, Ellenbogen -> Unterarmschiene + Pfote ----
-  const UA = 0.125;
+  const UA = 0.15;
   const arms: THREE.Group[] = [];
   const elbows: THREE.Group[] = [];
   for (const sx of [-1, 1]) {
-    const arm = group(chest, sx * 0.164, 0.236, 0);
+    const arm = group(chest, sx * 0.168, 0.236, 0);
     arm.rotation.order = 'XZY'; // erst um die eigene Achse drehen, dann abspreizen, dann schwingen
-    b.add(sh.sphere, dark, 0, 0, 0, 0.05);
-    limb(b, org.cap, dark, 0, 0, 0, 0, -UA, 0, 0.04);
-    limb(b, org.cap, main, sx * 0.008, -0.04, 0, sx * 0.008, -0.092, 0, 0.041); // Oberarm-Platte
-    // Schulterschützer: rote Schale mit goldenem Rand
-    b.add(sh.sphere, accent, sx * 0.014, 0.012, 0, 0.07, 0.052, 0.074, 0, 0, sx * -0.35);
-    b.add(sh.sphere, main, sx * 0.02, 0.022, 0, 0.064, 0.05, 0.068, 0, 0, sx * -0.35, false);
+    b.add(sh.sphere, dark, 0, 0, 0, 0.048);
+    limb(b, org.cap, dark, 0, 0, 0, 0, -UA, 0, 0.038);
+    plate(sx * 0.03, -0.085, 0, 0.034, 0.05, 0.024, 0, sx * 1.57, 0, 0.006); // Oberarm-Platte außen
+    plate(0, -0.085, -0.03, 0.03, 0.046, 0.02, 0, 0, 0, 0.006); // vorn
+    // Schulterschützer: zwei übereinander liegende Schalen mit goldenem Rand
+    b.add(sh.sphere, accent, sx * 0.018, -0.012, 0, 0.066, 0.05, 0.07, 0, 0, sx * -0.5);
+    b.add(sh.sphere, main, sx * 0.024, -0.002, 0, 0.06, 0.048, 0.064, 0, 0, sx * -0.5, false);
+    b.add(sh.sphere, accent, sx * 0.006, 0.026, 0, 0.062, 0.042, 0.066, 0, 0, sx * -0.3, false);
+    b.add(sh.sphere, main, sx * 0.01, 0.036, 0, 0.056, 0.04, 0.06, 0, 0, sx * -0.3, false);
     b.build(arm);
     const elbow = group(arm, 0, -UA, 0);
-    b.add(sh.sphere, dark, 0, 0, 0, 0.04);
-    limb(b, org.taper, main, 0, -0.03, 0, 0, -0.098, 0, 0.047); // Unterarmschiene
-    band(-0.03, 0.047);
-    band(-0.104, 0.04);
-    b.add(sh.sphere, accent, sx * 0.036, -0.066, 0, 0.014, 0.04, 0.026, 0, 0, 0, false); // Schienen-Kante außen
-    b.soft = true;
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * TAU + 0.3;
-      curl(Math.cos(a) * 0.036, -0.126 - (k % 2) * 0.01, Math.sin(a) * 0.036, 0.04, [F1, F3, F2][k % 3]); // Fell am Handgelenk
-    }
-    // Pfote: flauschige Faust mit angedeuteten Zehen
-    curl(0, -0.168, -0.004, 0.058, F3);
-    for (let k = -1; k <= 1; k++) curl(k * 0.03, -0.198, -0.024, 0.027, k ? F1 : F4);
-    b.soft = false;
+    b.add(sh.sphere, dark, 0, 0, 0, 0.038);
+    b.add(sh.sphere, accent, 0, 0, 0.03, 0.026, 0.03, 0.02, 0, 0, 0, false); // Ellenbogenkappe
+    limb(b, org.taper, main, 0, -0.03, 0, 0, -0.115, 0, 0.046); // Unterarmschiene
+    band(-0.03, 0.046);
+    band(-0.122, 0.04);
+    limb(b, org.cap, accent, sx * 0.04, -0.045, 0, sx * 0.034, -0.11, 0, 0.007, false); // Schienen-Kante außen
+    limb(b, org.cap, accent, 0, -0.045, -0.04, 0, -0.11, -0.034, 0.006, false);
+    // Fell am Handgelenk und Pfote: flauschige Faust
+    fluff(0, -0.148, 0, 0.05, 0.03, 0.05, 16, 0.024, 0.034);
+    b.add(sh.sphere, fur, 0, -0.195, -0.004, 0.046, 0.046, 0.05, 0, 0, 0, false, F1);
+    fluff(0, -0.195, -0.004, 0.05, 0.05, 0.054, 22, 0.018, 0.026);
     b.build(elbow);
     arms.push(arm);
     elbows.push(elbow);
@@ -899,83 +946,64 @@ function buildBali(): VisualRig {
   const ankles: THREE.Group[] = [];
   for (const sx of [-1, 1]) {
     const leg = group(body, sx * B_HIP_X, B_STAND, 0);
-    b.add(sh.sphere, dark, 0, 0, 0, 0.062);
-    limb(b, org.taper, main, 0, -0.025, 0, 0, -B_THIGH + 0.04, 0, 0.066); // Oberschenkel-Platte
-    limb(b, org.cap, accent, sx * 0.05, -0.03, -0.012, sx * 0.04, -B_THIGH + 0.05, -0.02, 0.011, false); // Gold-Kante außen
-    band(-B_THIGH + 0.034, 0.056, 1.3);
+    b.add(sh.sphere, dark, 0, 0, 0, 0.06);
+    limb(b, org.taper, dark, 0, -0.02, 0, 0, -B_THIGH + 0.03, 0, 0.06); // Gewebe unter den Platten
+    plate(0, -0.118, -0.04, 0.05, 0.088, 0.034, 0.05, 0, 0, 0.007); // Oberschenkel vorn
+    plate(sx * 0.044, -0.115, 0.004, 0.046, 0.082, 0.028, 0, sx * 1.5, 0, 0.007); // außen
+    plate(0, -0.12, 0.042, 0.044, 0.078, 0.03, -0.05, 0, 0, 0.006); // hinten
     b.build(leg);
     const knee = group(leg, 0, -B_THIGH, 0);
-    b.add(sh.sphere, dark, 0, 0, 0, 0.052);
-    b.add(sh.sphere, accent, 0, 0.002, -0.034, 0.042, 0.046, 0.03); // Knieschützer
-    b.add(sh.sphere, main, 0, 0.006, -0.042, 0.034, 0.038, 0.026, 0, 0, 0, false);
-    limb(b, org.taper, main, 0, -0.035, 0, 0, -B_SHIN + 0.06, 0, 0.055); // Schienbeinschiene
-    limb(b, org.cap, accent, 0, -0.04, -0.05, 0, -B_SHIN + 0.07, -0.04, 0.009, false);
-    band(-0.034, 0.054, 1.2);
+    b.add(sh.sphere, dark, 0, 0, 0, 0.05);
+    plate(0, 0.004, -0.04, 0.04, 0.046, 0.03, 0, 0, 0, 0.007); // Knieschützer
+    limb(b, org.taper, dark, 0, -0.03, 0, 0, -B_SHIN + 0.07, 0, 0.048);
+    plate(0, -0.115, -0.026, 0.044, 0.078, 0.04, -0.04, 0, 0, 0.007); // Schienbeinschiene
+    plate(0, -0.105, 0.03, 0.042, 0.07, 0.034, 0.08, 0, 0, 0.006); // Wade
+    limb(b, org.cap, accent, 0, -0.06, -0.064, 0, -0.16, -0.056, 0.006, false); // Mittelgrat
     b.build(knee);
     const ankle = group(knee, 0, -B_SHIN, 0);
-    // Stiefel: roter Schaft und Vorderfuß, goldene Sohle, Kappe und Schaftrand
-    limb(b, org.cap, main, 0, 0.02, 0.004, 0, -0.035, 0.004, 0.05);
-    b.add(sh.sphere, main, 0, -0.04, -0.05, 0.058, 0.044, 0.088);
-    b.add(sh.sphere, accent, 0, -0.064, -0.028, 0.064, 0.022, 0.118); // Sohle
-    b.add(sh.sphere, dark, 0, -0.078, -0.028, 0.056, 0.008, 0.108, 0, 0, 0, false);
-    b.add(sh.sphere, accent, 0, -0.042, -0.118, 0.046, 0.032, 0.03, 0, 0, 0, false); // Zehenkappe
-    b.add(sh.sphere, accent, 0, -0.03, 0.05, 0.04, 0.036, 0.022, 0, 0, 0, false); // Fersenkappe
-    b.add(sh.sphere, accent, sx * 0.05, -0.036, -0.04, 0.012, 0.022, 0.05, 0, 0, 0, false); // Seitenstreifen
-    band(0.03, 0.052, 1.3);
-    b.soft = true;
-    for (let k = 0; k < 7; k++) {
-      const a = (k / 7) * TAU + 0.4;
-      curl(Math.cos(a) * 0.046, 0.066 + (k % 2) * 0.016, 0.004 + Math.sin(a) * 0.046, 0.047, [F1, F3, F2, F4][k % 4]); // Fell über dem Stiefel
-    }
-    b.soft = false;
+    // Stiefel: roter Schaft und Vorderfuß, dicke goldene Sohle, Kappe, Fersenschutz und Schaftrand
+    limb(b, org.cap, main, 0, 0.03, 0.004, 0, -0.035, 0.004, 0.052);
+    b.add(sh.sphere, main, 0, -0.036, -0.056, 0.062, 0.048, 0.096);
+    b.add(sh.sphere, accent, 0, -0.064, -0.034, 0.07, 0.026, 0.132); // Sohle
+    b.add(sh.sphere, dark, 0, -0.082, -0.034, 0.06, 0.008, 0.12, 0, 0, 0, false);
+    b.add(sh.sphere, accent, 0, -0.04, -0.134, 0.05, 0.036, 0.032, 0, 0, 0, false); // Zehenkappe
+    b.add(sh.sphere, accent, 0, -0.028, 0.054, 0.042, 0.04, 0.024, 0, 0, 0, false); // Fersenkappe
+    limb(b, org.cap, accent, sx * 0.056, -0.03, -0.1, sx * 0.05, -0.022, 0.0, 0.007, false); // Seitenstreifen
+    limb(b, org.cap, accent, -sx * 0.056, -0.03, -0.1, -sx * 0.05, -0.022, 0.0, 0.007, false);
+    limb(b, org.cap, accent, -0.03, -0.004, -0.09, 0.03, -0.004, -0.09, 0.007, false); // Spann
+    band(0.036, 0.054, 1.3);
+    // Fell über dem Stiefel: dichter, flauschiger Kranz
+    fluff(0, 0.082, 0.004, 0.068, 0.04, 0.068, 26, 0.028, 0.04);
     b.build(ankle);
     legs.push(leg);
     knees.push(knee);
     ankles.push(ankle);
   }
 
-  // ---- Kopf: runder Schädel, Locken in vier Tönen, kurzes Gesichtsfell ----
-  const head = group(chest, 0, 0.415, -0.02);
-  head.scale.setScalar(0.9);
-  b.soft = true;
-  b.add(sh.sphere, fur, 0, 0, 0.005, 0.15, 0.148, 0.16, 0, 0, 0, true, F1);
-  // Hinterkopf und Seiten
-  curl(-0.095, 0.0, 0.105, 0.088, F2);
-  curl(0.095, -0.005, 0.1, 0.086, F2);
-  curl(0, -0.035, 0.14, 0.086, F2);
-  curl(0, 0.055, 0.135, 0.084, F1);
-  curl(-0.075, -0.085, 0.085, 0.066, F2);
-  curl(0.075, -0.088, 0.085, 0.066, F1);
-  curl(-0.135, 0.06, 0.03, 0.062, F1);
-  curl(0.135, 0.058, 0.03, 0.062, F3);
+  // ---- Kopf: runder Schädel, dicht mit kleinen Locken besetzt; Gesicht mit kurzem Fell ----
+  const head = group(chest, 0, 0.42, -0.02);
+  head.scale.setScalar(0.86);
+  const faceZone = (x: number, y: number, z: number): boolean => z < -0.055 && y < 0.085 && Math.abs(x) < 0.105 + (y + 0.1) * 0.12;
+  b.add(sh.sphere, fur, 0, 0, 0.005, 0.146, 0.146, 0.158, 0, 0, 0, false, F2);
+  fluff(0, 0.005, 0.012, 0.158, 0.158, 0.17, 120, 0.03, 0.046, faceZone);
   // Wangen: lockeres Fell, läuft in die Ohren über
-  curl(-0.128, -0.04, -0.035, 0.056, F1);
-  curl(0.128, -0.043, -0.035, 0.056, F1);
-  curl(-0.108, -0.092, -0.06, 0.046, F3);
-  curl(0.108, -0.094, -0.06, 0.046, F3);
-  curl(-0.07, -0.118, -0.075, 0.04, F1);
-  curl(0.07, -0.118, -0.075, 0.04, F1);
-  // Stirn: weicher Übergang zum Schopf, Augen bleiben frei
-  curl(0, 0.118, -0.108, 0.052, F3);
-  curl(-0.066, 0.112, -0.098, 0.048, F1);
-  curl(0.066, 0.11, -0.098, 0.048, F4);
-  curl(-0.115, 0.075, -0.06, 0.046, F1);
-  curl(0.115, 0.075, -0.06, 0.046, F1);
+  for (const sx of [-1, 1]) fluff(sx * 0.105, -0.07, -0.04, 0.04, 0.06, 0.05, 12, 0.026, 0.036, (x, y, z) => z < -0.085 && Math.abs(x) < 0.09 && y > -0.1);
   // Gesicht: kurzes, helleres Fell mit feiner Struktur
-  b.furUv = 4.2; // kurzes Gesichtsfell: feinere Struktur
-  b.add(sh.sphere, fur, 0, 0.0, -0.07, 0.118, 0.108, 0.098, 0, 0, 0, true, 0xe3a058);
-  // Schnauze: kurz, rund, komplett behaart
-  b.add(sh.sphere, fur, 0, -0.046, -0.16, 0.07, 0.054, 0.078, 0, 0, 0, true, MZ);
-  curl(-0.036, -0.052, -0.196, 0.041, MZ); // Lefzen-Fell
-  curl(0.036, -0.052, -0.196, 0.041, MZ);
-  curl(0, -0.086, -0.166, 0.036, F3); // Kinn
-  curl(-0.045, -0.082, -0.15, 0.03, F3);
-  curl(0.045, -0.082, -0.15, 0.03, F3);
-  curl(0, -0.012, -0.186, 0.03, MZ); // Nasenrücken
-  // Brauen-Fell: nur ein weicher Wulst, keine aufgesetzten Balken
-  curl(-0.062, 0.074, -0.126, 0.03, F2);
-  curl(0.062, 0.074, -0.126, 0.03, F2);
-  b.soft = false;
+  b.furUv = 4.2;
+  b.add(sh.sphere, fur, 0, 0.0, -0.07, 0.118, 0.108, 0.098, 0, 0, 0, false, 0xe8a85e);
+  // Schnauze: kurz, rund, komplett behaart, heller Bart fällt seitlich
+  b.add(sh.sphere, fur, 0, -0.046, -0.158, 0.068, 0.052, 0.078, 0, 0, 0, false, MZ);
+  for (const sx of [-1, 1]) {
+    curl(sx * 0.034, -0.05, -0.198, 0.036, MZ); // Lefzen-Fell
+    curl(sx * 0.058, -0.066, -0.17, 0.028, MZ);
+    curl(sx * 0.066, -0.09, -0.148, 0.024, F4);
+    curl(sx * 0.04, -0.086, -0.178, 0.024, MZ);
+    curl(sx * 0.03, -0.012, -0.18, 0.022, MZ); // Nasenrücken
+    curl(sx * 0.064, 0.078, -0.122, 0.026, F1); // Brauen-Fell: weicher Wulst
+    curl(sx * 0.03, 0.09, -0.13, 0.024, F3);
+  }
+  curl(0, -0.092, -0.168, 0.03, F4); // Kinn
+  curl(0, -0.005, -0.192, 0.022, MZ);
   b.furUv = 2.4;
   // Nase und dezente Mundlinie
   b.add(sh.sphere, black, 0, -0.024, -0.236, 0.031, 0.023, 0.02, 0, 0, 0, false);
@@ -991,80 +1019,52 @@ function buildBali(): VisualRig {
   const eyes = group(head, 0, EYE_Y, 0);
   for (const sx of [-1, 1]) {
     const ex = sx * EYE_X;
-    b.add(sh.sphere, fur, ex, 0, EYE_Z + 0.012, 0.036, 0.035, 0.02, 0, 0, 0, false, 0x8a4a1e); // dunkler Fellrand
-    b.add(sh.sphere, eyeMat, ex, 0, EYE_Z, 0.027, 0.028, 0.022, 0, 0, 0, false);
-    b.add(sh.sphere, black, ex - sx * 0.002, 0, EYE_Z - 0.008, 0.019, 0.02, 0.016, 0, 0, 0, false);
-    b.add(sh.sphere, glint, ex + 0.009, 0.011, EYE_Z - 0.02, 0.0075, 0.0075, 0.004, 0, 0, 0, false);
-    b.add(sh.sphere, glint, ex - 0.008, -0.008, EYE_Z - 0.021, 0.0035, 0.0035, 0.002, 0, 0, 0, false);
+    b.add(sh.sphere, fur, ex, 0, EYE_Z + 0.012, 0.038, 0.037, 0.02, 0, 0, 0, false, 0x8a4a1e); // dunkler Fellrand
+    b.add(sh.sphere, eyeMat, ex, 0, EYE_Z, 0.03, 0.031, 0.023, 0, 0, 0, false);
+    b.add(sh.sphere, black, ex - sx * 0.002, 0, EYE_Z - 0.008, 0.021, 0.022, 0.017, 0, 0, 0, false);
+    b.add(sh.sphere, glint, ex + 0.01, 0.012, EYE_Z - 0.021, 0.008, 0.008, 0.004, 0, 0, 0, false);
+    b.add(sh.sphere, glint, ex - 0.009, -0.009, EYE_Z - 0.022, 0.0038, 0.0038, 0.002, 0, 0, 0, false);
   }
   b.build(eyes);
   // Lider: wachsen von oben über das Auge
-  const lids = group(head, 0, EYE_Y + 0.032, 0);
-  for (const sx of [-1, 1]) b.add(sh.sphere, fur, sx * EYE_X, -0.032, EYE_Z - 0.002, 0.031, 0.032, 0.026, 0, 0, 0, false, F1);
+  const lids = group(head, 0, EYE_Y + 0.035, 0);
+  for (const sx of [-1, 1]) b.add(sh.sphere, fur, sx * EYE_X, -0.035, EYE_Z - 0.002, 0.034, 0.035, 0.027, 0, 0, 0, false, F1);
   b.build(lids);
   lids.scale.y = 0.02;
 
-  // Schopf: großes, rundes Lockenvolumen (eigene Gruppe, wippt sparsam nach)
+  // Schopf: rundes Lockenvolumen auf dem Kopf (eigene Gruppe, wippt sparsam nach)
   const tuft = group(head, 0, 0.09, 0.02);
-  tuft.scale.set(1, 0.86, 1);
-  b.soft = true;
-  curl(0, 0.095, 0, 0.102, F3);
-  curl(-0.088, 0.06, 0.015, 0.09, F1);
-  curl(0.09, 0.058, 0.01, 0.092, F1);
-  curl(0, 0.068, -0.075, 0.076, F4);
-  curl(0, 0.06, 0.09, 0.088, F2);
-  curl(-0.062, 0.088, -0.05, 0.064, F3);
-  curl(0.064, 0.086, -0.052, 0.066, F1);
-  curl(-0.06, 0.1, 0.06, 0.066, F1);
-  curl(0.062, 0.098, 0.058, 0.066, F3);
-  curl(-0.13, 0.02, -0.01, 0.06, F3);
-  curl(0.13, 0.02, -0.015, 0.06, F1);
-  for (let k = 0; k < 12; k++) {
-    // kleine Locken füllen die Lücken -> unterschiedlich große, natürlich verteilte Büschel
-    const u = (k * 0.618034) % 1;
-    const th = u * TAU;
-    const ph = 0.25 + ((k + 0.5) / 12) * 1.05;
-    curl(Math.sin(ph) * Math.cos(th) * 0.15, Math.cos(ph) * 0.13 + 0.045, Math.sin(ph) * Math.sin(th) * 0.14 + 0.01, 0.032 + (k % 3) * 0.006, [F4, F1, F3][k % 3]);
-  }
-  b.soft = false;
+  b.add(sh.sphere, fur, 0, 0.06, 0, 0.12, 0.085, 0.12, 0, 0, 0, false, F1);
+  fluff(0, 0.06, 0, 0.135, 0.1, 0.135, 70, 0.03, 0.046, (_x, y) => y < 0.0);
   b.build(tuft);
 
-  // Ohren: lockige Hängeohren, federnd aufgehängt
+  // Ohren: lange, lockige Hängeohren, federnd aufgehängt; unten laufen sie in einzelne Locken aus
   const ears: THREE.Group[] = [];
   for (const sx of [-1, 1]) {
-    const ear = group(head, sx * 0.142, 0.045, 0.015);
-    b.soft = true;
-    b.add(org.ear, fur, sx * 0.02, 0, 0, 0.75, 0.84, 1.25, 0, 0, 0, true, F2);
-    curl(sx * 0.02, -0.03, 0.0, 0.058, F1);
-    curl(sx * 0.035, -0.095, 0.035, 0.064, F1);
-    curl(sx * 0.035, -0.1, -0.04, 0.06, F3);
-    curl(sx * 0.045, -0.165, 0.0, 0.076, F2);
-    curl(sx * 0.04, -0.215, 0.05, 0.062, F1);
-    curl(sx * 0.04, -0.222, -0.042, 0.06, F3);
-    curl(sx * 0.035, -0.272, 0.0, 0.058, F1);
-    curl(sx * 0.03, -0.305, 0.03, 0.04, F4);
-    curl(sx * 0.03, -0.31, -0.025, 0.038, F2);
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * TAU;
-      curl(sx * (0.06 + (k % 2) * 0.012), -0.07 - (k % 3) * 0.075, Math.cos(a) * 0.066, 0.03 + (k % 3) * 0.004, [F4, F2, F1][k % 3]);
+    const ear = group(head, sx * 0.14, 0.05, 0.015);
+    b.add(org.ear, fur, sx * 0.025, 0, 0, 0.8, 1.0, 1.3, 0, 0, 0, false, F2);
+    fluff(sx * 0.03, -0.17, 0, 0.058, 0.165, 0.092, 64, 0.028, 0.042);
+    for (let k = 0; k < 5; k++) {
+      const z = (k - 2) * 0.04;
+      curl(sx * 0.03, -0.345 - (k % 2) * 0.022, z, 0.026, k % 2 ? F4 : F3);
+      curl(sx * 0.03, -0.375 - ((k + 1) % 2) * 0.02, z * 0.8, 0.018, F4);
     }
-    b.soft = false;
     b.build(ear);
     ears.push(ear);
   }
 
-  // Umhang: rote Stoffbahn mit goldener Kante, hängt an den Schultern (Vertex-Welle)
+  // Umhang: weite rote Stoffbahn mit goldener Kante, hängt am Kragen (Vertex-Welle)
   const cloth = new Cloth(
-    [-1, -0.88, -0.58, -0.28, 0, 0.28, 0.58, 0.88, 1],
-    11,
-    0.6,
-    (v) => 0.12 + 0.15 * Math.sin(Math.min(1, v * 1.2) * 1.57),
-    [1, 1.02, 1.04, 0.98, 0.94, 0.98, 1.04, 1.02, 1], // sanft geschwungener Saum
+    [-1, -0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9, 1],
+    12,
+    0.78,
+    (v) => 0.12 + 0.24 * Math.sin(Math.min(1, v * 1.1) * 1.57),
+    [1.06, 1.06, 1.02, 0.97, 0.94, 0.97, 1.02, 1.06, 1.06], // sanft geschwungener Saum
     cape,
     capeEdge,
-    0.012,
+    0.008,
   );
-  cloth.group.position.set(0, 0.286, 0.07);
+  cloth.group.position.set(0, 0.29, 0.07);
   chest.add(cloth.group);
 
   // Energie-Blitze um Bali: 3 gezackte Bänder (flackern) + weicher Glow
@@ -1297,8 +1297,8 @@ function buildBali(): VisualRig {
     if (run) {
       // Laufzyklus: Stand (Aufsetzen -> Abfedern -> Abstoßen), kurze Flugphase, Schwung nach vorn
       const d = boost ? 0.3 : 0.4 - 0.06 * gait; // Anteil mit Bodenkontakt; < 0.5 = Flugphase
-      const L = (0.22 + 0.12 * gait) * (1 + 0.26 * s01) + (boost ? 0.03 : 0);
-      const lift = 0.11 + 0.07 * gait + 0.04 * s01 + (boost ? 0.03 : 0);
+      const L = (0.26 + 0.15 * gait) * (1 + 0.26 * s01) + (boost ? 0.04 : 0);
+      const lift = 0.13 + 0.09 * gait + 0.05 * s01 + (boost ? 0.03 : 0);
       const uL = phase;
       const uR = phase + 0.5 - Math.floor(phase + 0.5);
       footPath(LF, uL, d, L, lift);
@@ -1306,7 +1306,7 @@ function buildBali(): VisualRig {
       const c = Math.cos(TAU * uL); // +1: linkes Bein vorn
       const sn = Math.sin(TAU * uL);
       // Schwerpunkt: am tiefsten kurz nach dem Aufsetzen, am höchsten in der Flugphase
-      tg[PEL_Y] = 0.462 - 0.022 * s01 - 0.012 * gait - (boost ? 0.012 : 0) - 0.026 * Math.cos(2 * TAU * (uL - d / 2));
+      tg[PEL_Y] = 0.548 - 0.024 * s01 - 0.014 * gait - (boost ? 0.014 : 0) - 0.03 * Math.cos(2 * TAU * (uL - d / 2));
       const accel = (1 - gait) * 0.2; // Beschleunigen: stärkere Vorneigung
       tg[LEAN] = 0.15 + 0.07 * s01 + accel + (boost ? 0.16 : 0) + 0.02 * Math.cos(2 * TAU * uL);
       tg[PEL_Z] = 0.03;
@@ -1376,13 +1376,13 @@ function buildBali(): VisualRig {
     } else if (state === 'jump') {
       // Steigen: ein Knie hoch, Gegenarm nach vorn; Fallen: Beine strecken sich dem Boden entgegen, Arme stabilisieren
       const up = smooth(vy / 16 + 0.5); // 1 = steigt, 0 = fällt
-      tg[PEL_Y] = 0.49;
+      tg[PEL_Y] = B_STAND;
       tg[LEAN] = 0.2 * up - 0.02;
-      tg[LF] = 0.15 * up + 0.05;
-      tg[LY] = 0.2 * up + 0.04;
+      tg[LF] = 0.18 * up + 0.05;
+      tg[LY] = 0.26 * up + 0.04;
       tg[LP] = -0.25 - 0.2 * up;
-      tg[RF] = -0.2 * up - 0.02;
-      tg[RY] = 0.1 * up + 0.02;
+      tg[RF] = -0.24 * up - 0.02;
+      tg[RY] = 0.12 * up + 0.02;
       tg[RP] = -0.75 * up - 0.15;
       tg[RA_S] = 1.7 * up + 0.2;
       tg[RA_E] = 0.9 - 0.3 * up;
@@ -1403,12 +1403,12 @@ function buildBali(): VisualRig {
       // (Becken nach hinten/unten versetzt: die Kugel dreht um ihre eigene Mitte, nicht um die Hüfte)
       tg[PIV_Y] = 0.3;
       tg[PIV_S] = 0.76;
-      tg[PEL_Y] = 0.385;
+      tg[PEL_Y] = 0.48;
       tg[PEL_Z] = -0.2;
       tg[LEAN] = 0.95;
       tg[HD_X] = 0.55;
       tg[LF] = tg[RF] = -0.04;
-      tg[LY] = tg[RY] = 0.195;
+      tg[LY] = tg[RY] = 0.29;
       tg[LP] = tg[RP] = 0.3;
       tg[LA_S] = tg[RA_S] = 0.75;
       tg[LA_A] = tg[RA_A] = 0.1;
@@ -1440,7 +1440,7 @@ function buildBali(): VisualRig {
     } else {
       // stumble: Oberkörper zurückgeworfen, Arme rudern, kurze Stolperschritte, Kopfschütteln
       const w = t * 24;
-      tg[PEL_Y] = 0.46;
+      tg[PEL_Y] = B_STAND - 0.035;
       tg[LEAN] = -0.22;
       tg[LF] = 0.1 * Math.sin(w);
       tg[RF] = -0.1 * Math.sin(w);
@@ -1461,7 +1461,7 @@ function buildBali(): VisualRig {
     // Landung: Becken sackt kurz ab, die Knie fangen den Stoß ab (IK beugt mit)
     if (landT > 0) {
       const e = Math.sin((landT / 0.2) * Math.PI);
-      tg[PEL_Y] -= 0.06 * e;
+      tg[PEL_Y] -= 0.08 * e;
       tg[LEAN] += 0.12 * e;
     }
 
