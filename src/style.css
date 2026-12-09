@@ -276,6 +276,20 @@ body {
 .btn-ico .f { fill: #2a1d16; }
 .btn-ico .s { fill: none; stroke: #2a1d16; stroke-width: 2.6; stroke-linecap: round; }
 .btn-mute.muted { background: #cbbfa8; }
+.btn-cam { position: relative; }
+.btn-cam-n {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #2a1d16;
+  color: #f3e7d0;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
 
 /* ---- Chips (Blitz-Konto, Multiplikator, Highscore) ---- */
 .chip {

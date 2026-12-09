@@ -16,6 +16,8 @@ export interface UiHandlers {
   /** Shop/Missionen -> Menü */
   back(): void;
   pause(): void;
+  /** nächste Kamera-Haltung */
+  camView(): void;
   resume(): void;
   restart(): void;
   /** Pause/Game Over -> Menü */
@@ -88,6 +90,8 @@ const RESTART_ICO =
   '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 7.75 10h-2.6A5.5 5.5 0 1 1 12 6.5c1.5 0 2.87.6 3.87 1.6L13 11h8V3l-3.35 3.35A7.97 7.97 0 0 0 12 4z"/></svg>';
 const HOME_ICO =
   '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 11.2h2.7V20a1 1 0 0 0 1 1h4.3v-6h3v6h4.3a1 1 0 0 0 1-1v-8.8h2.7z"/></svg>';
+const CAM_ICO =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 7.5A2.5 2.5 0 0 1 6.5 5h7A2.5 2.5 0 0 1 16 7.5v1.3l3.6-2.2a.9.9 0 0 1 1.4.77v9.26a.9.9 0 0 1-1.4.77L16 15.2v1.3a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 4 16.5z"/></svg>';
 const PAUSE_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 const SHIELD_ICO =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>';
@@ -186,6 +190,7 @@ function buildHud(root: HTMLElement): void {
       H.pause();
     }),
     muteBtn(true),
+    camBtn(),
   );
 
   // Notfall-Schild (unten links, antippbar)
@@ -314,6 +319,31 @@ function syncMute(): void {
     b.innerHTML = m ? SND_OFF : SND_ON;
     b.classList.toggle('muted', m);
   }
+}
+
+const CAM_NAMES = ['Standard', 'Nah', 'Weit'];
+let camEl: HTMLButtonElement | null = null;
+let camNum: HTMLSpanElement | null = null;
+
+/** Kamera-Knopf im HUD: schaltet die drei Haltungen durch, die kleine Zahl zeigt die aktive. */
+function camBtn(): HTMLButtonElement {
+  camEl = hudBtn('btn-ico btn-cam', CAM_ICO, () => {
+    sfx('ui');
+    H.camView();
+  });
+  camNum = el('span', 'btn-cam-n');
+  camEl.appendChild(camNum);
+  syncCam();
+  return camEl;
+}
+
+/** Anzeige des Kamera-Knopfs an den Spielstand angleichen. */
+export function syncCam(): void {
+  if (!camEl || !camNum) return;
+  const i = getSave().data.settings.cam;
+  camNum.textContent = String(i + 1);
+  camEl.setAttribute('aria-label', 'Kamera: ' + CAM_NAMES[i]);
+  camEl.title = 'Kamera: ' + CAM_NAMES[i] + ' (C)';
 }
 
 const walletEls: HTMLSpanElement[] = [];

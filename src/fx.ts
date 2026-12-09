@@ -26,6 +26,23 @@ const _curLook = new THREE.Vector3(CFG.CAM_LOOK.x, CFG.CAM_LOOK.y, CFG.CAM_LOOK.
 const SHOP_SHIFT = 0.24;
 const SHOP_FOV = 66;
 
+// Kamera-Haltung im Lauf: Ziel-Index + weich nachgeführte Pose (kein Sprung beim Umschalten)
+let view = 0;
+const _vPos = new THREE.Vector3(CFG.CAM_POS.x, CFG.CAM_POS.y, CFG.CAM_POS.z);
+const _vLook = new THREE.Vector3(CFG.CAM_LOOK.x, CFG.CAM_LOOK.y, CFG.CAM_LOOK.z);
+let vFov = 0;
+
+/** Kamera-Haltung wählen (Index in CFG.CAM_VIEWS); `snap` = ohne Übergang. */
+export function setCamView(i: number, snap = false): void {
+  view = Math.max(0, Math.min(CFG.CAM_VIEWS.length - 1, i | 0));
+  if (snap) {
+    const v = CFG.CAM_VIEWS[view];
+    _vPos.set(v.pos.x, v.pos.y, v.pos.z);
+    _vLook.set(v.look.x, v.look.y, v.look.z);
+    vFov = v.fov;
+  }
+}
+
 // Shake
 let shakeAmp = 0;
 let shakeT = 0;
@@ -80,6 +97,17 @@ export function updateCamera(
 ): void {
   const k = 1 - Math.exp(-CFG.CAM_DAMP * dt); // framerate-unabhaengiges Damping
 
+  // Kamera-Haltung weich nachführen
+  const tv = CFG.CAM_VIEWS[view];
+  const kv = 1 - Math.exp(-CFG.CAM_VIEW_DAMP * dt);
+  _vPos.x += (tv.pos.x - _vPos.x) * kv;
+  _vPos.y += (tv.pos.y - _vPos.y) * kv;
+  _vPos.z += (tv.pos.z - _vPos.z) * kv;
+  _vLook.x += (tv.look.x - _vLook.x) * kv;
+  _vLook.y += (tv.look.y - _vLook.y) * kv;
+  _vLook.z += (tv.look.z - _vLook.z) * kv;
+  vFov += (tv.fov - vFov) * kv;
+
   // Ziel-Pose des aktuellen Modus
   let fovTarget: number;
   let shiftTarget = 0;
@@ -88,9 +116,9 @@ export function updateCamera(
     const ty = groundY * CFG.CAM_GROUND_FOLLOW + (jumpY - groundY) * CFG.CAM_Y_FOLLOW;
     camY += (ty - camY) * k;
     const s = speed01 < 0 ? 0 : speed01 > 1 ? 1 : speed01;
-    fovTarget = CFG.FOV_BASE + (CFG.FOV_MAX - CFG.FOV_BASE) * s + (boost ? CFG.FOV_BOOST : 0) + extraFov;
-    _pos.set(CFG.CAM_POS.x + camX, CFG.CAM_POS.y + camY, CFG.CAM_POS.z);
-    _look.set(CFG.CAM_LOOK.x + camX, CFG.CAM_LOOK.y + camY, CFG.CAM_LOOK.z);
+    fovTarget = CFG.FOV_BASE + (CFG.FOV_MAX - CFG.FOV_BASE) * s + (boost ? CFG.FOV_BOOST : 0) + extraFov + vFov;
+    _pos.set(_vPos.x + camX, _vPos.y + camY, _vPos.z);
+    _look.set(_vLook.x + camX, _vLook.y + camY, _vLook.z);
     if (mode === 'over') {
       // 15 % näher an Bali
       const n = CFG.CAM_OVER_NEAR;

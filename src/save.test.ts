@@ -99,6 +99,7 @@ describe('Reparatur', () => {
     expect(d.missions.multiplier).toBe(10);
     expect(d.missions.slots).toEqual(makeSlots(2));
     expect(d.settings.mute).toBe(false);
+    expect(d.settings.cam).toBe(0);
     expect(d.stats).toEqual({ runs: 0, totalDist: 10, totalBlitz: 0 });
   });
 

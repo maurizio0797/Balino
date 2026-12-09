@@ -29,7 +29,8 @@ export interface SaveV2 {
   suits: { owned: SuitId[]; active: SuitId };
   gadgets: Record<GadgetId, number>;
   missions: { setIndex: number; slots: MissionSlot[]; multiplier: number };
-  settings: { mute: boolean };
+  /** cam = Kamera-Haltung im Lauf (0 Standard, 1 Nah, 2 Weit) */
+  settings: { mute: boolean; cam: number };
   stats: { runs: number; totalDist: number; totalBlitz: number };
 }
 
@@ -135,7 +136,7 @@ export function defaultSave(): SaveV2 {
     suits: { owned: ['classic'], active: 'classic' },
     gadgets: { emergencyShield: 0, headstart: 0 },
     missions: { setIndex: 0, slots: makeSlots(0), multiplier: 1 },
-    settings: { mute: false },
+    settings: { mute: false, cam: 0 },
     stats: { runs: 0, totalDist: 0, totalBlitz: 0 },
   };
 }
@@ -197,6 +198,7 @@ export function repairSave(raw: unknown): SaveV2 {
 
   const se = sub(o, 'settings');
   d.settings.mute = typeof se.mute === 'boolean' ? se.mute : false;
+  d.settings.cam = int(se.cam, 0, 0, 2);
 
   const st = sub(o, 'stats');
   d.stats.runs = int(st.runs, 0, 0);

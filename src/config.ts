@@ -107,6 +107,13 @@ export const CFG = {
 
   CAM_POS: { x: 0, y: 3.4, z: 6.5 },
   CAM_LOOK: { x: 0, y: 1.2, z: -8 },
+  // Kamera-Haltungen im Lauf (umschaltbar): 0 = Standard, 1 = Nah (dicht hinter Bali), 2 = Weit (hoher Überblick)
+  CAM_VIEWS: [
+    { pos: { x: 0, y: 3.4, z: 6.5 }, look: { x: 0, y: 1.2, z: -8 }, fov: 0 },
+    { pos: { x: 0, y: 2.25, z: 4.3 }, look: { x: 0, y: 1.05, z: -8 }, fov: 4 },
+    { pos: { x: 0, y: 5.6, z: 8.4 }, look: { x: 0, y: 0.4, z: -9 }, fov: -3 },
+  ],
+  CAM_VIEW_DAMP: 5, // Tempo des Wechsels zwischen den Haltungen
   CAM_X_FOLLOW: 0.65,
   CAM_Y_FOLLOW: 0.25,
   CAM_GROUND_FOLLOW: 0.7, // Anteil Bodenhöhe (Rampe/Zugdach), Task 8

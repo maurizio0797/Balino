@@ -42,6 +42,7 @@ import {
   clearToasts,
   setCamMode,
   camBlend,
+  setCamView,
 } from './fx';
 import { initInput, clearInput, isUiTarget, type MetaKey } from './input';
 import { proceduralFactory, toonify, createPowerFx } from './rigs';
@@ -80,6 +81,7 @@ import {
   showGameOver,
   wipe,
   wiping,
+  syncCam,
 } from './ui';
 import { getSave, type SuitId, type UpgradeId, type GadgetId } from './save';
 import {
@@ -291,6 +293,7 @@ initUI(ui, {
   },
   back: () => onMeta('back'),
   pause: () => onMeta('pause'),
+  camView: () => nextCamView(),
   resume: () => {
     if (state === 'PAUSED') resume();
   },
@@ -305,6 +308,7 @@ initUI(ui, {
   },
 });
 best = loadBest();
+setCamView(getSave().data.settings.cam, true);
 
 // Nur DEV: Save/Economy/Missionen für die Konsole
 if (import.meta.env.DEV) {
@@ -715,8 +719,21 @@ function gameOver(): void {
   setState('GAME_OVER');
 }
 
+/** Nächste Kamera-Haltung (Standard -> Nah -> Weit), wird gespeichert. */
+function nextCamView(): void {
+  const s = getSave();
+  s.data.settings.cam = (s.data.settings.cam + 1) % CFG.CAM_VIEWS.length;
+  s.save();
+  setCamView(s.data.settings.cam);
+  syncCam();
+}
+
 function onMeta(k: MetaKey): void {
   if (wiping()) return;
+  if (k === 'cam') {
+    if (state === 'PLAYING') nextCamView();
+    return;
+  }
   if (k === 'shield') return tryEmergencyShield();
   if (k === 'headstart') return tryHeadstart();
   switch (state) {

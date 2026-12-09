@@ -6,7 +6,7 @@ import { createTap, resetTap, tapEnd, tapMove, tapStart } from './powerups';
  * `shield` = Notfall-Schild (Doppel-Tap / E / Shift), `headstart` = Turbo-Headstart (Q),
  * `start` = Space/Enter, `tap` = Tap/Klick auf die 3D-Fläche, `back` = Esc (Task 10).
  */
-export type MetaKey = 'pause' | 'restart' | 'start' | 'shield' | 'headstart' | 'tap' | 'back';
+export type MetaKey = 'pause' | 'restart' | 'start' | 'shield' | 'headstart' | 'tap' | 'back' | 'cam';
 
 /** UI-Elemente (`data-ui`) bedienen sich selbst: kein Swipe, kein Tap, kein preventDefault (Klick/Scroll). */
 export function isUiTarget(t: EventTarget | null): boolean {
@@ -176,6 +176,9 @@ function onKey(e: KeyboardEvent, onMeta: (k: MetaKey) => void): void {
       return;
     case 'KeyQ':
       onMeta('headstart');
+      return;
+    case 'KeyC':
+      onMeta('cam');
       return;
     default:
       return;
