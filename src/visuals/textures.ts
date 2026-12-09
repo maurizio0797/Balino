@@ -192,7 +192,7 @@ function ringlets(g: CanvasRenderingContext2D, w: number, h: number, groove: str
     }
     g.stroke();
   };
-  for (let i = 0; i < 330; i++) {
+  for (let i = 0; i < 1300; i++) {
     const x = rnd() * w;
     const y = rnd() * h;
     const R = rr(6.5, 12);
@@ -220,7 +220,7 @@ function ringlets(g: CanvasRenderingContext2D, w: number, h: number, groove: str
  * aus den Vertex-Farben; die Karte legt nur Furchen und helle Grate darüber.
  */
 export function furTexture(): THREE.CanvasTexture {
-  return make('fur', 256, 256, true, (g, w, h) => {
+  return make('fur', 512, 512, true, (g, w, h) => {
     g.fillStyle = '#F0E3D4';
     g.fillRect(0, 0, w, h);
     ringlets(g, w, h, 'rgba(150,104,74,0.5)', 'rgba(255,246,232,0.85)', 'rgba(255,255,255,0.95)');
@@ -230,7 +230,7 @@ export function furTexture(): THREE.CanvasTexture {
 
 /** Fell: passende Bump-Karte (hell = erhaben). */
 export function furBumpTexture(): THREE.CanvasTexture {
-  return make('furBump', 256, 256, false, (g, w, h) => {
+  return make('furBump', 512, 512, false, (g, w, h) => {
     g.fillStyle = '#707070';
     g.fillRect(0, 0, w, h);
     ringlets(g, w, h, 'rgba(30,30,30,0.8)', 'rgba(235,235,235,0.9)', 'rgba(255,255,255,1)');
@@ -416,6 +416,35 @@ export function shadowTexture(kind: 'round' | 'box'): THREE.CanvasTexture {
   return t;
 }
 
+/** Lack-Rüstung: sehr feine Schlieren und einzelne Kratzer (hell = Multiplikation/erhaben). */
+export function plateTexture(): THREE.CanvasTexture {
+  return make('plate', 256, 256, true, (g, w, h) => {
+    g.fillStyle = '#f2f0ee';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 220; i++) {
+      g.strokeStyle = i % 3 ? 'rgba(255,255,255,0.35)' : 'rgba(120,110,110,0.22)';
+      g.lineWidth = rr(0.6, 1.6);
+      const y = rnd() * h;
+      const x = rnd() * w;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + rr(20, 90), y + rr(-3, 3));
+      g.stroke();
+    }
+    for (let i = 0; i < 26; i++) {
+      g.strokeStyle = 'rgba(90,80,80,0.3)';
+      g.lineWidth = 0.8;
+      const x = rnd() * w;
+      const y = rnd() * h;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + rr(-14, 14), y + rr(-14, 14));
+      g.stroke();
+    }
+    grain(g, w, h, 3);
+  });
+}
+
 /** Alle Texturen einmalig beim Start erzeugen. */
 export function initTextures(maxAnisotropy: number): void {
   aniso = Math.max(1, Math.min(8, maxAnisotropy));
@@ -423,6 +452,7 @@ export function initTextures(maxAnisotropy: number): void {
   facadeTexture();
   furTexture();
   furBumpTexture();
+  plateTexture();
   armorTexture();
   suitTexture();
   glowTexture();

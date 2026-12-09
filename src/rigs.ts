@@ -6,7 +6,7 @@ import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
 import { CURVE, RIM, applyComic, applyCurve, comicGradient, pushBack } from './visuals/comicMaterial';
-import { armorTexture, facadeTexture, furBumpTexture, furTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
+import { armorTexture, facadeTexture, plateTexture, furBumpTexture, furTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
 
 export { CURVE, applyCurve };
 
@@ -497,6 +497,8 @@ class Cloth {
   private readonly na: THREE.BufferAttribute;
   private readonly ha: THREE.BufferAttribute;
   private readonly nx: number;
+  /** Zahl der Querfalten (Winkel über die halbe Breite) */
+  folds = 2.6;
 
   /**
    * @param us Spalten-Positionen -1..1 (äußerste Spalten = Kanten-Streifen)
@@ -568,10 +570,12 @@ class Cloth {
     const w1 = nx + 1;
     let cy = 0;
     let cz = 0;
+    let na = base;
     for (let i = 0; i <= nz; i++) {
       const v = i / nz;
       if (i > 0) {
         const ang = base + chain * v + Math.sin(t * freq - i * 0.75) * amp * (0.25 + 0.75 * v);
+        na = ang;
         cy -= Math.sin(ang) * dl;
         cz += Math.cos(ang) * dl;
       }
@@ -583,8 +587,10 @@ class Cloth {
         const f = 1 + (lf[j] - 1) * v;
         const o = (i * w1 + j) * 3;
         const x = u * half + side;
-        const y = cy * f + Math.sin(u * 2.6 + t * freq * 1.3 - i * 0.9) * ripple * v;
-        const z = cz * f;
+        // Querfalten: quer zur Stoffbahn ausgelenkt (liegt sie flach, ist das wie bisher die Höhe)
+        const rip = Math.sin(u * this.folds + t * freq * 1.3 - i * 0.9) * ripple * v;
+        const y = cy * f + Math.cos(na) * rip;
+        const z = cz * f + Math.sin(na) * rip;
         pos[o] = x;
         pos[o + 1] = y;
         pos[o + 2] = z;
@@ -714,7 +720,17 @@ function buildBali(): VisualRig {
   const arcMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const haloMat = new THREE.SpriteMaterial({ color: 0xffc93c, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   // Rüstung: lackiertes Metall mit klarem Glanzlicht
-  const main = applyComic(new THREE.MeshToonMaterial({ color: 0xd62828 }), { ...rim, spec: 0xffe2c8, specStrength: 0.55, gloss: 34, shade: 0xd9a0b4 });
+  const plateMap = plateTexture();
+  plateMap.repeat.set(2, 2);
+  const main = applyComic(new THREE.MeshToonMaterial({ color: 0xd62828, map: plateMap, bumpMap: plateMap, bumpScale: 0.25 }), {
+    ...rim,
+    spec: 0xffe2c8,
+    specStrength: 0.62,
+    gloss: 42,
+    fuzz: 0xff9a70,
+    fuzzStrength: 0.28,
+    shade: 0xd9a0b4,
+  });
   // bewegliche Gelenk-Bereiche: dunkleres Gewebe (wird von setSuit mit umgefärbt)
   const suitMap = suitTexture();
   suitMap.repeat.set(3, 3);
@@ -723,8 +739,10 @@ function buildBali(): VisualRig {
   const accent = applyComic(new THREE.MeshToonMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.2 }), {
     ...rim,
     spec: 0xfff6d8,
-    specStrength: 0.75,
-    gloss: 60,
+    specStrength: 0.85,
+    gloss: 70,
+    fuzz: 0xfff0b0,
+    fuzzStrength: 0.3,
     shade: 0xd89a5a,
   });
   const cape = applyComic(new THREE.MeshToonMaterial({ color: 0xb3161c, side: THREE.DoubleSide }), { soft: true, spec: 0xffd9c0, specStrength: 0.18, gloss: 14, shade: 0xd9a0b4 });
@@ -733,7 +751,7 @@ function buildBali(): VisualRig {
   const dustMat = new THREE.MeshBasicMaterial({ color: 0xcbb99a, transparent: true, opacity: 0.2, depthWrite: false });
   const emblem = new THREE.MeshBasicMaterial({ color: 0xffd166 }); // Brust-Pfote (leuchtet)
   const boltMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 }); // Blitz in der Pfote, etwas heller -> bleibt lesbar
-  const eyeMat = new THREE.MeshPhongMaterial({ color: 0x2a1408, specular: 0x8a6a50, shininess: 90 }); // dunkelbraun, feucht glänzend
+  const eyeMat = new THREE.MeshPhongMaterial({ color: 0x5a3010, specular: 0x8a6a50, shininess: 90 }); // dunkelbraun, feucht glänzend
   const black = new THREE.MeshPhongMaterial({ color: C.nose, specular: 0xffffff, shininess: 80 });
   const glint = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const glowOpts = { transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false };
@@ -777,6 +795,69 @@ function buildBali(): VisualRig {
     [V2(0, 0.055), V2(0.085, 0.06), V2(0.104, 0.085), V2(0.13, 0.13), V2(0.15, 0.185), V2(0.148, 0.225), V2(0.12, 0.262), V2(0.07, 0.284), V2(0, 0.29)],
     24,
   );
+  // Rüstungsplatte: abgerundetes Schild mit Fase, um die Hochachse gewölbt. Vorderseite zeigt nach -z, Rückseite bei z = 0.
+  const mkPlate = (taper: number, bend: number, bevel: boolean): THREE.BufferGeometry => {
+    const s = new THREE.Shape();
+    const N = 20;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * TAU;
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      const y = Math.sign(sn) * Math.pow(Math.abs(sn), 0.6);
+      const x = Math.sign(c) * Math.pow(Math.abs(c), 0.6) * (1 + taper * y);
+      if (i) s.lineTo(x, y);
+      else s.moveTo(x, y);
+    }
+    s.closePath();
+    const g0 = bevel
+      ? new THREE.ExtrudeGeometry(s, { depth: 0.45, bevelEnabled: true, bevelSize: 0.16, bevelThickness: 0.55, bevelSegments: 2, curveSegments: 1 })
+      : new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 1 });
+    if (bevel) g0.translate(0, 0, 0.55).scale(1 / 1.16, 1 / 1.16, -1 / 1.55);
+    else g0.scale(1, 1, -1);
+    // Spiegelung an z dreht die Dreiecke um -> Reihenfolge zurückdrehen
+    const g = g0.toNonIndexed();
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i += 3) {
+      const ax = p.getX(i + 1);
+      const ay = p.getY(i + 1);
+      const az = p.getZ(i + 1);
+      p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2));
+      p.setXYZ(i + 2, ax, ay, az);
+    }
+    if (bend > 0) {
+      const R = 1 / bend;
+      for (let i = 0; i < p.count; i++) {
+        const a = p.getX(i) / R;
+        const r = R - p.getZ(i);
+        p.setX(i, Math.sin(a) * r);
+        p.setZ(i, R - Math.cos(a) * r);
+      }
+    }
+    g.deleteAttribute('normal');
+    // UV aus der Plattenfläche
+    const uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      uv[i * 2] = p.getX(i) * 0.5 + 0.5;
+      uv[i * 2 + 1] = p.getY(i) * 0.5 + 0.5;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return g;
+  };
+  // [Form][Wölbung]: Form 0 = Oval, 1 = Schild (oben breiter), 2 = Tropfen (unten breiter)
+  const PLATES = [0, 0.3, -0.3].map((tp) => [0.35, 0.9].map((bd) => ({ top: mkPlate(tp, bd, true), rim: mkPlate(tp, bd, false) })));
+  // Korkenzieher-Locke: kurze Spirale, sitzt als oberste Fell-Lage auf den Büscheln
+  class Helix extends THREE.Curve<THREE.Vector3> {
+    constructor(private readonly turns: number) {
+      super();
+    }
+    override getPoint(u: number, target = new THREE.Vector3()): THREE.Vector3 {
+      const a = u * this.turns * TAU;
+      const r = 0.62 * (1 - 0.35 * u);
+      return target.set(Math.cos(a) * r, u * 1.5 - 0.75, Math.sin(a) * r);
+    }
+  }
+  const ringletGeos = [1.6, 2.1].map((tn) => new THREE.TubeGeometry(new Helix(tn), 12, 0.3, 4, false));
   const ball = new THREE.SphereGeometry(1, 14, 9); // sparsame Kugel für die vielen Rüstungsplatten
   const ring = new THREE.TorusGeometry(1, 0.16, 6, 20).rotateX(Math.PI / 2); // liegender Ring (Einfassungen)
 
@@ -799,6 +880,7 @@ function buildBali(): VisualRig {
   b.furUv = 2.4;
 
   let lockN = 0;
+  let k2 = 0;
   const rnd01 = (n: number): number => {
     const h = Math.sin(n * 127.1 + 311.7) * 43758.5453;
     return h - Math.floor(h);
@@ -837,27 +919,66 @@ function buildBali(): VisualRig {
       const z = cz + Math.sin(th) * rr * rz * j;
       if (skip && skip(x, y, z)) continue;
       const tone = clamp(Math.floor(rnd01(s + 2) * 4.2 + (yy + 1) * 1.5), 0, TONES.length - 1);
-      curl(x, y, z, r0 + (r1 - r0) * rnd01(s + 3), TONES[tone]);
+      const r = r0 + (r1 - r0) * rnd01(s + 3);
+      curl(x, y, z, r, TONES[tone]);
+      if (rnd01(s + 4) < 0.62) {
+        // Korkenzieher-Locke nach außen: echte Lockenform an der Silhouette
+        const ox = (x - cx) / rx;
+        const oy = (y - cy) / ry;
+        const oz = (z - cz) / rz;
+        const ol = Math.hypot(ox, oy, oz) || 1;
+        const k = r * 0.8;
+        const rs = r * (0.5 + 0.2 * rnd01(s + 5));
+        b.add(ringletGeos[k2++ % 2], fur, x + (ox / ol) * k, y + (oy / ol) * k, z + (oz / ol) * k, rs, rs, rs, rnd01(s + 6) * TAU, rnd01(s + 7) * TAU, rnd01(s + 8) * TAU, false, TONES[Math.min(TONES.length - 1, tone + 2)]);
+      }
     }
   };
   /** Liegender Gold-Ring um eine Gliedmaße. */
   const band = (y: number, r: number, thick = 1.5, x = 0, z = 0): void => {
     b.add(ring, accent, x, y, z, r, r * thick, r, 0, 0, 0, false);
   };
-  /** Rüstungsplatte mit Gold-Einfassung: Gold liegt als flacher Rand unter der gewölbten roten Schale (dünne Achse = lokales z). */
-  const plate = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0, edge = 0.006): void => {
-    b.add(ball, accent, x, y, z, sx, sy, sz * 0.72, rx, ry, rz, false);
-    b.add(ball, main, x, y, z, sx - edge, sy - edge, sz, rx, ry, rz, false);
+  const _pn = new THREE.Vector3();
+  const _pe = new THREE.Euler();
+  /**
+   * Rüstungsplatte mit Gold-Einfassung: breiter Goldrand unten, gefaste rote Platte darauf, kleinere zweite Stufe
+   * und Gold-Nieten. (x, y, z) = Punkt knapp unter der Oberfläche, die Platte zeigt nach lokal -z (über rx/ry/rz gedreht).
+   * `form`: 0 Oval, 1 Schild, 2 Tropfen; `bend`: 0 flach, 1 stark gewölbt.
+   */
+  const plate = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0, edge = 0.006, form = 0, bend = 1): void => {
+    const P = PLATES[form][bend];
+    _pe.set(rx, ry, rz);
+    _pn.set(0, 0, -1).applyEuler(_pe);
+    const lift = sz * 0.42;
+    const th = Math.min(0.016, sz * 0.45);
+    const px = x + _pn.x * lift;
+    const py = y + _pn.y * lift;
+    const pz = z + _pn.z * lift;
+    b.add(P.rim, accent, px, py, pz, sx, sy, th * 0.5, rx, ry, rz, false);
+    b.add(P.top, main, px, py, pz, sx - edge * 0.35, sy - edge * 0.35, th, rx, ry, rz, false);
+    if (Math.min(sx, sy) > 0.03) {
+      // zweite Stufe + Nieten nur auf größeren Platten
+      b.add(P.top, main, px, py, pz, (sx - edge) * 0.58, (sy - edge) * 0.66, th * 1.45, rx, ry, rz, false);
+      for (const s of [-1, 1]) {
+        _pn.set(s * (sx - edge) * 0.72, (sy - edge) * 0.62, -th * 0.9).applyEuler(_pe);
+        b.add(ball, accent, px + _pn.x, py + _pn.y, pz + _pn.z, 0.005, 0.005, 0.005, 0, 0, 0, false);
+      }
+    }
   };
 
   // ---- Becken ----
   const hips = group(body, 0, B_STAND, 0);
   b.add(sh.sphere, dark, 0, 0.005, 0, 0.104, 0.08, 0.088);
-  plate(0, -0.012, -0.052, 0.07, 0.056, 0.05, 0.25); // Hüftschale vorn
-  plate(0, -0.006, 0.05, 0.078, 0.056, 0.05, -0.2); // hinten
-  for (const sx of [-1, 1]) plate(sx * 0.082, 0.0, 0, 0.05, 0.05, 0.04, 0, sx * 1.57, 0); // Hüftplatten seitlich
+  plate(0, -0.018, -0.05, 0.05, 0.05, 0.044, 0.25, 0, 0, 0.006, 1); // Hüftschale vorn
+  plate(0, -0.006, 0.05, 0.078, 0.056, 0.05, 0.2, Math.PI, 0, 0.006, 1); // hinten
+  for (const sx of [-1, 1]) plate(sx * 0.082, 0.0, 0, 0.05, 0.05, 0.04, 0, sx * -1.57, 0); // Hüftplatten seitlich
   b.add(ring, accent, 0, 0.052, 0, 0.098, 0.18, 0.084, 0, 0, 0, false); // Gürtel
-  b.add(sh.octa, accent, 0, 0.05, -0.088, 0.03, 0.026, 0.012, 0, 0, 0, false); // Schnalle
+  for (let k = 0; k < 10; k++) {
+    // Gürtel-Glieder rundum
+    const a = (k / 10) * TAU + 0.314;
+    b.add(sh.box, accent, Math.sin(a) * 0.101, 0.052, -Math.cos(a) * 0.087, 0.03, 0.03, 0.01, 0, -a, 0, false);
+  }
+  b.add(sh.disc, accent, 0, 0.05, -0.092, 0.03, 0.012, 0.03, Math.PI / 2, 0, 0, false); // Schnalle
+  b.add(sh.octa, emblem, 0, 0.05, -0.1, 0.014, 0.014, 0.008, 0, 0, 0, false);
   b.build(hips);
 
   // Schwanz: kurzer Stiel + Locken-Pompon
@@ -880,19 +1001,21 @@ function buildBali(): VisualRig {
   b.add(chestGeo, main, 0, 0, 0, 1.1, 1, 0.82);
   for (const sx of [-1, 1]) {
     // Brustplatten: zwei gewölbte Schalen mit Goldkante, dazwischen sitzt das Emblem
-    plate(sx * 0.068, 0.208, -0.1, 0.064, 0.046, 0.022, 0.1, sx * -0.4, sx * -0.25, 0.006);
+    plate(sx * 0.074, 0.212, -0.084, 0.056, 0.046, 0.036, 0.1, sx * -0.48, sx * -0.2, 0.006, 1, 0);
     // Schlüsselbein-Kante und Rippenbogen
     limb(b, org.cap, accent, sx * 0.14, 0.262, -0.03, sx * 0.03, 0.262, -0.092, 0.007, false);
     limb(b, org.cap, accent, sx * 0.15, 0.15, -0.045, sx * 0.02, 0.128, -0.1, 0.007, false);
     // Rückenplatte
-    plate(sx * 0.06, 0.18, 0.082, 0.06, 0.07, 0.04, -0.1, sx * 0.4, 0, 0.006);
+    plate(sx * 0.06, 0.18, 0.074, 0.06, 0.07, 0.04, 0.1, Math.PI + sx * 0.4, 0, 0.006, 1, 0);
   }
   // Brust-Emblem: goldene Pfote mit Blitz auf runder Mittelplatte (Blick nach -z)
   {
-    const ey = 0.186;
-    const ez = -0.132;
-    const r = 0.05;
-    b.add(sh.sphere, dark, 0, ey - 0.004, ez + 0.012, r * 1.22, r * 1.22, 0.014, 0, 0, 0, false);
+    const ey = 0.18;
+    const ez = -0.15;
+    const r = 0.046;
+    // runde Mittelplatte mit Goldring, darauf die Pfote
+    b.add(sh.disc, accent, 0, ey - 0.004, ez + 0.012, r * 1.34, 0.012, r * 1.34, Math.PI / 2, 0, 0, false);
+    b.add(sh.disc, dark, 0, ey - 0.004, ez + 0.009, r * 1.2, 0.012, r * 1.2, Math.PI / 2, 0, 0, false);
     b.add(sh.sphere, emblem, 0, ey - r * 0.24, ez, r * 0.52, r * 0.46, 0.008, 0, 0, 0, false); // Ballen
     for (let k = 0; k < 4; k++) {
       const a = -0.95 + k * 0.63;
@@ -915,8 +1038,9 @@ function buildBali(): VisualRig {
     arm.rotation.order = 'XZY'; // erst um die eigene Achse drehen, dann abspreizen, dann schwingen
     b.add(sh.sphere, dark, 0, 0, 0, 0.048);
     limb(b, org.cap, dark, 0, 0, 0, 0, -UA, 0, 0.038);
-    plate(sx * 0.03, -0.085, 0, 0.034, 0.05, 0.024, 0, sx * 1.57, 0, 0.006); // Oberarm-Platte außen
-    plate(0, -0.085, -0.03, 0.03, 0.046, 0.02, 0, 0, 0, 0.006); // vorn
+    plate(sx * 0.026, -0.085, 0, 0.034, 0.05, 0.024, 0, sx * -1.57, 0, 0.006, 1); // Oberarm-Platte außen
+    plate(0, -0.085, -0.026, 0.03, 0.046, 0.02, 0, 0, 0, 0.006); // vorn
+    plate(0, -0.085, 0.026, 0.03, 0.046, 0.02, 0, Math.PI, 0, 0.006); // hinten
     // Schulterschützer: zwei übereinander liegende Schalen mit goldenem Rand
     b.add(sh.sphere, accent, sx * 0.018, -0.012, 0, 0.066, 0.05, 0.07, 0, 0, sx * -0.5);
     b.add(sh.sphere, main, sx * 0.024, -0.002, 0, 0.06, 0.048, 0.064, 0, 0, sx * -0.5, false);
@@ -929,6 +1053,8 @@ function buildBali(): VisualRig {
     limb(b, org.taper, main, 0, -0.03, 0, 0, -0.115, 0, 0.046); // Unterarmschiene
     band(-0.03, 0.046);
     band(-0.122, 0.04);
+    plate(sx * 0.034, -0.074, 0, 0.026, 0.04, 0.02, 0, sx * -1.57, 0, 0.005, 1);
+    plate(0, -0.074, 0.034, 0.026, 0.04, 0.02, 0, Math.PI, 0, 0.005, 1);
     limb(b, org.cap, accent, sx * 0.04, -0.045, 0, sx * 0.034, -0.11, 0, 0.007, false); // Schienen-Kante außen
     limb(b, org.cap, accent, 0, -0.045, -0.04, 0, -0.11, -0.034, 0.006, false);
     // Fell am Handgelenk und Pfote: flauschige Faust
@@ -948,16 +1074,19 @@ function buildBali(): VisualRig {
     const leg = group(body, sx * B_HIP_X, B_STAND, 0);
     b.add(sh.sphere, dark, 0, 0, 0, 0.06);
     limb(b, org.taper, dark, 0, -0.02, 0, 0, -B_THIGH + 0.03, 0, 0.06); // Gewebe unter den Platten
-    plate(0, -0.118, -0.04, 0.05, 0.088, 0.034, 0.05, 0, 0, 0.007); // Oberschenkel vorn
-    plate(sx * 0.044, -0.115, 0.004, 0.046, 0.082, 0.028, 0, sx * 1.5, 0, 0.007); // außen
-    plate(0, -0.12, 0.042, 0.044, 0.078, 0.03, -0.05, 0, 0, 0.006); // hinten
+    plate(0, -0.125, -0.04, 0.042, 0.082, 0.034, 0.05, 0, 0, 0.007, 1); // Oberschenkel vorn
+    plate(sx * 0.044, -0.122, 0.004, 0.04, 0.078, 0.028, 0, sx * -1.5, 0, 0.007, 1); // außen
+    plate(-sx * 0.04, -0.12, 0.0, 0.036, 0.07, 0.024, 0, sx * 1.5, 0, 0.006); // innen
+    plate(0, -0.12, 0.042, 0.044, 0.078, 0.03, 0.05, Math.PI, 0, 0.006, 1); // hinten
     b.build(leg);
     const knee = group(leg, 0, -B_THIGH, 0);
     b.add(sh.sphere, dark, 0, 0, 0, 0.05);
-    plate(0, 0.004, -0.04, 0.04, 0.046, 0.03, 0, 0, 0, 0.007); // Knieschützer
+    plate(0, 0.004, -0.036, 0.042, 0.05, 0.034, 0, 0, 0, 0.007, 2); // Knieschützer
+    b.add(ball, accent, 0, 0.006, -0.064, 0.012, 0.012, 0.008, 0, 0, 0, false);
     limb(b, org.taper, dark, 0, -0.03, 0, 0, -B_SHIN + 0.07, 0, 0.048);
-    plate(0, -0.115, -0.026, 0.044, 0.078, 0.04, -0.04, 0, 0, 0.007); // Schienbeinschiene
-    plate(0, -0.105, 0.03, 0.042, 0.07, 0.034, 0.08, 0, 0, 0.006); // Wade
+    plate(0, -0.115, -0.026, 0.044, 0.078, 0.04, -0.04, 0, 0, 0.007, 1); // Schienbeinschiene
+    for (const s2 of [-1, 1]) plate(s2 * 0.042, -0.11, 0.0, 0.03, 0.062, 0.022, 0, s2 * -1.5, 0, 0.005); // Seiten
+    plate(0, -0.105, 0.03, 0.042, 0.07, 0.034, -0.08, Math.PI, 0, 0.006, 1); // Wade
     limb(b, org.cap, accent, 0, -0.06, -0.064, 0, -0.16, -0.056, 0.006, false); // Mittelgrat
     b.build(knee);
     const ankle = group(knee, 0, -B_SHIN, 0);
@@ -972,6 +1101,11 @@ function buildBali(): VisualRig {
     limb(b, org.cap, accent, -sx * 0.056, -0.03, -0.1, -sx * 0.05, -0.022, 0.0, 0.007, false);
     limb(b, org.cap, accent, -0.03, -0.004, -0.09, 0.03, -0.004, -0.09, 0.007, false); // Spann
     band(0.036, 0.054, 1.3);
+    for (let k = 0; k < 4; k++) b.add(sh.box, dark, 0, -0.086, -0.12 + k * 0.045, 0.09, 0.01, 0.02, 0, 0, 0, false); // Profil
+    plate(0, -0.012, -0.05, 0.036, 0.034, 0.03, -0.9, 0, 0, 0.005, 1); // Spann-Platte
+    b.add(sh.box, accent, 0, -0.004, -0.02, 0.112, 0.016, 0.02, 0, 0, 0, false); // Riemen
+    b.add(sh.box, emblem, sx * 0.056, -0.004, -0.02, 0.012, 0.024, 0.026, 0, 0, 0, false); // Schnalle
+    plate(0, 0.0, 0.05, 0.034, 0.04, 0.024, 0, Math.PI, 0, 0.005, 2); // Fersenschutz
     // Fell über dem Stiefel: dichter, flauschiger Kranz
     fluff(0, 0.082, 0.004, 0.068, 0.04, 0.068, 26, 0.028, 0.04);
     b.build(ankle);
@@ -1024,6 +1158,10 @@ function buildBali(): VisualRig {
     b.add(sh.sphere, black, ex - sx * 0.002, 0, EYE_Z - 0.008, 0.021, 0.022, 0.017, 0, 0, 0, false);
     b.add(sh.sphere, glint, ex + 0.01, 0.012, EYE_Z - 0.021, 0.008, 0.008, 0.004, 0, 0, 0, false);
     b.add(sh.sphere, glint, ex - 0.009, -0.009, EYE_Z - 0.022, 0.0038, 0.0038, 0.002, 0, 0, 0, false);
+    // Lidrand: feine dunkle Linie über dem Auge
+    limb(b, org.cap, black, ex - 0.03, 0.006, EYE_Z + 0.004, ex - 0.012, 0.028, EYE_Z - 0.006, 0.0032, false);
+    limb(b, org.cap, black, ex - 0.012, 0.028, EYE_Z - 0.006, ex + 0.014, 0.027, EYE_Z - 0.006, 0.0032, false);
+    limb(b, org.cap, black, ex + 0.014, 0.027, EYE_Z - 0.006, ex + 0.031, 0.006, EYE_Z + 0.004, 0.0032, false);
   }
   b.build(eyes);
   // Lider: wachsen von oben über das Auge
@@ -1064,6 +1202,7 @@ function buildBali(): VisualRig {
     capeEdge,
     0.008,
   );
+  cloth.folds = 7.5;
   cloth.group.position.set(0, 0.29, 0.07);
   chest.add(cloth.group);
 
@@ -1533,7 +1672,7 @@ function buildBali(): VisualRig {
     // Umhang: Stoffbahn mit Wanderwelle, folgt den Zielwinkeln; Spurwechsel lässt ihn ausschwenken.
     // Die Neigung des Oberkörpers wird ausgeglichen (der Umhang hängt am Brustkorb).
     const yaw = spring(6, -lat * 0.8, dt);
-    cloth.update(t, cu[CAPE_B] + cu[LEAN], cu[CAPE_C], cu[CAPE_A] * 1.4, 6 + 3 * wind, yaw, 0.01 * wind, 0.01 * wind);
+    cloth.update(t, cu[CAPE_B] + cu[LEAN], cu[CAPE_C], cu[CAPE_A] * 1.4, 6 + 3 * wind, yaw, 0.012 * wind, 0.02 + 0.012 * wind);
 
     // Energie-Blitze: alle ~70 ms neu würfeln (Lage, Größe, Sichtbarkeit) + Glow je nach Tempo
     const moving = state !== 'idle' && state !== 'caught';
