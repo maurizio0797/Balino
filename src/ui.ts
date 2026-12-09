@@ -738,7 +738,7 @@ export function showGameOver(r: OverInfo): void {
   mis.append(el('div', 'over-mis-h', 'MISSIONEN  x' + missions.missionMultiplier()));
   missionRows(mis, true);
 
-  const again = btn('btn-wide btn-yellow btn-again', 'NOCHMAL <small>(R)</small>', () => H.restart());
+  const again = btn('btn-wide btn-yellow btn-again', TOUCH ? 'NOCHMAL' : 'NOCHMAL <small>(R)</small>', () => H.restart());
   const row = el('div', 'over-row');
   row.append(btn('btn-half btn-blue', 'SHOP', () => H.shop()), btn('btn-half btn-white', 'MENÜ', () => H.menu()));
   overBox.append(title, score, stats, mis, again, row);
