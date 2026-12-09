@@ -1033,29 +1033,87 @@ let cloudMat: THREE.MeshBasicMaterial | null = null;
 const SKY_Z = -235;
 const SKY_CLAMP = 150;
 
+/**
+ * Hintergrund in drei Ebenen (alles 1 Mesh, ohne Nebel, Farben von Hand zum Dunst verblasst):
+ * 1. ferne Hügel, 2. Stadtsilhouette mit Dächern, Türmen und Zypressen, 3. ein Wahrzeichen je Abschnitt in der Fluchtachse.
+ */
 function buildSkyline(zi: number): THREE.BufferGeometry {
   seed = 900 + zi * 13;
   const Z = ZONES[zi];
-  const col = new THREE.Color();
-  const fog = new THREE.Color(Z.fog);
+  const fog = Z.fog;
   const b = new PartBuilder();
-  for (let x = -190; x < 190; ) {
-    const w = rr(8, 20);
-    const h = rr(18, 70) * (Math.abs(x) < 25 ? 0.6 : 1);
-    // Farbe stark zum Horizont hin verblasst (Luftperspektive)
-    col.set(Z.building[rnd() < 0.5 ? 0 : 1]).lerp(fog, rr(0.45, 0.65));
-    const c = col.getHex();
-    if (zi === 2 && rnd() < 0.35) {
-      b.add('glow', c, U.cyl6, x, h / 2 - 30, SKY_Z + rr(-20, 20), w / 3, h, w / 3);
-      col.set(Z.accent[rnd() < 0.5 ? 0 : 1]).lerp(fog, 0.35);
-      b.add('glow', col.getHex(), U.sphere, x, h - 30 + 2, SKY_Z, w / 3);
-    } else if (zi === 1 && rnd() < 0.3) {
-      b.add('glow', c, U.dome, x, -30, SKY_Z + rr(-20, 20), w, h * 0.5, w);
+  const Y0 = -24; // Fußpunkt unter dem Horizont (Krümmung zieht die Ferne nach unten)
+  // 1. Hügelkette
+  for (let i = 0; i < 9; i++) {
+    const x = -200 + i * 50 + rr(-12, 12);
+    const h = rr(34, 62) * (Math.abs(x) < 40 ? 0.75 : 1);
+    b.add('glow', mix(i % 2 ? 0x5c8a6a : 0x4f7d70, fog, rr(0.62, 0.72)), U.sphere, x, Y0, SKY_Z - 55, rr(58, 84), h, 20);
+  }
+  // 2. Stadtsilhouette
+  const far = (c: number, t: number): number => mix(c, fog, t);
+  for (let x = -180; x < 180; ) {
+    const w = rr(7, 13);
+    const near = Math.abs(x) < 22;
+    const h = rr(16, 30) * (near ? 0.7 : 1);
+    const z = SKY_Z + rr(-14, 14);
+    const wall = far(pick(Z.building), rr(0.42, 0.55));
+    const k = rnd();
+    if (k < 0.12) {
+      // Zypressen-Gruppe
+      for (let c = 0; c < 3; c++) b.add('glow', far(0x3f654c, 0.5), U.cone, x + c * 2.6, Y0 + h * 0.5 + 8, z, 1.6, h + 16, 1.6);
+    } else if (k < 0.24 && !near) {
+      // Campanile
+      const th = h + rr(14, 24);
+      b.add('glow', wall, U.box, x, Y0 + th / 2, z, 4.2, th, 4.2);
+      b.add('glow', far(TERRA, 0.45), U.cone4, x, Y0 + th + 3, z, 5.4, 6, 5.4);
+    } else if (k < 0.34 && !near) {
+      // Kuppelbau
+      b.add('glow', wall, U.box, x, Y0 + h / 2, z, w, h, 9);
+      b.add('glow', far(zi === 1 ? PETROL : TERRA, 0.45), U.dome, x, Y0 + h, z, w * 0.42, w * 0.42, w * 0.42);
     } else {
-      b.add('glow', c, U.box, x, h / 2 - 30, SKY_Z + rr(-25, 25), w, h, rr(8, 14));
-      if (rnd() < 0.4) b.add('glow', c, U.box, x, h - 30 + 4, SKY_Z, w * 0.4, 8, 4);
+      b.add('glow', wall, U.box, x, Y0 + h / 2, z, w, h, 9);
+      b.add('glow', far(TERRA, 0.45), U.cone4, x, Y0 + h + 1.6, z, w * 1.06, 3.2, 10);
+      // Fensterreihen als dunklere Bänder
+      for (let f = 0; f < 2; f++) b.add('glow', far(0x6b7f86, 0.55), U.box, x, Y0 + h - 4 - f * 6, z + 4.6, w * 0.7, 1.4, 0.2);
     }
-    x += w + rr(-2, 6);
+    x += w + rr(-1, 4);
+  }
+  // 3. Wahrzeichen in der Fluchtachse (leicht neben der Mitte, damit die Fahrspur frei bleibt)
+  const LZ = SKY_Z + 24;
+  const lm = (c: number): number => mix(c, fog, 0.34);
+  if (zi === 0) {
+    // Promenade: Leuchtturm am Hafen
+    const x = 13;
+    b.add('glow', lm(CREAM), U.round, x, Y0 + 27, LZ, 3.6, 54, 3.6);
+    b.add('glow', lm(TERRA), U.round, x, Y0 + 30, LZ, 3.7, 5, 3.7);
+    b.add('glow', lm(TERRA), U.round, x, Y0 + 44, LZ, 3.7, 5, 3.7);
+    b.add('glow', lm(STONE), U.round, x, Y0 + 54.6, LZ, 5, 1.2, 5);
+    b.add('glow', 0xfff0c2, U.round, x, Y0 + 57.6, LZ, 2.6, 4.8, 2.6);
+    b.add('glow', lm(PETROL), U.cone, x, Y0 + 62.4, LZ, 3.6, 4.8, 3.6);
+  } else if (zi === 1) {
+    // Boulevard: Kuppeldom
+    const x = -14;
+    b.add('glow', lm(SAND), U.box, x, Y0 + 20, LZ, 30, 40, 14);
+    b.add('glow', lm(TERRA), U.cone4, x, Y0 + 42, LZ, 32, 4, 15);
+    b.add('glow', lm(CREAM), U.round, x, Y0 + 47, LZ, 8.5, 9, 8.5);
+    b.add('glow', lm(PETROL), U.dome, x, Y0 + 51.5, LZ, 9.4, 10.5, 9.4);
+    b.add('glow', lm(CREAM), U.round, x, Y0 + 63.5, LZ, 1.5, 4, 1.5);
+    b.add('glow', lm(PETROL), U.cone, x, Y0 + 67, LZ, 1.9, 3.4, 1.9);
+    for (const sx of [-1, 1]) {
+      b.add('glow', lm(CREAM), U.box, x + sx * 13, Y0 + 26, LZ + 1, 4.6, 52, 4.6);
+      b.add('glow', lm(PETROL), U.cone4, x + sx * 13, Y0 + 55, LZ + 1, 5.6, 6, 5.6);
+    }
+  } else {
+    // Gartenquartier: Aquädukt vor dem Hügel, Pavillon obenauf
+    const x = 12;
+    b.add('glow', lm(0x5c8a6a), U.sphere, x, Y0, LZ - 6, 50, 44, 12);
+    for (let i = -3; i <= 3; i++) {
+      b.add('glow', lm(SAND), U.box, x + i * 11, Y0 + 15, LZ, 2.6, 30, 3);
+      if (i < 3) b.add('glow', lm(SAND), U.arch, x + i * 11 + 5.5, Y0 + 25.6, LZ, 8.4, 4.4, 3);
+    }
+    b.add('glow', lm(SAND), U.box, x, Y0 + 31.5, LZ, 72, 3, 3.2);
+    b.add('glow', lm(CREAM), U.round, x, Y0 + 47, LZ - 6, 4.4, 6, 4.4);
+    b.add('glow', lm(TERRA), U.cone, x, Y0 + 52, LZ - 6, 5.6, 4, 5.6);
   }
   const parts = b.build();
   return parts[0].geo;
@@ -1064,20 +1122,19 @@ function buildSkyline(zi: number): THREE.BufferGeometry {
 function buildClouds(): THREE.BufferGeometry {
   seed = 4242;
   const b = new PartBuilder();
-  // Flache Comic-Wolken: breite, gestauchte Bäusche auf gerader, leicht bläulicher Unterkante
-  for (let i = 0; i < 18; i++) {
+  // Weiche Haufenwolken: runde Bäusche, unten flach gedrückt und leicht bläulich schattiert
+  for (let i = 0; i < 14; i++) {
     const x = rr(-210, 210);
-    const y = rr(30, 78);
-    const z = rr(-270, -150);
-    const s = rr(7, 14);
-    const n = 4 + Math.floor(rnd() * 3);
+    const y = rr(34, 80);
+    const z = rr(-270, -160);
+    const s = rr(8, 15);
+    const n = 5 + Math.floor(rnd() * 3);
+    b.add('glow', 0xdfeaf0, U.sphere, x, y - s * 0.12, z + 1, s * 1.9, s * 0.3, s * 0.6); // Schattenboden
     for (let k = 0; k < n; k++) {
-      const u = n > 1 ? k / (n - 1) - 0.5 : 0;
-      const r = s * (0.75 - Math.abs(u) * 0.7) * rr(0.85, 1.1);
-      b.add('glow', 0xffffff, U.dome, x + u * s * 2.6, y, z, r * 1.25, r * 0.62, r * 0.5);
+      const u = k / (n - 1) - 0.5;
+      const r = s * (0.8 - Math.abs(u) * 0.75) * rr(0.85, 1.1);
+      b.add('glow', 0xffffff, U.sphere, x + u * s * 3.0, y + r * 0.28, z, r * 1.2, r * 0.72, r * 0.6);
     }
-    b.add('glow', 0xffffff, U.box, x, y - s * 0.06, z, s * 3.0, s * 0.14, s * 0.5);
-    b.add('glow', 0xcfe6f7, U.box, x, y - s * 0.17, z + 0.5, s * 2.7, s * 0.1, s * 0.45);
   }
   return b.build()[0].geo;
 }
