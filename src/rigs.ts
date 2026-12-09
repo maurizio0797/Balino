@@ -2837,7 +2837,7 @@ export function createPowerFx(root: THREE.Object3D): PowerFx {
   grid.renderOrder = 3;
   g.add(grid);
   const rimMat = add(0x22d3ee, 0.7);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.05, 6, 32).rotateX(Math.PI / 2), rimMat);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.03, 6, 32).rotateX(Math.PI / 2), rimMat);
   rim.position.y = -0.46;
   rim.renderOrder = 3;
   g.add(rim);
@@ -2858,7 +2858,7 @@ export function createPowerFx(root: THREE.Object3D): PowerFx {
 
   // Magnet: Bodenring + nach innen laufende Feld-Ringe
   const magMat = add(POWER_COLORS.magnet, 0.55);
-  const magRing = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.045, 6, 32).rotateX(Math.PI / 2), magMat);
+  const magRing = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.028, 6, 32).rotateX(Math.PI / 2), magMat);
   magRing.position.y = 0.08;
   magRing.visible = false;
   magRing.renderOrder = 3;
@@ -2886,14 +2886,14 @@ export function createPowerFx(root: THREE.Object3D): PowerFx {
       const em = kind === 2;
       const blink = low && Math.sin(t * 26) < 0 ? 0.35 : 1;
       const a = domeV * blink;
-      fillMat.color.setHex(em ? 0x2f6bff : 0x22d3ee);
+      fillMat.color.setHex(em ? 0x2f6bff : 0x70d8d0);
       gridMat.color.setHex(em ? 0x93c5fd : 0xa5f3fc);
-      rimMat.color.setHex(em ? 0x60a5fa : 0x22d3ee);
+      rimMat.color.setHex(em ? 0x60a5fa : 0x70d8d0);
       // Dünne Kontur statt voller Kugel: Füllung fast durchsichtig, nur beim Zünden kurz ein heller Impuls
       const kick = shield > 0 ? (1 - domeV) * 0.45 : 0;
       fillMat.opacity = (em ? 0.09 : 0.06) * a + kick;
-      gridMat.opacity = (em ? 0.5 : 0.36) * a;
-      rimMat.opacity = 0.75 * a;
+      gridMat.opacity = (em ? 0.4 : 0.26) * a;
+      rimMat.opacity = 0.6 * a;
       const pulse = 1 + Math.sin(t * 7) * 0.03;
       g.scale.set(pulse * (0.6 + 0.4 * domeV), pulse * (0.6 + 0.4 * domeV), pulse * (0.6 + 0.4 * domeV));
       grid.rotation.y = t * 0.8;
