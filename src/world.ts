@@ -1630,12 +1630,13 @@ interface InstGroup {
   meshes: THREE.InstancedMesh[];
   n: number;
 }
-const instBarrier: InstGroup = { meshes: [], n: 0 };
-const instGate: InstGroup = { meshes: [], n: 0 };
+// Barriere und Tor: eine Variante je Stadtabschnitt
+const instBarrier: InstGroup[] = [0, 1, 2].map(() => ({ meshes: [], n: 0 }));
+const instGate: InstGroup[] = [0, 1, 2].map(() => ({ meshes: [], n: 0 }));
 const instTrain: InstGroup = { meshes: [], n: 0 };
 const instOnc: InstGroup = { meshes: [], n: 0 };
 const instRamp: InstGroup = { meshes: [], n: 0 };
-const ALL_INST = [instBarrier, instGate, instTrain, instOnc, instRamp];
+const ALL_INST = [...instBarrier, ...instGate, instTrain, instOnc, instRamp];
 
 function collectInst(scene: THREE.Scene, src: THREE.Object3D | undefined, g: InstGroup, cap: number): void {
   if (!src) return;
@@ -1674,8 +1675,10 @@ function initObstacles(scene: THREE.Scene, f: AssetFactory): void {
       });
     }
   }
-  collectInst(scene, f.barrier(), instBarrier, POOL_SIZE.barrier);
-  collectInst(scene, f.gate(), instGate, POOL_SIZE.gate);
+  for (let zi = 0; zi < 3; zi++) {
+    collectInst(scene, f.barrier(zi), instBarrier[zi], POOL_SIZE.barrier);
+    collectInst(scene, f.gate(zi), instGate[zi], POOL_SIZE.gate);
+  }
   const tr = f.train();
   const body = tr.getObjectByName('body') ?? tr;
   collectInst(scene, body, instTrain, POOL_SIZE.train);
@@ -1890,12 +1893,12 @@ function updateObstacles(dt: number, dist: number): void {
       const H = CFG.BARRIER.hit;
       o.box.min.set(x - H.w / 2, 0, z - H.d / 2);
       o.box.max.set(x + H.w / 2, H.h, z + H.d / 2);
-      pushInst(instBarrier, x, 0, z);
+      pushInst(instBarrier[zoneAt(o.s) % 3], x, 0, z);
     } else if (o.type === 'gate') {
       const G = CFG.GATE;
       o.box.min.set(x - G.w / 2, G.hitMinY, z - G.d / 2);
       o.box.max.set(x + G.w / 2, G.top, z + G.d / 2);
-      pushInst(instGate, x, 0, z);
+      pushInst(instGate[zoneAt(o.s) % 3], x, 0, z);
     } else {
       const H = CFG.TRAIN.hit;
       o.box.min.set(x - H.w / 2, 0, z - H.d / 2);

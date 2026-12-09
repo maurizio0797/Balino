@@ -20,8 +20,9 @@ export interface VisualRig {
 export interface AssetFactory {
   bali(): VisualRig;
   chaser(): VisualRig;
-  barrier(): THREE.Object3D;
-  gate(): THREE.Object3D;
+  /** `zone` 0..2: Variante je Stadtabschnitt (gleiche Maße und Hitbox) */
+  barrier(zone?: number): THREE.Object3D;
+  gate(zone?: number): THREE.Object3D;
   train(): THREE.Object3D;
   coin(): THREE.Object3D;
   /** Pickup-Modell je Typ (Kind 'spin' dreht sich) */
@@ -1977,8 +1978,8 @@ function instantiate(parts: MergedPart[], parent: THREE.Object3D): void {
 }
 
 interface ObstacleShared {
-  barrier: MergedPart[];
-  gate: MergedPart[];
+  barrier: MergedPart[][];
+  gate: MergedPart[][];
   train: MergedPart[];
   trainOncoming: MergedPart[];
   ramp: MergedPart[];
@@ -2002,80 +2003,144 @@ function obstacleShared(): ObstacleShared {
 
   const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
-  // ---- Barriere: Baustellen-Absperrung der Stadt (sichtbar 2.0 × 0.8 × 0.4): Steinfüße, Eisenpfosten, zwei Bohlen ----
+  // ================= Hindernisse je Stadtabschnitt (0 Promenade, 1 Boulevard, 2 Garten) =================
+  // Gleiche Maße und Hitboxen für alle Varianten: niedrig + bunt = springen, Dach über der Spur = rutschen.
   const BV = CFG.BARRIER.vis;
-  const px = BV.w / 2 - 0.08;
-  const b = new PartBuilder(OUTLINE_W);
-  for (const s of [-1, 1]) {
-    b.add('toon', STONE, sh.box, s * px, 0.05, 0, 0.32, 0.1, BV.d, 0, 0, 0, true); // Steinfuß
-    b.add('toon', IRON, sh.box, s * px, BV.h / 2, 0, 0.12, BV.h, 0.14, 0, 0, 0, true); // Pfosten
-    b.add('toon', IRON, sh.box, s * px, BV.h + 0.015, 0, 0.17, 0.035, 0.19); // Kappe
-    b.add('glow', YELLOW, sh.sphere, s * px, BV.h + 0.085, 0, 0.065); // Warnlampe (Bernstein)
-  }
-  // Zwei Bohlen: rot mit cremefarbenen Schrägstreifen -> als Sperre lesbar, auch ohne Leuchten
-  const gw = 2 * px - 0.1;
-  for (const y of [0.62, 0.3]) {
-    b.add('toon', RED_B, sh.box, 0, y, 0, gw, 0.2, 0.07, 0, 0, 0, true);
-    for (let i = 0; i < 6; i++) {
-      const x = -gw / 2 + (i + 0.5) * (gw / 6);
-      b.add('toon', CREAM, sh.box, x, y, 0, gw / 13, 0.19, 0.078, 0, 0, 0.5);
-    }
-  }
-  b.add('toon', IRON, sh.box, 0, 0.46, 0, 0.06, 0.5, 0.05); // Mittelstrebe
-
-  // ---- Tor: Ranken-Torbogen, Rollbalken mit Warnstreifen (Unterkante 0.70), Wand bis 3.0 ----
   const G = CFG.GATE;
   const gx = 1.03;
-  const g = new PartBuilder(OUTLINE_W);
-  for (const s of [-1, 1]) {
-    g.add('toon', STONE, sh.box, s * gx, 0.09, 0, 0.36, 0.18, 0.42, 0, 0, 0, true); // Sockel
-    g.add('toon', STONE, sh.cyl, s * gx, G.top / 2 + 0.05, 0, 0.12, G.top + 0.1, 0.12, 0, 0, 0, true); // Säule
-  }
-  g.add('toon', STONE, sh.box, 0, G.top + 0.06, 0, 2 * gx + 0.34, 0.24, 0.36, 0, 0, 0, true); // Kopfbalken
-  g.add('toon', 0xc47d57, sh.box, 0, G.top + 0.2, 0, 2 * gx + 0.44, 0.06, 0.44, 0, 0, 0, true); // Terrakotta-Abdeckung
-  // Rollbalken: sichtbare Unterkante exakt G.visBottom, gelb-schwarz geschert
-  const barH = 0.26;
   const barW = 2 * gx - 0.1;
-  g.add('toon', BLACK, sh.box, 0, G.visBottom + barH / 2, 0, barW, barH, G.d, 0, 0, 0, true);
-  const nStripe = 8;
-  for (let i = 0; i < nStripe; i++) {
-    const x = -barW / 2 + (i + 0.5) * (barW / nStripe);
-    g.add('toon', YELLOW, sh.box, x, G.visBottom + barH / 2, 0, barW / nStripe / 2.1, barH * 0.98, G.d + 0.01, 0, 0, 0.55);
-  }
-  g.add('glow', 0x70d8d0, sh.box, 0, G.visBottom + 0.012, 0, barW, 0.02, G.d + 0.02); // dünne Cyan-Kante = Durchgang
-  // Energie-Vorhang über dem Balken (die "Wand": nicht drüberspringen)
-  const curBot = G.visBottom + barH;
-  const curTop = G.top - 0.12;
-  // Rolltor aus petrolfarbenen Lamellen (massiv, nicht leuchtend)
-  g.add('toon', PETROL, sh.box, 0, (curBot + curTop) / 2, 0, barW - 0.02, curTop - curBot, 0.05);
-  for (let y = curBot + 0.14; y < curTop - 0.05; y += 0.17) g.add('toon', 0x2f6b67, sh.box, 0, y, 0, barW - 0.02, 0.025, 0.062);
-  // Symbol: zwei Pfeile nach unten = "drunter durch rutschen" (Bedeutung hängt nicht nur an der Farbe)
-  for (const y of [2.05, 1.72]) {
-    for (const sd of [-1, 1]) {
-      g.add('toon', 0x1f4a47, sh.box, sd * 0.2, y, 0, 0.56, 0.13, 0.075, 0, 0, sd * 0.6);
-      g.add('glow', CREAM, sh.box, sd * 0.2, y, 0, 0.5, 0.075, 0.085, 0, 0, sd * 0.6);
+  const WOOD = 0x9a6b3f;
+  const WOOD_D = 0x74502e;
+  const LEAF = [0x6b9148, 0x3f654c, 0x7da356];
+  const ROSE = [0xc9483a, 0xe59aa8, 0xf3e6cc];
+  const disc = sh.disc;
+
+  // ---- Barriere 0: Marktkisten mit Obst ----
+  const b0 = new PartBuilder(OUTLINE_W);
+  const crate = (b: PartBuilder, x: number, y: number, w: number, h: number, d: number, ry = 0): void => {
+    b.add('toon', WOOD, sh.box, x, y + h / 2, 0, w, h, d, 0, ry, 0, true);
+    for (const k of [0.28, 0.72]) b.add('toon', WOOD_D, sh.box, x, y + h * k, 0, w + 0.012, 0.03, d + 0.012, 0, ry, 0);
+  };
+  const fruit = (b: PartBuilder, x: number, y: number, w: number, col: number, n: number): void => {
+    for (let i = 0; i < n; i++) {
+      for (const z of [-0.09, 0.09]) b.add('toon', col, sh.sphere, x - w / 2 + ((i + 0.5) * w) / n, y + (((i + (z > 0 ? 1 : 0)) % 2) * 0.025), z, 0.088, 0.088, 0.088, 0, 0, 0, i % 2 === 0 && z > 0);
     }
-  }
-  // Comic-Glühen: grüner Schein des Vorhangs auf dem Asphalt, blauer Lichthof unter dem Balken
-  // Blatt-Cluster an Säulen und Kopfbalken + Blüten
-  const leaf = [0x6b9148, 0x3f654c, 0x7da356];
+  };
+  crate(b0, -0.66, 0, 0.6, 0.36, 0.38);
+  crate(b0, 0.66, 0, 0.6, 0.36, 0.38);
+  crate(b0, 0, 0, 0.64, 0.36, 0.38);
+  crate(b0, 0, 0.36, 0.54, 0.28, 0.36, 0.12);
+  fruit(b0, -0.66, 0.41, 0.5, 0xf08a2a, 3); // Orangen
+  fruit(b0, 0.66, 0.41, 0.5, 0xf4c45d, 3); // Zitronen
+  fruit(b0, 0, 0.69, 0.44, 0xc9483a, 3); // Äpfel
+  b0.add('toon', LEAF[0], sh.dodeca, -0.86, 0.5, 0.02, 0.07, 0.03, 0.06, 0.3, 0.4, 0);
+  b0.add('toon', LEAF[0], sh.dodeca, 0.5, 0.5, -0.03, 0.07, 0.03, 0.06, 0.2, 1.4, 0);
+
+  // ---- Barriere 1: Café-Tische und Lieferkisten ----
+  const b1 = new PartBuilder(OUTLINE_W);
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 6; i++) {
-      const y = 0.45 + i * 0.47;
-      const a = i * 1.9 + (s > 0 ? 0.8 : 0);
-      g.add('toon', leaf[i % 3], sh.dodeca, s * gx + Math.cos(a) * 0.13, y, Math.sin(a) * 0.13, 0.17, 0.14, 0.15, a, a, 0, true);
-      g.add('toon', leaf[(i + 1) % 3], sh.dodeca, s * gx + Math.cos(a + 2) * 0.15, y + 0.2, Math.sin(a + 2) * 0.15, 0.12, 0.1, 0.12, a, 0, a, true);
+    const x = s * 0.67;
+    b1.add('toon', CREAM, disc, x, 0.33, 0, 0.29, 0.66, 0.29, 0, 0, 0, true); // Tischtuch bis zum Boden
+    b1.add('toon', RED_B, disc, x, 0.675, 0, 0.31, 0.04, 0.31, 0, 0, 0, true); // Decke
+    b1.add('toon', 0xe9dcc2, disc, x, 0.2, 0, 0.294, 0.05, 0.294); // Saum
+    b1.add('toon', 0xffffff, sh.cyl, x - s * 0.1, 0.73, 0.06, 0.045, 0.07, 0.045); // Tasse
+    b1.add('toon', PETROL, sh.cyl, x + s * 0.09, 0.76, -0.06, 0.05, 0.13, 0.05); // Kanne
+    b1.add('toon', PETROL, sh.sphere, x + s * 0.09, 0.83, -0.06, 0.05, 0.03, 0.05);
+  }
+  b1.add('toon', 0xc9a36b, sh.box, 0, 0.21, 0, 0.56, 0.42, 0.38, 0, 0, 0, true); // Karton
+  b1.add('toon', 0xe8d3ad, sh.box, 0, 0.21, 0, 0.09, 0.425, 0.385); // Klebeband
+  b1.add('toon', PETROL, sh.box, 0.02, 0.57, 0, 0.44, 0.3, 0.34, 0, 0.18, 0, true); // Lieferkiste
+  b1.add('toon', CREAM, sh.box, 0.02, 0.57, 0, 0.2, 0.12, 0.345, 0, 0.18, 0); // Etikett
+
+  // ---- Barriere 2: niedrige Hecke im Steinbeet ----
+  const b2 = new PartBuilder(OUTLINE_W);
+  b2.add('toon', STONE, sh.box, 0, 0.07, 0, BV.w - 0.04, 0.14, 0.44, 0, 0, 0, true);
+  b2.add('toon', LEAF[1], sh.box, 0, 0.42, 0, BV.w - 0.16, 0.56, 0.32, 0, 0, 0, true);
+  for (let i = 0; i < 8; i++) {
+    const x = -0.82 + i * 0.234;
+    b2.add('toon', LEAF[i % 3], sh.dodeca, x, 0.69 + (i % 2) * 0.03, (i % 3) * 0.05 - 0.05, 0.17, 0.11, 0.17, i, i * 0.7, 0, i % 2 === 0);
+    for (const z of [-1, 1]) {
+      b2.add('toon', LEAF[(i + 1) % 3], sh.dodeca, x + 0.06, 0.4 + ((i * 3) % 4) * 0.07, z * 0.16, 0.13, 0.12, 0.06, i * 1.3, 0, i);
+      if (i % 2 === 0) b2.add('toon', ROSE[(i / 2) % 3], sh.sphere, x - 0.03, 0.34 + ((i * 5) % 7) * 0.05, z * 0.19, 0.05, 0.05, 0.035);
     }
-    g.add('glow', 0xf1d4aa, sh.sphere, s * (gx + 0.12), 1.35, 0.14, 0.06);
-    g.add('glow', 0xd98a7a, sh.sphere, s * (gx + 0.1), 2.3, -0.12, 0.055);
   }
-  for (let i = 0; i < 7; i++) {
-    const x = -gx - 0.05 + (i / 6) * (2 * gx + 0.1);
-    g.add('toon', leaf[i % 3], sh.dodeca, x, G.top + 0.2, (i % 3) * 0.07 - 0.07, 0.24, 0.12, 0.22, i, i * 0.7, 0, true);
-    if (i % 2 === 1) g.add('toon', leaf[(i + 1) % 3], sh.dodeca, x + 0.05, G.top - 0.12, 0.17, 0.1, 0.16, 0.1, 0, i, 0, true);
+
+  // ---- Tore: gemeinsamer Hinweis (zwei Pfeile nach unten) ----
+  const chevrons = (g: PartBuilder, yTop: number, plate: number, ink: number): void => {
+    g.add('toon', plate, sh.box, 0, yTop - 0.3, 0, 1.0, 0.82, 0.1, 0, 0, 0, true);
+    for (const y of [yTop - 0.12, yTop - 0.44]) {
+      for (const sd of [-1, 1]) g.add('glow', ink, sh.box, sd * 0.2, y, 0, 0.5, 0.075, 0.115, 0, 0, sd * 0.6);
+    }
+  };
+
+  // ---- Tor 0: Marktstand mit gestreifter Stoffbahn quer über die Spur ----
+  const g0 = new PartBuilder(OUTLINE_W);
+  for (const s of [-1, 1]) {
+    g0.add('toon', STONE, sh.box, s * gx, 0.07, 0, 0.3, 0.14, 0.34, 0, 0, 0, true);
+    g0.add('toon', WOOD, sh.cyl, s * gx, G.top / 2, 0, 0.055, G.top, 0.055, 0, 0, 0, true);
   }
-  g.add('glow', 0xf1d4aa, sh.sphere, -0.3, G.top + 0.28, 0.12, 0.06);
-  g.add('glow', 0xd98a7a, sh.sphere, 0.55, G.top + 0.27, -0.1, 0.06);
+  g0.add('toon', WOOD, sh.box, 0, G.top - 0.05, 0, 2 * gx + 0.24, 0.1, 0.12, 0, 0, 0, true);
+  g0.add('toon', RED_B, sh.box, 0, G.top + 0.04, 0.22, 2 * gx + 0.3, 0.05, 0.6, 0.3, 0, 0, true); // Vordach
+  const nS = 8;
+  const sw = barW / nS;
+  const sr = sw / 2;
+  const cBot = G.visBottom + sr;
+  for (let i = 0; i < nS; i++) {
+    const x = -barW / 2 + (i + 0.5) * sw;
+    const col = i % 2 === 0 ? RED_B : CREAM;
+    g0.add('toon', col, sh.box, x, (cBot + G.top - 0.1) / 2, 0, sw, G.top - 0.1 - cBot, 0.05);
+    g0.add('toon', col, disc, x, cBot, 0, sr, 0.05, sr, Math.PI / 2); // Bogenkante
+  }
+  chevrons(g0, 2.3, 0x2f5f5c, CREAM);
+
+  // ---- Tor 1: großes Ladenschild zwischen zwei Laternen, Wimpel darunter ----
+  const g1 = new PartBuilder(OUTLINE_W);
+  for (const s of [-1, 1]) {
+    g1.add('toon', IRON, sh.cyl, s * gx, 0.1, 0, 0.11, 0.2, 0.11, 0, 0, 0, true);
+    g1.add('toon', IRON, sh.cyl, s * gx, G.top / 2, 0, 0.045, G.top, 0.045, 0, 0, 0, true);
+    g1.add('toon', IRON, sh.box, s * gx, G.top + 0.03, 0, 0.2, 0.04, 0.2);
+    g1.add('glow', 0xffe2a8, sh.sphere, s * gx, G.top + 0.15, 0, 0.1);
+  }
+  g1.add('toon', IRON, sh.box, 0, G.top - 0.08, 0, 2 * gx, 0.05, 0.05);
+  g1.add('toon', PETROL, sh.box, 0, 1.9, 0, barW, 1.9, 0.08, 0, 0, 0, true); // Schild 0.95 .. 2.85
+  for (const y of [1.02, 2.78]) g1.add('toon', 0xd9aa52, sh.box, 0, y, 0, barW - 0.1, 0.035, 0.1);
+  for (const sx of [-1, 1]) g1.add('toon', 0xd9aa52, sh.box, sx * (barW / 2 - 0.07), 1.9, 0, 0.035, 1.76, 0.1);
+  chevrons(g1, 2.3, 0x2a5f5b, CREAM);
+  const PEN = [RED_B, YELLOW, CREAM];
+  for (let i = 0; i < 9; i++) {
+    const x = -barW / 2 + (i + 0.5) * (barW / 9);
+    g1.add('toon', PEN[i % 3], sh.box, x, 0.868, 0, 0.235, 0.235, 0.03, 0, 0, Math.PI / 4); // Spitze bei 0.70
+  }
+
+  // ---- Tor 2: Rosenbogen mit tief hängenden Ranken ----
+  const g2 = new PartBuilder(OUTLINE_W);
+  for (const s of [-1, 1]) {
+    g2.add('toon', STONE, sh.box, s * gx, 0.07, 0, 0.3, 0.14, 0.34, 0, 0, 0, true);
+    g2.add('toon', CREAM, sh.box, s * gx, G.top / 2, 0, 0.1, G.top, 0.1, 0, 0, 0, true);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.9 + (s > 0 ? 0.8 : 0);
+      g2.add('toon', LEAF[i % 3], sh.dodeca, s * gx + Math.cos(a) * 0.1, 0.5 + i * 0.5, Math.sin(a) * 0.1, 0.15, 0.13, 0.14, a, a, 0, true);
+    }
+  }
+  g2.add('toon', CREAM, sh.box, 0, G.top - 0.03, 0, 2 * gx + 0.3, 0.1, 0.16, 0, 0, 0, true);
+  g2.add('toon', LEAF[1], sh.box, 0, 1.97, 0, barW, 1.86, 0.1, 0, 0, 0, true); // dichte Laubwand 1.04 .. 2.9
+  for (let r = 0; r < 6; r++) {
+    for (let c = 0; c < 7; c++) {
+      const k = r * 7 + c;
+      const x = -barW / 2 + 0.14 + (c + (r % 2) * 0.5) * ((barW - 0.28) / 6.5);
+      const y = 1.14 + r * 0.33;
+      g2.add('toon', LEAF[k % 3], sh.dodeca, x, y, ((k * 7) % 5) * 0.012, 0.19, 0.17, 0.1, k, k * 0.7, 0);
+      if (k % 4 === 1) for (const z of [-1, 1]) g2.add('toon', ROSE[(k >> 2) % 3], sh.sphere, x + 0.05, y + 0.04, z * 0.105, 0.065, 0.065, 0.04);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = -barW / 2 + 0.1 + (i * (barW - 0.2)) / 7;
+    const len = 0.16 + ((i * 5) % 4) * 0.045; // Ranken, Spitze nie unter 0.70
+    g2.add('toon', LEAF[0], sh.box, x, 1.06 - len / 2, 0, 0.025, len, 0.025);
+    g2.add('toon', LEAF[(i + 2) % 3], sh.dodeca, x, 1.06 - len, 0, 0.07, 0.07, 0.05, i, 0, i, false);
+    if (i % 3 === 0) g2.add('toon', ROSE[i % 2], sh.sphere, x + 0.04, 1.0 - len / 2, 0.03, 0.045);
+  }
+  chevrons(g2, 2.3, WOOD, CREAM);
 
   // ---- Hover-Zug (sichtbar 2.0 × 3.0 × 12): flaches, begehbares Dach auf ROOF_H ----
   const TV = CFG.TRAIN.vis;
@@ -2205,8 +2270,8 @@ function obstacleShared(): ObstacleShared {
   for (let i = 0; i < 6; i++) r.add('toon', YELLOW, sh.box, -0.79 + i * 0.316, 0.025, zTop + RL + 0.25, 0.15, 0.045, 0.5, 0, 0.6, 0);
 
   OS = {
-    barrier: b.build(),
-    gate: g.build(),
+    barrier: [b0.build(), b1.build(), b2.build()],
+    gate: [g0.build(), g1.build(), g2.build()],
     train: t.build(),
     trainOncoming: o.build(),
     ramp: r.build(),
@@ -2218,19 +2283,19 @@ function obstacleShared(): ObstacleShared {
 }
 
 /** Barriere: Laser-Gitter, Ursprung = Bodenmitte. */
-function buildBarrier(): THREE.Object3D {
+function buildBarrier(zone = 0): THREE.Object3D {
   const root = new THREE.Group();
   root.name = 'barrier';
-  instantiate(obstacleShared().barrier, root);
+  instantiate(obstacleShared().barrier[zone % 3], root);
   groundShadow(root, CFG.BARRIER.vis.w + 0.5, 1.3);
   return root;
 }
 
 /** Tor: Ranken-Torbogen über die Spur, Ursprung = Bodenmitte. */
-function buildGate(): THREE.Object3D {
+function buildGate(zone = 0): THREE.Object3D {
   const root = new THREE.Group();
   root.name = 'gate';
-  instantiate(obstacleShared().gate, root);
+  instantiate(obstacleShared().gate[zone % 3], root);
   groundShadow(root, CFG.GATE.w + 0.9, 1.1);
   return root;
 }
@@ -2883,8 +2948,8 @@ export const proceduralFactory: AssetFactory = {
     castShadows(r.root);
     return r;
   },
-  barrier: () => castShadows(buildBarrier()),
-  gate: () => castShadows(buildGate()),
+  barrier: (zone = 0) => castShadows(buildBarrier(zone)),
+  gate: (zone = 0) => castShadows(buildGate(zone)),
   train: () => castShadows(buildTrain()),
   coin: buildCoin,
   powerup: buildPowerup,
