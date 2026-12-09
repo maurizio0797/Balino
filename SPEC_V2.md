@@ -126,19 +126,18 @@ Aufrecht laufender Zwergpudel in rot-goldener Rüstung (zwei Beine, zwei Arme). 
 | Teil | Aufbau |
 |---|---|
 | Kopf | Schädel + Spiral-Locken (dunkler Kern, aufgerollte Strähne mit Strähnen-Textur) in Apricot-/Karamell-/Goldtönen, Schopf als eigene Gruppe, Stirn frei |
-| Gesicht | kurzes Fell (eigene Strich-Textur), Schnauze aus Nasenrücken, zwei Polstern und Kinn, schwarze Nase mit Nasenlöchern, Mundlinie als Lächeln, große dunkelbraune Augen mit Iris und zwei Glanzpunkten, Lider zum Blinzeln |
+| Gesicht | kurzes Fell aus vielen einzelnen Büscheln (dunkler Ansatz, helle Spitze, von der Nase weg gekämmt), Schnauze aus Nasenrücken, zwei Polstern und Kinn, Nase aus Leder mit Noppen, Flügeln, Nasenlöchern und Rinne, Mundlinie als Lächeln, Schnurrhaare, große Augen mit Iris-Textur und zwei Glanzpunkten, Lider zum Blinzeln |
 | Ohren | 2 lockige Hängeohren in je drei Gliedern (Ansatz, Mitte, Spitze) mit langen Korkenzieher-Strähnen; Ansatz mit Feder-Dämpfer (`k ≈ 90`, `d ≈ 9`), Mitte und Spitze weicher -> schwingen nach |
 | Körper | Becken + Brustkorb (drehen gegeneinander), Brust-Emblem Pfote + Blitz |
 | Arme | Schulter → Ellenbogen, Schulterschützer, Unterarmschiene, Fell-Pfote mit vier Zehen und Ballen |
 | Beine | Hüfte → Knie → Knöchel, Winkel aus 2-Gelenk-IK (Fußziel am Boden), rot-goldene Stiefel, Fell-Bündchen |
-| Schwanz | Stiel + Locken-Pompon, gleicher Feder-Dämpfer |
-| Umhang | Stoffbahn mit Goldkante am Brustkorb, Köper-Textur, Vertex-Welle mit Querfalten |
+| Schwanz | Stiel + Locken-Pompon, nach hinten geneigt, gleicher Feder-Dämpfer |
 | Rüstung | gefaste Platten mit Goldrand und Nieten, Gürtel mit Gliedern und Schnalle |
 | Trails | gepoolte Blitz-Streifen an Stiefeln und Körper, Farbe vom Anzug |
 
-`setSuit` tauscht nur Farben geteilter Materialien (Haupt, Akzent, Umhang, Emblem, Trail). Keine neuen Meshes.
+`setSuit` tauscht nur Farben geteilter Materialien (Haupt, Akzent, Emblem, Trail). Keine neuen Meshes.
 
-Detailstufen: Locken liegen je Knochen in einem `THREE.LOD`. Unter 5 m Kamera-Abstand (Menü, Shop) volle Stufe, darüber (Lauf) sparsame Stufe. Ganze Figur: rund 288.000 bzw. 178.000 Dreiecke.
+Detailstufen: Locken liegen je Knochen in einem `THREE.LOD`. Unter 5 m Kamera-Abstand (Menü, Shop) volle Stufe, darüber (Lauf) sparsame Stufe. Ganze Figur: rund 315.000 bzw. 205.000 Dreiecke.
 
 ### Bali – Zustände
 | State | Bewegung |

@@ -215,27 +215,83 @@ function ringlets(g: CanvasRenderingContext2D, w: number, h: number, groove: str
   }
 }
 
-/** Umhang-Stoff: feine Köperbindung (diagonale Rippen) zum Multiplizieren, auch als Höhenkarte. */
-export function clothTexture(): THREE.CanvasTexture {
-  return make('cloth', 128, 128, true, (g, w, h) => {
-    g.fillStyle = '#f1eeec';
+/** Auge: Iris mit feinen Fasern (unten heller), dunkler Rand, große Pupille. Mitte der Textur = Blickachse. */
+export function irisTexture(): THREE.CanvasTexture {
+  return make('iris', 128, 128, true, (g, w, h) => {
+    const c = w / 2;
+    g.fillStyle = '#140904';
     g.fillRect(0, 0, w, h);
-    g.lineWidth = 2.2;
-    for (let i = -h; i < w + h; i += 8) {
-      g.strokeStyle = 'rgba(70,20,20,0.34)';
+    // Iris: oben dunkel (Lidschatten), unten bernsteinfarben
+    const gr = g.createLinearGradient(0, c - 56, 0, c + 56);
+    gr.addColorStop(0, '#3a1c08');
+    gr.addColorStop(0.55, '#7a4416');
+    gr.addColorStop(1, '#c07a2a');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(c, c, 56, 0, Math.PI * 2);
+    g.fill();
+    // Fasern
+    for (let i = 0; i < 150; i++) {
+      const a = rnd() * Math.PI * 2;
+      const r0 = rr(22, 30);
+      const r1 = rr(40, 55);
+      g.strokeStyle = i % 3 === 0 ? 'rgba(255,200,120,0.4)' : 'rgba(40,16,4,0.4)';
+      g.lineWidth = rr(0.6, 1.6);
       g.beginPath();
-      g.moveTo(i, 0);
-      g.lineTo(i + h, h);
-      g.stroke();
-      g.strokeStyle = 'rgba(255,255,255,0.7)';
-      g.beginPath();
-      g.moveTo(i + 3, 0);
-      g.lineTo(i + 3 + h, h);
+      g.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
+      g.lineTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
       g.stroke();
     }
-    g.fillStyle = 'rgba(70,20,20,0.12)';
-    for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1);
-    grain(g, w, h, 3);
+    // dunkler Irisrand
+    g.strokeStyle = 'rgba(20,8,2,0.9)';
+    g.lineWidth = 7;
+    g.beginPath();
+    g.arc(c, c, 56, 0, Math.PI * 2);
+    g.stroke();
+    // Pupille mit weichem Rand
+    const pg = g.createRadialGradient(c, c, 22, c, c, 29);
+    pg.addColorStop(0, '#050202');
+    pg.addColorStop(1, 'rgba(5,2,2,0)');
+    g.fillStyle = pg;
+    g.beginPath();
+    g.arc(c, c, 29, 0, Math.PI * 2);
+    g.fill();
+  });
+}
+
+/** Fellbüschel: unten (Ansatz) dunkel, zur Spitze hell, mit feinen Längssträhnen. Zum Multiplizieren. */
+export function tuftTexture(): THREE.CanvasTexture {
+  return make('tuft', 64, 64, true, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#fffaf0');
+    gr.addColorStop(0.45, '#f0dcc4');
+    gr.addColorStop(1, '#a06c44');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 22; i++) {
+      const x = rnd() * w;
+      g.fillStyle = i % 2 ? 'rgba(120,76,44,0.4)' : 'rgba(255,255,255,0.6)';
+      for (const ox of [0, -w, w]) g.fillRect(x + ox, 0, rr(1, 2.4), h);
+    }
+  });
+}
+
+/** Nasenleder: feine Noppen als Höhenkarte. */
+export function noseTexture(): THREE.CanvasTexture {
+  return make('nose', 128, 128, false, (g, w, h) => {
+    g.fillStyle = '#6a6a6a';
+    g.fillRect(0, 0, w, h);
+    for (let j = 0; j < 16; j++) {
+      for (let i = 0; i < 16; i++) {
+        const x = i * 8 + (j & 1 ? 4 : 0) + rr(-1, 1);
+        const y = j * 8 + rr(-1, 1);
+        const gr = g.createRadialGradient(x, y, 0, x, y, 4.2);
+        gr.addColorStop(0, 'rgba(235,235,235,0.95)');
+        gr.addColorStop(1, 'rgba(235,235,235,0)');
+        g.fillStyle = gr;
+        for (const ox of [0, -w, w]) g.fillRect(x + ox - 5, y - 5, 10, 10);
+      }
+    }
   });
 }
 
@@ -551,7 +607,9 @@ export function initTextures(maxAnisotropy: number): void {
   furTexture();
   furBumpTexture();
   strandTexture();
-  clothTexture();
+  irisTexture();
+  noseTexture();
+  tuftTexture();
   strandBumpTexture();
   shortFurTexture();
   shortFurBumpTexture();

@@ -6,7 +6,7 @@ import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
 import { CURVE, RIM, applyComic, applyCurve, comicGradient, pushBack } from './visuals/comicMaterial';
-import { armorTexture, clothTexture, facadeTexture, plateTexture, furBumpTexture, furTexture, shortFurBumpTexture, shortFurTexture, strandBumpTexture, strandTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
+import { armorTexture, irisTexture, noseTexture, tuftTexture, facadeTexture, plateTexture, furBumpTexture, furTexture, shortFurBumpTexture, shortFurTexture, strandBumpTexture, strandTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
 
 export { CURVE, applyCurve };
 
@@ -785,6 +785,14 @@ function buildBali(): VisualRig {
     fuzzStrength: 0.3,
     shade: 0xdc9c7c,
   });
+  // einzelne Fellbüschel im Gesicht: dunkler Ansatz, helle Spitze -> jedes Büschel ist als Fell lesbar
+  const tuftMat = applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: tuftTexture() }), {
+    ...rim,
+    rimStrength: 0.22,
+    fuzz: 0xffe0b4,
+    fuzzStrength: 0.34,
+    shade: 0xd89a78,
+  });
   const arcMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const haloMat = new THREE.SpriteMaterial({ color: 0xffc93c, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   // Rüstung: lackiertes Metall mit klarem Glanzlicht
@@ -813,18 +821,14 @@ function buildBali(): VisualRig {
     fuzzStrength: 0.3,
     shade: 0xd89a5a,
   });
-  const clothMap = clothTexture();
-  clothMap.repeat.set(9, 12);
-  const cape = applyComic(new THREE.MeshToonMaterial({ color: 0xb3161c, side: THREE.DoubleSide, map: clothMap, bumpMap: clothMap, bumpScale: 0.3 }), { soft: true, spec: 0xffd9c0, specStrength: 0.18, gloss: 14, shade: 0xd9a0b4 });
-  // Goldkante des Umhangs: wie das Gold, aber von beiden Seiten sichtbar
-  const capeEdge = applyComic(new THREE.MeshToonMaterial({ color: 0xffd166, side: THREE.DoubleSide }), { soft: true, spec: 0xfff6d8, specStrength: 0.4, gloss: 40, shade: 0xd89a5a });
   const dustMat = new THREE.MeshBasicMaterial({ color: 0xcbb99a, transparent: true, opacity: 0.2, depthWrite: false });
   const emblem = new THREE.MeshBasicMaterial({ color: 0xffd166 }); // Brust-Pfote (leuchtet)
   const boltMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 }); // Blitz in der Pfote, etwas heller -> bleibt lesbar
-  const eyeMat = new THREE.MeshPhongMaterial({ color: 0x5a3010, specular: 0x8a6a50, shininess: 90 }); // dunkelbraun, feucht glänzend
   const black = new THREE.MeshPhongMaterial({ color: C.nose, specular: 0xffffff, shininess: 80 });
   const glint = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const irisMat = new THREE.MeshPhongMaterial({ color: 0x9a5a1e, specular: 0xffd9a0, shininess: 60 }); // bernsteinfarbener Irisrand
+  const irisMat = new THREE.MeshPhongMaterial({ color: 0xffffff, map: irisTexture(), specular: 0x9a8a78, shininess: 90 }); // Iris mit Fasern, feucht glänzend
+  const noseMat = new THREE.MeshPhongMaterial({ color: 0x17110f, bumpMap: noseTexture(), bumpScale: 0.6, specular: 0xcfcfcf, shininess: 55 }); // Nasenleder mit Noppen
+  const whiskerMat = new THREE.MeshBasicMaterial({ color: 0xf2d8b8 });
   const lineMat = new THREE.MeshBasicMaterial({ color: 0x3a1c0c }); // Mund, Lidrand, Schnurrhaar-Punkte
   const noseDark = new THREE.MeshBasicMaterial({ color: 0x000000 });
   const padMat = new THREE.MeshPhongMaterial({ color: 0x4a2e28, specular: 0x6a5048, shininess: 30 }); // Pfotenballen
@@ -997,6 +1001,17 @@ function buildBali(): VisualRig {
     const c = new Cork(tn);
     return taperTube(new THREE.TubeGeometry(c, 14, 0.55, 3, false), c, 14, 3);
   });
+  // Fellbüschel fürs Gesicht: kurzes, spitz zulaufendes Blatt (Ansatz bei y = 0, Spitze bei y = 1)
+  const tuftGeo = new THREE.LatheGeometry([V2(0.5, 0), V2(1, 0.28), V2(0.72, 0.66), V2(0, 1)], 4);
+  // Iris: Kugelkappe mit Blick nach -z, Textur von vorn aufgelegt
+  const IRIS_A = 1.08;
+  const irisGeo = new THREE.SphereGeometry(1, 20, 8, 0, TAU, 0, IRIS_A).rotateX(-Math.PI / 2);
+  {
+    const ip = irisGeo.getAttribute('position') as THREE.BufferAttribute;
+    const iu = irisGeo.getAttribute('uv') as THREE.BufferAttribute;
+    const k = 0.5 / Math.sin(IRIS_A);
+    for (let i = 0; i < ip.count; i++) iu.setXY(i, 0.5 - ip.getX(i) * k, 0.5 + ip.getY(i) * k);
+  }
   const ball = new THREE.SphereGeometry(1, 14, 9); // sparsame Kugel für die vielen Rüstungsplatten
   const ring = new THREE.TorusGeometry(1, 0.16, 6, 20).rotateX(Math.PI / 2); // liegender Ring (Einfassungen)
 
@@ -1155,10 +1170,10 @@ function buildBali(): VisualRig {
   b.build(hips);
 
   // Schwanz: kurzer Stiel + Locken-Pompon
-  const tail = group(hips, 0, 0.03, 0.085);
-  limb(b, org.cap, fur, 0, 0.1, 0, 0, 0, 0, 0.018, false, F1);
-  b.add(sh.sphere, fur, 0, 0.14, 0, 0.05, 0.05, 0.05, 0, 0, 0, false, F2);
-  fluff(0, 0.14, 0, 0.055, 0.055, 0.055, 18, 0.024, 0.034);
+  const tail = group(hips, 0, 0.035, 0.1);
+  limb(b, org.cap, fur, 0, 0.12, 0, 0, 0, 0, 0.017, false, F1);
+  b.add(sh.sphere, fur, 0, 0.165, 0, 0.052, 0.052, 0.052, 0, 0, 0, false, DEEP);
+  fluff(0, 0.165, 0, 0.06, 0.06, 0.06, 34, 0.022, 0.032);
   b.build(tail);
 
   // ---- Brustkorb (dreht gegen das Becken) ----
@@ -1305,43 +1320,111 @@ function buildBali(): VisualRig {
   const faceZone = (x: number, y: number, z: number): boolean => z < -0.05 && y < 0.1 && Math.abs(x) < 0.112 + (y + 0.1) * 0.1;
   b.add(sh.sphere, fur, 0, 0, 0.005, 0.146, 0.146, 0.158, 0, 0, 0, false, DEEP);
   fluff(0, 0.005, 0.012, 0.158, 0.158, 0.17, 190, 0.024, 0.036, faceZone);
-  // Gesicht: kurzes, helleres Fell mit feinen Strichen
-  b.furUv = 9;
+  // Gesicht: kurzes Fell aus vielen kleinen Büscheln, die von der Nase weg nach außen liegen.
+  // Unterbau aus Ellipsoiden (etwas dunkler -> die Büschel heben sich ab): [x, y, z, rx, ry, rz, Büschel, Farbsatz, Länge]
   const FC = 0xeaa860; // Gesichtsfell
   const PAD = 0xf6cfa0; // Schnurrhaar-Polster (hellste Stelle)
-  b.add(sh.sphere, faceFur, 0, 0.004, -0.068, 0.122, 0.112, 0.1, 0, 0, 0, false, FC);
-  for (const sx of [-1, 1]) {
-    b.add(sh.sphere, faceFur, sx * 0.07, -0.04, -0.1, 0.052, 0.05, 0.06, 0, 0, 0, false, FC); // Wange
-    b.add(sh.sphere, faceFur, sx * 0.058, 0.066, -0.118, 0.036, 0.018, 0.03, 0, 0, sx * -0.18, false, F3); // Brauenwulst
+  const PAL = [
+    [0xd9924c, FC, FC, F3, 0xf0b574], // Stirn, Wangen
+    [MZ, PAD, 0xfbe0bc, MZ, 0xe9b27a], // Schnauze
+    [F3, F4, 0xf0b574], // Brauen
+  ];
+  const FACE: number[][] = [
+    [0, 0.004, -0.068, 0.122, 0.112, 0.1, 2000, 0, 0.026],
+    [-0.07, -0.04, -0.1, 0.052, 0.05, 0.06, 260, 0, 0.026],
+    [0.07, -0.04, -0.1, 0.052, 0.05, 0.06, 260, 0, 0.026],
+    [-0.058, 0.066, -0.118, 0.036, 0.018, 0.03, 80, 2, 0.03],
+    [0.058, 0.066, -0.118, 0.036, 0.018, 0.03, 80, 2, 0.03],
+    [0, -0.008, -0.166, 0.028, 0.028, 0.064, 300, 1, 0.018],
+    [0, -0.05, -0.166, 0.066, 0.046, 0.076, 700, 1, 0.02],
+    [-0.03, -0.056, -0.212, 0.04, 0.036, 0.04, 420, 1, 0.016],
+    [0.03, -0.056, -0.212, 0.04, 0.036, 0.04, 420, 1, 0.016],
+    [0, -0.1, -0.186, 0.032, 0.02, 0.04, 140, 1, 0.02],
+  ];
+  const BASE = [0xbd7a3a, 0xd09a62, 0xc98440];
+  b.furUv = 9;
+  for (const f of FACE) b.add(sh.sphere, faceFur, f[0], f[1], f[2], f[3], f[4], f[5], 0, 0, 0, false, BASE[f[7]]);
+  b.furUv = 0; // Büschel behalten ihre eigenen UVs (Verlauf vom Ansatz zur Spitze)
+  const EYE_X = 0.06;
+  const EYE_Y = 0.024;
+  const EYE_Z = -0.146;
+  /** Bereiche, die frei bleiben: Augen, Nase, Mundlinie. */
+  const keepClear = (x: number, y: number, z: number): boolean => {
+    if (z < -0.09 && Math.hypot(Math.abs(x) - EYE_X, y - EYE_Y) < 0.04) return true;
+    if (Math.hypot(x / 1.25, y + 0.03, (z + 0.245) / 0.8) < 0.03) return true;
+    if (z < -0.22 && Math.abs(x) < 0.006 && y < -0.045 && y > -0.082) return true; // Rinne
+    return z < -0.185 && y < -0.079 && y > -0.097 && Math.abs(x) < 0.066; // Mundlinie
+  };
+  {
+    const NOSE = new THREE.Vector3(0, -0.02, -0.27);
+    const pt = new THREE.Vector3();
+    const nr = new THREE.Vector3();
+    const fl = new THREE.Vector3();
+    const dx = new THREE.Vector3();
+    const dz = new THREE.Vector3();
+    const mb = new THREE.Matrix4();
+    let tn = 0;
+    for (let fi = 0; fi < FACE.length; fi++) {
+      const f = FACE[fi];
+      const n = f[6];
+      for (let k = 0; k < n; k++) {
+        const s = fi * 977 + k * 3.3;
+        const yy = 1 - (2 * (k + 0.5)) / n;
+        const rr0 = Math.sqrt(1 - yy * yy);
+        const th = k * 2.399963 + rnd01(s) * 0.4;
+        const ux = Math.cos(th) * rr0;
+        const uz = Math.sin(th) * rr0;
+        pt.set(f[0] + ux * f[3], f[1] + yy * f[4], f[2] + uz * f[5]);
+        nr.set(ux / f[3], yy / f[4], uz / f[5]).normalize();
+        if (nr.z > 0.2) continue; // nur die Vorderseite
+        // von einem anderen Teil oder dem Schädel verdeckt?
+        let hid = Math.hypot(pt.x / 0.146, pt.y / 0.146, (pt.z - 0.005) / 0.158) < 0.98;
+        for (let o = 0; o < FACE.length && !hid; o++) {
+          if (o === fi) continue;
+          const g = FACE[o];
+          hid = Math.hypot((pt.x - g[0]) / g[3], (pt.y - g[1]) / g[4], (pt.z - g[2]) / g[5]) < 0.99;
+        }
+        if (hid) continue;
+        // Strich: von der Nase weg, auf den Wangen leicht nach unten gekämmt
+        fl.copy(pt).sub(NOSE);
+        fl.y -= 0.03;
+        fl.addScaledVector(nr, -fl.dot(nr));
+        if (fl.lengthSq() < 1e-8) fl.set(0, -1, 0);
+        fl.normalize().multiplyScalar(0.88).addScaledVector(nr, 0.46).normalize();
+        const len = f[8] * (0.8 + 0.55 * rnd01(s + 1));
+        if (keepClear(pt.x, pt.y, pt.z) || keepClear(pt.x + fl.x * len, pt.y + fl.y * len, pt.z + fl.z * len)) continue;
+        // Basis: y = Strich, z = möglichst entlang der Normalen (Büschel liegt flach)
+        dz.copy(nr).addScaledVector(fl, -nr.dot(fl)).normalize();
+        dx.crossVectors(fl, dz);
+        _ce.setFromRotationMatrix(mb.makeBasis(dx, fl, dz));
+        const wd = len * (0.26 + 0.1 * rnd01(s + 2));
+        const pal = PAL[f[7]];
+        b.add(tuftGeo, tuftMat, pt.x - nr.x * 0.002, pt.y - nr.y * 0.002, pt.z - nr.z * 0.002, wd, len, wd * 0.62, _ce.x, _ce.y, _ce.z, false, pal[tn++ % pal.length]);
+      }
+    }
   }
-  // Schnauze: kurz und rund, klar gegliedert in Nasenrücken, zwei Polster und Kinn
-  b.add(sh.sphere, faceFur, 0, -0.012, -0.168, 0.03, 0.03, 0.066, 0.25, 0, 0, false, MZ); // Nasenrücken
-  b.add(sh.sphere, faceFur, 0, -0.05, -0.166, 0.066, 0.046, 0.076, 0, 0, 0, false, MZ);
-  for (const sx of [-1, 1]) {
-    b.add(sh.sphere, faceFur, sx * 0.03, -0.056, -0.212, 0.04, 0.036, 0.04, 0, 0, 0, false, PAD); // Polster
-    // Schnurrhaar-Punkte
-    for (let k = 0; k < 3; k++) b.add(sh.sphere, lineMat, sx * (0.03 + k * 0.012), -0.052 - (k % 2) * 0.012, -0.249 + k * 0.006, 0.0032, 0.0032, 0.002, 0, 0, 0, false);
-  }
-  b.add(sh.sphere, faceFur, 0, -0.1, -0.186, 0.032, 0.02, 0.04, 0, 0, 0, false, MZ); // Kinn
   b.furUv = 2.4;
   // Schnauzbart und Backenlocken: kleine Locken seitlich, lassen Nase und Mund frei
   for (const sx of [-1, 1]) {
-    lock(sx * 0.07, -0.07, -0.168, 0.024, sx, -0.2, -0.6, 4);
     lock(sx * 0.076, -0.094, -0.136, 0.026, sx, -0.5, -0.4, 3);
-    lock(sx * 0.05, -0.108, -0.158, 0.022, sx * 0.5, -1, -0.5, 4);
+    lock(sx * 0.05, -0.112, -0.158, 0.022, sx * 0.5, -1, -0.5, 4);
     lock(sx * 0.108, -0.082, -0.07, 0.034, sx, -0.3, -0.5, 2);
-    lock(sx * 0.118, -0.03, -0.062, 0.034, sx, 0, -0.6, 3);
-    lock(sx * 0.116, 0.03, -0.07, 0.032, sx, 0.2, -0.7, 3);
+    lock(sx * 0.122, -0.03, -0.058, 0.034, sx, 0, -0.6, 3);
+    lock(sx * 0.12, 0.03, -0.066, 0.032, sx, 0.2, -0.7, 3);
   }
-  lock(0, -0.118, -0.16, 0.024, 0, -1, -0.5, 4); // Kinnbart
-  // Nase: breit, feucht glänzend, unten schmaler
-  b.add(sh.sphere, black, 0, -0.022, -0.244, 0.032, 0.024, 0.021, 0, 0, 0, false);
-  b.add(sh.sphere, black, 0, -0.037, -0.243, 0.02, 0.018, 0.018, 0, 0, 0, false);
-  for (const sx of [-1, 1]) b.add(sh.sphere, noseDark, sx * 0.015, -0.03, -0.262, 0.008, 0.006, 0.004, 0, 0, sx * 0.5, false); // Nasenlöcher
-  b.add(sh.sphere, glint, 0.006, -0.011, -0.262, 0.012, 0.006, 0.004, 0, 0, 0, false);
-  b.add(sh.sphere, glint, -0.014, -0.014, -0.259, 0.004, 0.003, 0.002, 0, 0, 0, false);
+  lock(0, -0.122, -0.16, 0.024, 0, -1, -0.5, 4); // Kinnbart
+  // Nase: Leder mit Noppen, breite Flügel, Nasenlöcher und Rinne
+  b.add(sh.sphere, noseMat, 0, -0.022, -0.244, 0.03, 0.022, 0.021, 0, 0, 0, false);
+  for (const sx of [-1, 1]) {
+    b.add(sh.sphere, noseMat, sx * 0.018, -0.03, -0.241, 0.016, 0.014, 0.016, 0, 0, 0, false); // Nasenflügel
+    b.add(sh.sphere, noseDark, sx * 0.014, -0.033, -0.2555, 0.0075, 0.0048, 0.004, 0, 0, sx * 0.6, false); // Nasenloch
+  }
+  b.add(sh.sphere, noseMat, 0, -0.04, -0.243, 0.014, 0.014, 0.016, 0, 0, 0, false);
+  limb(b, org.cap, noseDark, 0, -0.03, -0.2645, 0, -0.052, -0.2565, 0.0016, false); // Rinne
+  b.add(sh.sphere, glint, 0.006, -0.01, -0.2615, 0.011, 0.005, 0.004, 0, 0, 0, false);
+  b.add(sh.sphere, glint, -0.013, -0.013, -0.259, 0.0035, 0.0025, 0.002, 0, 0, 0, false);
   // Mund: Rinne unter der Nase, dann je ein Bogen unter den Polstern, Mundwinkel nach oben (Lächeln)
-  limb(b, org.cap, lineMat, 0, -0.052, -0.256, 0, -0.08, -0.246, 0.004, false);
+  limb(b, org.cap, lineMat, 0, -0.052, -0.256, 0, -0.08, -0.246, 0.0034, false);
   for (const sx of [-1, 1]) {
     const M: [number, number, number][] = [
       [0, -0.08, -0.246],
@@ -1350,34 +1433,40 @@ function buildBali(): VisualRig {
       [0.05, -0.086, -0.21],
       [0.062, -0.072, -0.192],
     ];
-    for (let k = 0; k < 4; k++) limb(b, org.cap, lineMat, sx * M[k][0], M[k][1], M[k][2], sx * M[k + 1][0], M[k + 1][1], M[k + 1][2], 0.004 - k * 0.0003, false);
+    for (let k = 0; k < 4; k++) limb(b, org.cap, lineMat, sx * M[k][0], M[k][1], M[k][2], sx * M[k + 1][0], M[k + 1][1], M[k + 1][2], 0.0034 - k * 0.0003, false);
+    // Schnurrhaare: drei feine helle Haare je Seite, dazu die Ansatz-Punkte
+    for (let k = 0; k < 3; k++) {
+      const wx = 0.04 + k * 0.008;
+      const wy = -0.05 - k * 0.009;
+      b.add(sh.sphere, lineMat, sx * wx, wy, -0.243 + k * 0.006, 0.0026, 0.0026, 0.002, 0, 0, 0, false);
+      limb(b, org.cap, whiskerMat, sx * wx, wy, -0.243 + k * 0.006, sx * (0.125 + k * 0.006), wy + 0.016 - k * 0.02, -0.2 + k * 0.012, 0.0008, false);
+    }
   }
   b.build(head);
 
-  // Augen: groß, dunkelbraun mit heller Iris unten und zwei Lichtreflexen; eigene Gruppe fürs Blinzeln
-  const EYE_X = 0.06;
-  const EYE_Y = 0.024;
-  const EYE_Z = -0.146;
+  // Augen: dunkler Augapfel, Iris mit Fasern, zwei Lichtreflexe, heller Unterlid-Saum
   const eyes = group(head, 0, EYE_Y, 0);
   for (const sx of [-1, 1]) {
     const ex = sx * EYE_X;
     b.add(sh.sphere, lineMat, ex, 0, EYE_Z + 0.012, 0.043, 0.043, 0.02, 0, 0, 0, false); // dunkler Lidrand
-    b.add(sh.sphere, eyeMat, ex, 0, EYE_Z, 0.036, 0.038, 0.025, 0, 0, 0, false);
-    b.add(sh.sphere, irisMat, ex - sx * 0.002, -0.009, EYE_Z - 0.006, 0.027, 0.026, 0.021, 0, 0, 0, false); // helle Iris (unten sichtbar)
-    b.add(sh.sphere, black, ex - sx * 0.002, 0.002, EYE_Z - 0.01, 0.023, 0.025, 0.019, 0, 0, 0, false); // Pupille
-    b.add(sh.sphere, glint, ex + 0.012, 0.014, EYE_Z - 0.024, 0.0105, 0.0105, 0.005, 0, 0, 0, false);
-    b.add(sh.sphere, glint, ex - 0.011, -0.012, EYE_Z - 0.025, 0.005, 0.005, 0.0025, 0, 0, 0, false);
-    // Oberlid: kräftige dunkle Linie
-    limb(b, org.cap, black, ex - 0.037, 0.004, EYE_Z + 0.006, ex - 0.016, 0.033, EYE_Z - 0.006, 0.004, false);
-    limb(b, org.cap, black, ex - 0.016, 0.033, EYE_Z - 0.006, ex + 0.017, 0.033, EYE_Z - 0.006, 0.004, false);
-    limb(b, org.cap, black, ex + 0.017, 0.033, EYE_Z - 0.006, ex + 0.038, 0.004, EYE_Z + 0.006, 0.004, false);
+    b.add(sh.sphere, black, ex, 0, EYE_Z, 0.036, 0.038, 0.025, 0, 0, 0, false);
+    b.add(irisGeo, irisMat, ex, 0, EYE_Z, 0.0365, 0.0385, 0.0262, 0, 0, 0, false);
+    b.add(sh.sphere, glint, ex + 0.012, 0.012, EYE_Z - 0.0235, 0.0095, 0.0095, 0.005, 0, 0, 0, false);
+    b.add(sh.sphere, glint, ex - 0.011, -0.013, EYE_Z - 0.0235, 0.0045, 0.0045, 0.0025, 0, 0, 0, false);
+    // Unterlid: schmaler heller Fellsaum
+    b.furUv = 9;
+    limb(b, org.cap, faceFur, ex - 0.031, -0.02, EYE_Z + 0.002, ex - 0.012, -0.037, EYE_Z - 0.006, 0.0045, false, F3);
+    limb(b, org.cap, faceFur, ex - 0.012, -0.037, EYE_Z - 0.006, ex + 0.012, -0.037, EYE_Z - 0.006, 0.0045, false, F3);
+    limb(b, org.cap, faceFur, ex + 0.012, -0.037, EYE_Z - 0.006, ex + 0.031, -0.02, EYE_Z + 0.002, 0.0045, false, F3);
+    b.furUv = 2.4;
   }
   b.build(eyes);
   // Lider: wachsen von oben über das Auge
-  const lids = group(head, 0, EYE_Y + 0.04, 0);
-  for (const sx of [-1, 1]) b.add(sh.sphere, fur, sx * EYE_X, -0.04, EYE_Z - 0.002, 0.04, 0.041, 0.03, 0, 0, 0, false, F1);
+  const lids = group(head, 0, EYE_Y + 0.044, 0);
+  for (const sx of [-1, 1]) b.add(sh.sphere, fur, sx * EYE_X, -0.044, EYE_Z, 0.042, 0.044, 0.033, 0, 0, 0, false, 0xd9924c);
   b.build(lids);
   lids.scale.y = 0.02;
+  lids.visible = false;
 
   // Schopf: rundes Lockenvolumen auf dem Kopf (eigene Gruppe, wippt sparsam nach); die Stirn bleibt frei
   const tuft = group(head, 0, 0.09, 0.02);
@@ -1412,21 +1501,6 @@ function buildBali(): VisualRig {
       parent = seg;
     }
   }
-
-  // Umhang: weite rote Stoffbahn mit goldener Kante, hängt am Kragen (Vertex-Welle)
-  const cloth = new Cloth(
-    [-1, -0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9, 1],
-    12,
-    0.78,
-    (v) => 0.12 + 0.24 * Math.sin(Math.min(1, v * 1.1) * 1.57),
-    [1.06, 1.06, 1.02, 0.97, 0.94, 0.97, 1.02, 1.06, 1.06], // sanft geschwungener Saum
-    cape,
-    capeEdge,
-    0.008,
-  );
-  cloth.folds = 7.5;
-  cloth.group.position.set(0, 0.29, 0.07);
-  chest.add(cloth.group);
 
   // Energie-Blitze um Bali: 3 gezackte Bänder (flackern) + weicher Glow
   const arcs: THREE.Mesh[] = [];
@@ -1882,6 +1956,7 @@ function buildBali(): VisualRig {
       lid = Math.max(lid, Math.sin(clamp(1 - blinkA / 0.14, 0, 1) * Math.PI));
     }
     lids.scale.y = Math.max(0.02, lid);
+    lids.visible = lid > 0.03; // offen: Lid ganz weg (sonst steht es als dünne Scheibe über dem Auge)
     eyes.scale.y = state === 'caught' ? 1.12 : 1;
 
     // Ohren/Schwanz/Schopf: Feder-Dämpfer, Spurwechsel und Sprung wirken als Fahrtwind
@@ -1903,15 +1978,10 @@ function buildBali(): VisualRig {
       e2.rotation.x = springSoft(10 + i * 4, ex * -0.28 - 0.09 * sv[i] + 0.08 * Math.sin(t * 7 + i * 1.7 - 1.8) * wind, dt, SPRING_K * 0.24, SPRING_D * 0.32);
       e2.rotation.z = springSoft(11 + i * 4, ez * -0.2 - 0.07 * sv[2 + i], dt, SPRING_K * 0.24, SPRING_D * 0.32);
     }
-    tail.rotation.x = spring(4, cu[TAIL_X] + clamp(vy * 0.04, -0.5, 0.5), dt);
+    tail.rotation.x = -spring(4, cu[TAIL_X] + clamp(vy * 0.04, -0.5, 0.5), dt); // negativer Zielwert = nach hinten geneigt
     tail.rotation.z = spring(5, cu[TAIL_W] + lat * 0.8, dt);
     tuft.rotation.x = spring(7, clamp(vy * 0.012, -0.12, 0.12) - (run ? 0.05 : 0), dt);
     tuft.rotation.z = -lat * 0.12;
-
-    // Umhang: Stoffbahn mit Wanderwelle, folgt den Zielwinkeln; Spurwechsel lässt ihn ausschwenken.
-    // Die Neigung des Oberkörpers wird ausgeglichen (der Umhang hängt am Brustkorb).
-    const yaw = spring(6, -lat * 0.8, dt);
-    cloth.update(t, cu[CAPE_B] + cu[LEAN], cu[CAPE_C], cu[CAPE_A] * 1.4, 6 + 3 * wind, yaw, 0.012 * wind, 0.02 + 0.012 * wind);
 
     // Energie-Blitze: alle ~70 ms neu würfeln (Lage, Größe, Sichtbarkeit) + Glow je nach Tempo
     const moving = state !== 'idle' && state !== 'caught';
@@ -1976,8 +2046,6 @@ function buildBali(): VisualRig {
     dark.color.set(def.main).multiplyScalar(0.5);
     accent.color.set(def.accent);
     accent.emissive.set(def.accent);
-    capeEdge.color.set(def.accent);
-    cape.color.setHex(look.cape);
     emblem.color.setHex(look.emblem);
     accent.emissiveIntensity = look.glow;
     trailMat.color.setHex(look.trail);
