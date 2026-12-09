@@ -25,3 +25,8 @@ Die fertige Datei `Balino.apk` liegt danach unter **Releases → Balino Test-App
 
 - `npm run android` baut das Spiel nach `www/` und gleicht den Android-Ordner ab.
 - Der Schlüssel `android/app/balino-test.keystore` ist nur für Test-Versionen. Für den Play Store kommt ein eigener, geheimer Schlüssel.
+
+## Bali (Figur)
+
+- Der Pudel liegt in `src/bali/`: `head.ts` (Kopf, Gesicht), `hair.ts` (Locken, Ohren, Rute), `body.ts` (Anzug), `shoes.ts`, `vfx.ts` (Blitze), `anim.ts` (Bewegung), `materials.ts` (Farben).
+- Vorschau nur der Figur: `npm run dev`, dann `/viewer.html` öffnen.

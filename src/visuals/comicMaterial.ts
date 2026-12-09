@@ -81,6 +81,12 @@ export interface ComicOpts {
   halftone?: number;
 }
 
+interface TriData {
+  map: { value: THREE.Texture };
+  scale: { value: number };
+  bump: { value: number };
+}
+
 interface ComicData {
   rim: { value: THREE.Color };
   edge: { value: number };
@@ -205,6 +211,44 @@ function install(mat: THREE.Material): void {
 }`,
           );
     }
+    const tri = u.tri as TriData | undefined;
+    if (tri) {
+      // Triplanar: Textur aus der Ruhe-Position (Objekt-Raum) von drei Seiten aufgelegt -> keine UVs, keine Nähte.
+      // Die Helligkeit der Textur dient zugleich als Relief (Normalen-Störung über Bildschirm-Ableitungen).
+      sh.uniforms.uTriMap = tri.map;
+      sh.uniforms.uTriScale = tri.scale;
+      sh.uniforms.uTriBump = tri.bump;
+      sh.vertexShader =
+        'varying vec3 vTriP;\nvarying vec3 vTriN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = position;\nvTriN = normal;');
+      sh.fragmentShader =
+        'uniform sampler2D uTriMap;\nuniform float uTriScale;\nuniform float uTriBump;\nvarying vec3 vTriP;\nvarying vec3 vTriN;\nfloat gTriH;\n' +
+        sh.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            /* glsl */ `#include <map_fragment>
+{
+  vec3 tw = pow(abs(normalize(vTriN)), vec3(4.0));
+  tw /= tw.x + tw.y + tw.z;
+  vec3 tp = vTriP * uTriScale;
+  vec3 tc = texture2D(uTriMap, tp.zy).rgb * tw.x + texture2D(uTriMap, tp.xz).rgb * tw.y + texture2D(uTriMap, tp.xy).rgb * tw.z;
+  diffuseColor.rgb *= tc;
+  gTriH = dot(tc, vec3(0.333));
+}`,
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            /* glsl */ `#include <normal_fragment_maps>
+{
+  vec3 tdx = dFdx(-vViewPosition);
+  vec3 tdy = dFdy(-vViewPosition);
+  vec3 tr1 = cross(tdy, normal);
+  vec3 tr2 = cross(normal, tdx);
+  float tdet = dot(tdx, tr1);
+  vec3 tg = sign(tdet) * (dFdx(gTriH) * tr1 + dFdy(gTriH) * tr2);
+  normal = normalize(abs(tdet) * normal - uTriBump * tg);
+}`,
+          );
+    }
     const c = u.comic as ComicData | undefined;
     if (c) {
       sh.uniforms.uRim = c.rim;
@@ -218,7 +262,7 @@ function install(mat: THREE.Material): void {
       sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace('#include <opaque_fragment>', FRAG_BODY);
     }
   };
-  mat.customProgramCacheKey = () => (u.curved ? 'curve' + u.curveMax + 'p' + (u.push ?? 0) : 'flat') + (u.comic ? '|comic' : '') + (u.gshadow ? '|gs' : '') + (u.furShell ? '|fur' : '');
+  mat.customProgramCacheKey = () => (u.curved ? 'curve' + u.curveMax + 'p' + (u.push ?? 0) : 'flat') + (u.comic ? '|comic' : '') + (u.gshadow ? '|gs' : '') + (u.furShell ? '|fur' : '') + (u.tri ? '|tri' : '');
   mat.needsUpdate = true;
 }
 
@@ -275,6 +319,16 @@ export function applyComic<T extends THREE.MeshToonMaterial>(mat: T, o: ComicOpt
 /** Macht aus einem Material eine Haar-Schicht (layer 0..1 = Wurzel..Spitze, len = Haarlänge in m). */
 export function applyFurShell<T extends THREE.Material>(mat: T, layer: number, len: number): T {
   mat.userData.furShell = { layer: { value: layer }, len: { value: len } };
+  install(mat);
+  return mat;
+}
+
+/**
+ * Triplanar-Textur (multipliziert die Farbe, Helligkeit = Relief): für geformte Körper ohne UVs.
+ * `scale` = Kacheln je m, `bump` = Relief-Stärke.
+ */
+export function applyTriplanar<T extends THREE.Material>(mat: T, map: THREE.Texture, scale: number, bump = 0): T {
+  mat.userData.tri = { map: { value: map }, scale: { value: scale }, bump: { value: bump } } satisfies TriData;
   install(mat);
   return mat;
 }

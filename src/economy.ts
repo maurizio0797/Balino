@@ -45,7 +45,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
 };
 
 export const SUITS: Record<SuitId, SuitDef> = {
-  classic: { id: 'classic', name: 'Classic Speedster', price: 0, main: '#B94336', accent: '#CFA04C' },
+  classic: { id: 'classic', name: 'British Speedster', price: 0, main: '#2A3E60', accent: '#23794B' },
   solar: { id: 'solar', name: 'Solar Leaf Suit', price: 450, main: '#10B981', accent: '#FACC15' },
   shadow: { id: 'shadow', name: 'Shadow Volt Suit', price: 900, main: '#1E293B', accent: '#06B6D4' },
   nova: { id: 'nova', name: 'Hyper Nova Suit', price: 1600, main: '#F8FAFC', accent: '#F59E0B' },

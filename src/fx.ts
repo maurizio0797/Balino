@@ -27,10 +27,13 @@ const SHOP_SHIFT = 0.27;
 const OVER_SHIFT = 0.3;
 const SHOP_FOV = 30; // lange Brennweite: Bali ohne Weitwinkel-Verzerrung
 let aspectK = 1; // < 1 auf Bildschirmen schmaler als 9:16
+let viewAspect = 9 / 16; // echtes Seitenverhältnis des Bilds
 
 /** Hochformat schmaler als 9:16: vertikalen Bildwinkel öffnen, damit die Breite (drei Spuren) gleich bleibt. */
 export function setCamAspect(aspect: number): void {
   aspectK = Math.sqrt(Math.min(1, aspect / (9 / 16))); // halb ausgleichen: Spuren bleiben im Bild, Bali wird nicht zu klein
+  viewAspect = aspect;
+  shiftApplied = -1; // Bildversatz mit dem neuen Seitenverhältnis neu setzen
   if (cam) lastF = -1;
 }
 let lastF = -1;
@@ -172,10 +175,14 @@ let shiftApplied = 0;
 function applyShift(): void {
   if (Math.abs(shift - shiftApplied) < 0.0005) return;
   shiftApplied = shift;
+  // setViewOffset setzt das Seitenverhältnis auf fullWidth / fullHeight -> das echte Verhältnis mitgeben,
+  // sonst wird das Bild im Shop quer gestaucht
   if (shift < 0.0005) {
     shiftApplied = 0;
     cam.clearViewOffset();
-  } else cam.setViewOffset(1, 1, 0, shift, 1, 1);
+    cam.aspect = viewAspect;
+    cam.updateProjectionMatrix();
+  } else cam.setViewOffset(viewAspect, 1, 0, shift, viewAspect, 1);
 }
 
 /** Kamera-Shake mit Amplitude in Metern; staerkerer Shake ueberschreibt schwaecheren. */
