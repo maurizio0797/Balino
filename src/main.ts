@@ -179,8 +179,9 @@ setComicDpr(renderer.getPixelRatio());
 initTextures(renderer.capabilities.getMaxAnisotropy());
 frame.prepend(renderer.domElement);
 const post = createPost(renderer, GFX_POST, gfx === 0);
-// Diagnose-Zeile (klein, unten links): Grafik-Stufe + Grafik-Chip
-{
+// Diagnose-Zeile (klein, unten links): Grafik-Stufe + Grafik-Chip. Im normalen Spiel verborgen;
+// zum Einblenden #debug an die Adresse hängen.
+if (/debug/.test(location.hash)) {
   const gl = renderer.getContext();
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
   const chip = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
@@ -841,6 +842,7 @@ function loop(now: number): void {
     bali.root.rotation.y = baliYaw;
     bali.update(rdt, state === 'SHOP' ? 'idle' : 'ready', 0);
     updateChaser(rdt, player);
+    if (state !== 'MENU') chaser.root.visible = false; // Shop/Missionen: nur Bali in der Vorschau
     updateCamera(rdt, 0, 0, 0, false);
   } else if (state === 'STARTING') {
     // Startfahrt: Tempo zieht weich an (Bali sprintet los), Kamera schwenkt, Dunst lichtet sich

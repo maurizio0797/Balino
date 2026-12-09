@@ -24,7 +24,8 @@ const _fromLook = new THREE.Vector3();
 const _pos = new THREE.Vector3();
 const _curLook = new THREE.Vector3(CFG.CAM_LOOK.x, CFG.CAM_LOOK.y, CFG.CAM_LOOK.z);
 const SHOP_SHIFT = 0.24;
-const SHOP_FOV = 66;
+const OVER_SHIFT = 0.3;
+const SHOP_FOV = 59; // Vorschau etwas größer
 
 // Shake
 let shakeAmp = 0;
@@ -92,6 +93,7 @@ export function updateCamera(
     _pos.set(CFG.CAM_POS.x + camX, CFG.CAM_POS.y + camY, CFG.CAM_POS.z);
     _look.set(CFG.CAM_LOOK.x + camX, CFG.CAM_LOOK.y + camY, CFG.CAM_LOOK.z);
     if (mode === 'over') {
+      shiftTarget = OVER_SHIFT; // Bild nach oben: die Fang-Szene bleibt über dem Ergebnis-Panel sichtbar
       // 15 % näher an Bali
       const n = CFG.CAM_OVER_NEAR;
       _pos.x += (targetX - _pos.x) * n;
@@ -108,7 +110,7 @@ export function updateCamera(
     shiftTarget = SHOP_SHIFT;
     const a = CFG.CAM_SHOP_YAW;
     _pos.set(Math.sin(a) * CFG.CAM_SHOP_R, CFG.CAM_SHOP_H, -Math.cos(a) * CFG.CAM_SHOP_R);
-    _look.set(0, 0.62, 0);
+    _look.set(0, 0.67, 0);
   }
   fov += (fovTarget - fov) * k;
   if (mode !== 'run' && mode !== 'over') fov = fovTarget;

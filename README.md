@@ -16,6 +16,8 @@ Ein 3D-Endless-Runner fürs Handy: drei Spuren, wischen zum Ausweichen, Münzen 
 - Tab-Wechsel oder App im Hintergrund pausiert Spiel und Ton.
 - Ein normaler Run (60–90 s) bringt rund 100 Blitze. Stellschrauben: `COIN_PATH_P` und `COIN_FILL_P` in `src/config.ts`.
 - `npm test` prüft die Spiel-Logik.
+- Die Diagnose-Zeile (Grafik-Stufe, Grafik-Chip) ist im Spiel verborgen. Mit `#debug` an der Adresse erscheint sie.
+- Kamera-Werte stehen in `src/config.ts` (`CAM_POS`, `CAM_LOOK`, `FOV_*`). Farben der Oberfläche stehen als Variablen bei `#frame` in `src/style.css`.
 
 ## Android-App
 Bei jeder Änderung auf `main` baut GitHub automatisch die Test-App (Ordner `.github/workflows`).

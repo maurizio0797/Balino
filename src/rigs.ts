@@ -209,7 +209,8 @@ class CharBuilder {
     _be.set(xf.rx, xf.ry, xf.rz);
     _bq.setFromEuler(_be);
     _bp.set(xf.x, xf.y, xf.z);
-    _bs.set(xf.sx + grow / h.x, xf.sy + grow / h.y, xf.sz + grow / h.z);
+    if (grow > 0) _bs.set(xf.sx + grow / h.x, xf.sy + grow / h.y, xf.sz + grow / h.z);
+    else _bs.set(xf.sx, xf.sy, xf.sz); // ohne Kontur-Zugabe: flache Geometrien (Halbmaß 0) nicht durch 0 teilen
     g.applyMatrix4(_bm.compose(_bp, _bq, _bs));
     return g;
   }
@@ -2623,6 +2624,13 @@ function obstacleShared(): ObstacleShared {
   const curTop = G.top - 0.12;
   g.add('glass', 0x6dff7a, sh.box, 0, (curBot + curTop) / 2, 0, barW - 0.02, curTop - curBot, 0.04);
   for (const y of [1.6, 2.25]) g.add('glow', 0x6dff7a, sh.box, 0, y, 0, barW - 0.02, 0.04, 0.06);
+  // Symbol: zwei Pfeile nach unten = "drunter durch rutschen" (Bedeutung hängt nicht nur an der Farbe)
+  for (const y of [2.05, 1.72]) {
+    for (const sd of [-1, 1]) {
+      g.add('glow', 0x0f3d2a, sh.box, sd * 0.2, y, 0, 0.56, 0.13, 0.07, 0, 0, sd * 0.6);
+      g.add('glow', 0xf4fff2, sh.box, sd * 0.2, y, 0, 0.5, 0.075, 0.08, 0, 0, sd * 0.6);
+    }
+  }
   // Comic-Glühen: grüner Schein des Vorhangs auf dem Asphalt, blauer Lichthof unter dem Balken
   g.add('neon', 0x6dff7a, plane, 0, 0.03, 0, barW + 0.8, 1, 2.2);
   g.add('neon', C.laneBlue, plane, 0, G.visBottom + 0.012, 0.14, barW + 0.3, 1, 0.5, Math.PI / 2);
