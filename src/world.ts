@@ -2,6 +2,7 @@
 // Münzen + Power-Up (Task 5), Solarpunk-Kulisse, Zonen, Krümmung, Zugdächer + Rampen (Task 8),
 // 4 Pickup-Typen, Magnet, Headstart-Räumung (Task 9).
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CFG, ZONES } from './config';
 import { CURVE, PartBuilder, applyCurve, partMats, stripGeometry, type AssetFactory } from './rigs';
 import type { Player } from './player';
@@ -85,6 +86,28 @@ function makeVine(): THREE.BufferGeometry {
   ]);
   return new THREE.TubeGeometry(curve, 5, 0.03, 4, false);
 }
+/**
+ * Weiche Blattmasse: Kugel mit sanften Beulen und glatten Normalen (statt kantiger Kristalle).
+ * Zwei Detailstufen: `detail` 2 für Baumkronen, 1 für kleine Büsche.
+ */
+function makeBlob(v: number, detail: number): THREE.BufferGeometry {
+  const raw = new THREE.IcosahedronGeometry(1, detail);
+  raw.deleteAttribute('normal');
+  raw.deleteAttribute('uv');
+  const g = mergeVertices(raw, 1e-4);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const k = 1 + 0.13 * Math.sin(x * 3.1 + v * 1.7) * Math.cos(z * 2.7 + v) + 0.1 * Math.sin(y * 3.7 + x * 1.9 + v * 2.3) + 0.06 * Math.sin(z * 5.3 + y * 4.1 + v);
+    p.setXYZ(i, x * k, y * k * (y < 0 ? 0.82 : 1), z * k); // Unterseite etwas flacher
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const BLOBS = [makeBlob(0, 2), makeBlob(1, 2), makeBlob(2, 2)]; // Baumkronen
+const PUFFS = [makeBlob(3, 1), makeBlob(4, 1)]; // Büsche
 const U = {
   box: new THREE.BoxGeometry(1, 1, 1),
   cyl: new THREE.CylinderGeometry(1, 1, 1, 7, 1, true),
@@ -111,9 +134,9 @@ const _mw = new THREE.Color();
 const mix = (a: number, b2: number, t: number): number => _mc.set(a).lerp(_mw.set(b2), t).getHex();
 
 // Natur-Palette: Sonnengrün oben, Blattgrün Mitte, Schattengrün unten
-const G_SUN = 0x9bb858;
-const G_LEAF = 0x5f9244;
-const G_SHADE = 0x2f5f38;
+const G_SUN = 0x9cb86a; // gedämpftes Salbei-Sonnengrün
+const G_LEAF = 0x6a9a55;
+const G_SHADE = 0x3f6a48; // tiefes Blattgrün
 const BARK = 0x6e4730;
 
 /** Herabhängende Ranke mit kleinen Blättern. */
@@ -149,12 +172,12 @@ function tree(b: PB, x: number, z: number, s: number): void {
     const first = i === 0;
     const a = ry + i * 2.3;
     const ring = first ? 0.15 : low ? 0.95 : 0.7;
-    const r = (first ? 1.05 : low ? 0.72 : 0.85) * s * rr(0.9, 1.12);
+    const r = (first ? 1.1 : low ? 0.8 : 0.92) * s * rr(0.9, 1.12); // überlappen stärker -> eine zusammenhängende Krone
     const cy = top + (first ? 0.55 : low ? -0.45 : 0.05 + rr(-0.15, 0.2)) * s;
     b.add(
       'toon',
       first || (!low && rnd() < 0.3) ? G_SUN : low ? G_SHADE : G_LEAF,
-      i % 2 ? U.ico : U.dodeca,
+      first ? BLOBS[i % 3] : PUFFS[i % 2], // große Kuppe fein, die Massen darunter sparsamer
       x + Math.cos(a) * ring * s,
       cy,
       z + Math.sin(a) * ring * s,
@@ -170,7 +193,7 @@ function tree(b: PB, x: number, z: number, s: number): void {
 
 /** Busch aus weichen Clustern (Pflanzkästen, Dachgärten). */
 function bush(b: PB, x: number, y: number, z: number, r: number, k: number): void {
-  b.add('toon', [G_LEAF, G_SHADE, G_SUN][k % 3], k % 2 ? U.ico : U.dodeca, x, y, z, r, r * 0.78, r, rnd() * 3, rnd() * 3, 0);
+  b.add('toon', [G_LEAF, G_SHADE, G_SUN][k % 3], PUFFS[k % 2], x, y, z, r * 1.08, r * 0.8, r * 1.08, 0, rnd() * 6, 0);
 }
 
 /** Fahrbahn-Ausstattung: Gehweg, Energie-Spurleisten, geschwungene Leitplanke mit Blumenkästen, Bogen-Laternen. */
@@ -195,13 +218,13 @@ function buildRoad(b: PB, zi: number): void {
     const x = (s * CFG.LANE_W) / 2;
     for (let i = 0; i < 5; i++) {
       const z = -(i + 0.5) * period;
-      b.add('glow', core, U.box, x, 0.014, z, 0.13, 0.024, 3.6); // heller Puls auf der Leiste
-      b.add('neon', col, U.plane, x, 0.022, z, 0.95, 1, 5.2);
+      b.add('glow', core, U.box, x, 0.014, z, 0.1, 0.024, 3.6); // heller Puls auf der Leiste
+      b.add('neon', col, U.plane, x, 0.022, z, 0.5, 1, 4.6);
     }
     b.add('glow', mix(col, 0xffffff, 0.12), U.box, x, 0.011, zc, 0.075, 0.02, L); // durchgehende Leuchtspur (Vorlage)
-    b.add('neon', col, U.strip, x, 0.02, zc, 0.6, 1, L);
+    b.add('neon', col, U.strip, x, 0.02, zc, 0.34, 1, L); // schmaler Schein: die Spur bleibt lesbar, die Fahrbahn ruhig
     b.add('glow', core, U.box, s * EDGE_X, 0.013, zc, 0.1, 0.025, L);
-    b.add('neon', col, U.strip, s * EDGE_X, 0.024, zc, 1.1, 1, L);
+    b.add('neon', col, U.strip, s * EDGE_X, 0.024, zc, 0.6, 1, L);
   }
 
   // Leitplanke: zwei runde Metall-Holme mit Glanzlinie, nach außen geschwungene Pfosten
@@ -795,6 +818,8 @@ export function initWorld(scene: THREE.Scene, f: AssetFactory, e?: Env): void {
   sky = createSky();
   scene.add(sky.mesh);
   for (const k of Object.keys(U) as (keyof typeof U)[]) U[k].dispose();
+  for (const g of BLOBS) g.dispose();
+  for (const g of PUFFS) g.dispose();
 
   validateAllPatterns();
   initObstacles(scene, f);

@@ -1188,6 +1188,12 @@ function buildBali(): VisualRig {
     g.setIndex(idx);
     return g;
   })();
+  // Platzhalter für die Fern-Stufe der Gesichtsbüschel: ein entartetes Dreieck (aus der Ferne trägt der Unterbau das Gesicht)
+  const tuftNil = new THREE.BufferGeometry();
+  tuftNil.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3));
+  tuftNil.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+  tuftNil.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 2));
+  tuftNil.setIndex([0, 1, 2]);
   // Iris: Kugelkappe mit Blick nach -z, Textur von vorn aufgelegt
   const IRIS_A = 1.08;
   const irisGeo = new THREE.SphereGeometry(1, 20, 8, 0, TAU, 0, IRIS_A).rotateX(-Math.PI / 2);
@@ -1503,11 +1509,11 @@ function buildBali(): VisualRig {
 
   // ---- Kopf: runder Schädel mit Spiral-Locken; Gesicht frei, mit kurzem Fell ----
   const head = group(chest, 0, 0.45, -0.02);
-  head.scale.setScalar(0.98); // großer Kopf: mit Schopf rund 28 % der Körperhöhe
+  head.scale.setScalar(0.93); // großer Kopf: mit Schopf rund 28 % der Körperhöhe
   const faceZone = (x: number, y: number, z: number): boolean => z < -0.05 && y < 0.1 && Math.abs(x) < 0.112 + (y + 0.1) * 0.1;
   b.add(sh.sphere, fur, 0, 0, 0.005, 0.146, 0.146, 0.158, 0, 0, 0, false, DEEP);
   // seitlich unten bleibt eine Kerbe frei: dort setzen die Ohren als eigene Form an
-  fluff(0, 0.005, 0.012, 0.15, 0.158, 0.17, 54, 0.046, 0.066, (x, y, z) => faceZone(x, y, z) || (Math.abs(x) > 0.1 && y < 0.03 && z > -0.06));
+  fluff(0, 0.005, 0.012, 0.15, 0.158, 0.166, 54, 0.044, 0.062, (x, y, z) => faceZone(x, y, z) || (Math.abs(x) > 0.1 && y < 0.03 && z > -0.06));
   // Gesicht: kurzes Fell aus vielen kleinen Büscheln, die von der Nase weg nach außen liegen.
   // Unterbau aus Ellipsoiden (etwas dunkler -> die Büschel heben sich ab): [x, y, z, rx, ry, rz, Büschel, Farbsatz, Länge]
   const FC = 0xeaa860; // Gesichtsfell
@@ -1554,7 +1560,7 @@ function buildBali(): VisualRig {
     let tn = 0;
     for (let fi = 0; fi < FACE.length; fi++) {
       const f = FACE[fi];
-      const n = f[6];
+      const n = Math.round(f[6] * 0.55); // weniger, dafür etwas größere Büschel: ruhigere Fläche
       for (let k = 0; k < n; k++) {
         const s = fi * 977 + k * 3.3;
         const yy = 1 - (2 * (k + 0.5)) / n;
@@ -1579,7 +1585,7 @@ function buildBali(): VisualRig {
         fl.addScaledVector(nr, -fl.dot(nr));
         if (fl.lengthSq() < 1e-8) fl.set(0, -1, 0);
         fl.normalize().multiplyScalar(0.88).addScaledVector(nr, 0.46).normalize();
-        const len = f[8] * (0.8 + 0.55 * rnd01(s + 1));
+        const len = f[8] * 1.3 * (0.8 + 0.55 * rnd01(s + 1));
         if (keepClear(pt.x, pt.y, pt.z) || keepClear(pt.x + fl.x * len, pt.y + fl.y * len, pt.z + fl.z * len)) continue;
         // Basis: y = Strich, z = möglichst entlang der Normalen (Büschel liegt flach)
         dz.copy(nr).addScaledVector(fl, -nr.dot(fl)).normalize();
@@ -1587,7 +1593,7 @@ function buildBali(): VisualRig {
         _ce.setFromRotationMatrix(mb.makeBasis(dx, fl, dz));
         const wd = len * (0.26 + 0.1 * rnd01(s + 2));
         const pal = PAL[f[7]];
-        b.add(tuftGeo, tuftMat, pt.x - nr.x * 0.002, pt.y - nr.y * 0.002, pt.z - nr.z * 0.002, wd, len, wd * 0.62, _ce.x, _ce.y, _ce.z, false, pal[tn++ % pal.length]);
+        b.addLod(tuftGeo, tuftNil, tuftMat, pt.x - nr.x * 0.002, pt.y - nr.y * 0.002, pt.z - nr.z * 0.002, wd, len, wd * 0.62, _ce.x, _ce.y, _ce.z, pal[tn++ % pal.length]);
       }
     }
   }
@@ -3404,8 +3410,10 @@ export function createPowerFx(root: THREE.Object3D): PowerFx {
       fillMat.color.setHex(em ? 0x2f6bff : 0x22d3ee);
       gridMat.color.setHex(em ? 0x93c5fd : 0xa5f3fc);
       rimMat.color.setHex(em ? 0x60a5fa : 0x22d3ee);
-      fillMat.opacity = (em ? 0.3 : 0.2) * a;
-      gridMat.opacity = (em ? 0.9 : 0.7) * a;
+      // Dünne Kontur statt voller Kugel: Füllung fast durchsichtig, nur beim Zünden kurz ein heller Impuls
+      const kick = shield > 0 ? (1 - domeV) * 0.45 : 0;
+      fillMat.opacity = (em ? 0.09 : 0.06) * a + kick;
+      gridMat.opacity = (em ? 0.5 : 0.36) * a;
       rimMat.opacity = 0.75 * a;
       const pulse = 1 + Math.sin(t * 7) * 0.03;
       g.scale.set(pulse * (0.6 + 0.4 * domeV), pulse * (0.6 + 0.4 * domeV), pulse * (0.6 + 0.4 * domeV));
