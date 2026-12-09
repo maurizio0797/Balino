@@ -1510,7 +1510,7 @@ function buildBali(): VisualRig {
 
   // ---- Kopf: runder Schädel mit Spiral-Locken; Gesicht frei, mit kurzem Fell ----
   const head = group(chest, 0, 0.45, -0.02);
-  head.scale.setScalar(0.93); // großer Kopf: mit Schopf rund 28 % der Körperhöhe
+  head.scale.setScalar(0.86); // großer Kopf: mit Schopf rund 26 % der Körperhöhe
   const faceZone = (x: number, y: number, z: number): boolean => z < -0.05 && y < 0.1 && Math.abs(x) < 0.112 + (y + 0.1) * 0.1;
   b.add(sh.sphere, fur, 0, 0, 0.005, 0.146, 0.146, 0.158, 0, 0, 0, false, DEEP);
   // seitlich unten bleibt eine Kerbe frei: dort setzen die Ohren als eigene Form an
@@ -2026,7 +2026,7 @@ function buildBali(): VisualRig {
       tg[RA_T] = 0.3 + 0.25 * ca;
       tg[LA_T] = 0.3 - 0.25 * ca;
       tg[EAR_X] = (boost ? -0.95 : -0.35 - 0.25 * s01 - 0.15 * gait) - 0.12 * Math.cos(2 * TAU * uL + 0.9);
-      tg[EAR_Z] = 0.42 + 0.08 * s01 + 0.06 * Math.cos(2 * TAU * uL + 1.6);
+      tg[EAR_Z] = 0.3 + 0.06 * s01 + 0.06 * Math.cos(2 * TAU * uL + 1.6);
       tg[TAIL_X] = -1.15 + 0.12 * Math.cos(2 * TAU * uL + 0.8); // liegt unter dem Cape-Saum, bleibt als eigener Akzent sichtbar
       tg[TAIL_W] = 0.3 * c; // Schwanz pendelt gegen die Hüfte
       tg[CAPE_B] = boost ? 0.35 : 1.0 - 0.3 * gait - 0.12 * s01; // weht schräg nach hinten, bleibt über der Hüfte
