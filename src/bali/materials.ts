@@ -136,9 +136,9 @@ function iris(): THREE.CanvasTexture {
     g.fillRect(0, 0, 256, 256);
     const R = 118;
     const gr = g.createRadialGradient(c, c, 34, c, c, R);
-    gr.addColorStop(0, '#d9913a');
-    gr.addColorStop(0.3, '#b5692a');
-    gr.addColorStop(0.72, '#7a3d18');
+    gr.addColorStop(0, '#f4a544');
+    gr.addColorStop(0.3, '#cf7a2c');
+    gr.addColorStop(0.72, '#8f4a1a');
     gr.addColorStop(1, '#3d1b0a');
     g.fillStyle = gr;
     g.beginPath();
@@ -259,10 +259,10 @@ export function baliMaterials(): BaliMats {
 
   // Navy-Stoff: sehr matt, feiner kühler Flaum am Rand, Fischgrät als Farbe + Relief
   const suit = applyTriplanar(
-    applyComic(toon({ color: COL.navy, emissive: COL.navy, emissiveIntensity: 0.2 }), { ...rim, rimStrength: 0.34, rimEdge: 0.64, rim: 0xa9c2ee, fuzz: 0x7f98c8, fuzzStrength: 0.42, shade: 0xb4bce0 }),
+    applyComic(toon({ color: COL.navy, emissive: COL.navy, emissiveIntensity: 0.2 }), { ...rim, rimStrength: 0.24, rimEdge: 0.64, rim: 0xa9c2ee, fuzz: 0x7f98c8, fuzzStrength: 0.22, shade: 0xb4bce0 }),
     herringbone(),
     26,
-    0.004,
+    0.002,
   );
   // Sattelleder: seidenmatter, breiter Glanz
   const leather = applyTriplanar(

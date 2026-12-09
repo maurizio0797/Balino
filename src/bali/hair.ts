@@ -49,12 +49,12 @@ function curl(c: THREE.Vector3, axis: THREE.Vector3, out: THREE.Vector3, rh: num
   }
   const col = base ?? cBase;
   return tube(pts, (s) => rt * Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, s * (1 - tip * 0.4) + 0.0001))), 0.45) * (1 - tip * 0.55 * s) + 0.0004, {
-    radial: 5,
+    radial: getDetail() > 1 ? 5 : 8,
     vScale: 9,
     color: (_s, nn, o) => {
       const d = nn.dot(out); // -1 innen .. +1 außen
       o.copy(col).multiplyScalar(tone);
-      if (d < 0) o.lerp(cDeep, Math.min(1, -d * 1.15));
+      if (d < 0) o.lerp(cDeep, Math.min(1, -d * 0.7));
       else o.lerp(cLight, d * d * 0.62 * Math.max(0.3, 0.6 + 0.6 * nn.y));
     },
   });
@@ -115,10 +115,10 @@ export function buildHair(sk: Skeleton, M: BaliMats): number {
       const a = rnd() * TAU;
       const axis = t1.multiplyScalar(Math.cos(a)).addScaledVector(t2, Math.sin(a)).addScaledVector(nrm, rr(-0.25, 0.35));
       const big = 0.85 + 0.45 * Math.max(0, nrm.y) + rr(-0.12, 0.2); // oben größere Locken (Tolle)
-      const rh = 0.021 * big;
-      const rt = 0.0165 * big;
+      const rh = 0.02 * big;
+      const rt = 0.0195 * big;
       p.addScaledVector(nrm, rh * 0.15);
-      P.add(curl(p, axis, nrm, rh, rt, rr(1.2, 1.6), rr(0.03, 0.042) * big, rr(0.92, 1.08)), M.hair);
+      P.add(curl(p, axis, nrm, rh, rt, rr(1.0, 1.35), rr(0.03, 0.042) * big, rr(0.92, 1.08)), M.hair);
     }
     // Stirnlocken: eine Reihe kräftiger Locken fällt über den Haaransatz (kein dunkler Rand unter der Tolle)
     for (let k = 0; k < 9; k++) {
@@ -128,6 +128,15 @@ export function buildHair(sk: Skeleton, M: BaliMats): number {
       const c = V3(hp.x - HX, hp.y - HY, hp.z - HZ);
       P.add(curl(c, V3(1, rr(-0.3, 0.3), u * 0.8), out, 0.019, 0.0155, rr(1.3, 1.6), 0.036, rr(0.95, 1.08)), M.hair);
       if (k % 2 === 0) P.add(curl(c.clone().add(V3(0.01, 0.024, 0.012)), V3(rr(-0.4, 0.4), 1, 0.2), out, 0.019, 0.0155, 1.5, 0.034, 1.0), M.hair);
+    }
+    // Ansatz der Tolle: zwei dichte Reihen schließen die Lücke zwischen Stirnlocken und Krone
+    for (let row = 0; row < 2; row++) {
+      for (let k = 0; k < 11; k++) {
+        const u = (k - 5) / 5 + (row ? 0.1 : 0);
+        const c = snap(f, V3(u * 0.115, 0.074 + row * 0.034 - HY - 0.02 * u * u, -0.14 + 0.06 * u * u - HZ), 0.002);
+        const out = V3(u * 0.6, 0.1 + row * 0.3, -1).normalize();
+        P.add(curl(c, V3(rr(0.5, 1), rr(-0.5, 0.5), u * 0.6), out, 0.02, 0.019, rr(1.0, 1.3), 0.036, rr(0.95, 1.08)), M.hair);
+      }
     }
     tris += P.build(sk.crown);
   }
@@ -152,7 +161,7 @@ export function buildHair(sk: Skeleton, M: BaliMats): number {
         const last = s === 2;
         const len = EAR_SEG * rr(1.05, 1.3);
         const c = V3(sx * 0.012 + ox, -EAR_SEG * 0.5 - (last ? 0.008 : 0) + rr(-0.008, 0.008), oz);
-        P.add(curl(c, V3(rr(-0.12, 0.12), -1, rr(-0.12, 0.12)), out, rr(0.017, 0.02), rr(0.0145, 0.0165), rr(1.5, 1.9), len, rr(0.9, 1.06), last ? 0.2 : 0.05, earBase), M.hair);
+        P.add(curl(c, V3(rr(-0.12, 0.12), -1, rr(-0.12, 0.12)), out, rr(0.017, 0.02), rr(0.0175, 0.0195), rr(1.3, 1.6), len, rr(0.9, 1.06), last ? 0.2 : 0.05, earBase), M.hair);
       }
       tris += P.build(seg);
     }

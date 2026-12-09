@@ -96,10 +96,10 @@ export function buildHead(head: THREE.Group, M: BaliMats): HeadRig {
 
   // ---- Brauen: kräftig, dunkel, innen tief und außen hoch (liegen auf dem Brauenwulst) ----
   {
-    const a = snap(f, V3(0.012, 0.042, -0.11), 0.002);
-    const b = snap(f, V3(0.04, 0.058, -0.1), 0.0025);
-    const c = snap(f, V3(0.07, 0.063, -0.07), 0.001);
-    const browF = mirror(blend(0.006, cap(a.x, a.y, a.z, b.x, b.y, b.z, 0.0082, 0.0078), cap(b.x, b.y, b.z, c.x, c.y, c.z, 0.0078, 0.0042)));
+    const a = snap(f, V3(0.011, 0.034, -0.112), 0.003);
+    const b = snap(f, V3(0.04, 0.056, -0.1), 0.0035);
+    const c = snap(f, V3(0.072, 0.068, -0.068), 0.0015);
+    const browF = mirror(blend(0.006, cap(a.x, a.y, a.z, b.x, b.y, b.z, 0.0105, 0.0098), cap(b.x, b.y, b.z, c.x, c.y, c.z, 0.0098, 0.005)));
     const cb = new THREE.Color(COL.brow);
     const cb2 = new THREE.Color(COL.hairDeep);
     P.add(sculpt(browF, [-0.085, 0.02, -0.125, 0.085, 0.085, -0.055], 0.0028, { color: (_x, _y, _z, n, out) => void out.copy(cb2).lerp(cb, ss(-0.2, 0.7, n.y)), cull: f, cullEps: 0.001 }), M.fur);
@@ -219,6 +219,8 @@ export function buildHead(head: THREE.Group, M: BaliMats): HeadRig {
       const lash = new THREE.TorusGeometry(R * 1.075, upper ? 0.003 : 0.002, 5, 22, Math.PI).rotateX(-Math.PI / 2);
       P.add(paint(lash, 0x1c0e07), M.lip);
       tris2 += P.build(lg);
+      lg.rotation.order = 'ZXY';
+      if (upper) lg.rotation.z = sx * 0.3; // Lid innen tiefer: entschlossener Blick
       lg.rotation.x = upper ? LID.upOpen : LID.lowOpen;
       return lg;
     };
