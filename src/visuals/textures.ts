@@ -183,10 +183,11 @@ function ringlets(g: CanvasRenderingContext2D, w: number, h: number, groove: str
     g.beginPath();
     for (let k = 0; k <= 14; k++) {
       const u = k / 14;
-      const a = a0 + dir * turn * u;
-      const r = R * (1 - 0.62 * u);
-      const x = cx + Math.cos(a) * r + off;
-      const y = cy + Math.sin(a) * r + off;
+      // gekräuselte kurze Strähne statt Spirale: läuft in Richtung a0 und schlängelt quer dazu
+      const l = (u - 0.5) * R * 2.6;
+      const s = Math.sin(u * turn * 1.5) * R * 0.34 * dir;
+      const x = cx + Math.cos(a0) * l - Math.sin(a0) * s + off;
+      const y = cy + Math.sin(a0) * l + Math.cos(a0) * s + off;
       if (k === 0) g.moveTo(x, y);
       else g.lineTo(x, y);
     }

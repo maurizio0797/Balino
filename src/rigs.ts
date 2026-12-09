@@ -954,34 +954,53 @@ function buildBali(): VisualRig {
     g.computeVertexNormals();
     return g;
   };
-  // Schnecken-Locke: flach aufgerollte Strähne, Mitte leicht erhöht, liegt mit +y nach außen auf dem Fell
-  class Snail extends THREE.Curve<THREE.Vector3> {
+  // Haarsträhne: kurze, eng gekräuselte Strähne. Wächst schräg aus dem Fell (+y = nach außen) und kringelt sich
+  // um ihre eigene Achse; u = 0 ist die Spitze, u = 1 der Ansatz im Fell.
+  class Wisp extends THREE.Curve<THREE.Vector3> {
+    private readonly ax = new THREE.Vector3();
+    private readonly p1 = new THREE.Vector3();
+    private readonly p2 = new THREE.Vector3();
     constructor(
+      az: number,
+      tilt: number,
       private readonly turns: number,
-      private readonly dir: number,
+      private readonly ph: number,
+      private readonly len: number,
     ) {
       super();
+      this.ax.set(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az));
+      this.p1.set(-Math.sin(az), 0, Math.cos(az));
+      this.p2.crossVectors(this.ax, this.p1);
     }
     override getPoint(u: number, target = new THREE.Vector3()): THREE.Vector3 {
-      const a = u * this.turns * TAU * this.dir;
-      const r = 0.1 + 0.8 * u;
-      return target.set(Math.cos(a) * r, 0.42 * Math.pow(1 - u, 1.4) - 0.3 * u * u * u, Math.sin(a) * r);
+      const s = 1 - u;
+      const a = s * this.turns * TAU + this.ph;
+      const amp = 0.3 * (0.5 + 0.5 * s);
+      return target
+        .set(0, -0.3, 0)
+        .addScaledVector(this.ax, s * this.len)
+        .addScaledVector(this.p1, Math.cos(a) * amp)
+        .addScaledVector(this.p2, Math.sin(a) * amp * 0.7);
     }
   }
-  const SNAILS = [
-    [1.9, 1],
-    [2.3, -1],
-    [2.1, 1],
-    [1.8, -1],
-  ];
-  const snailGeos = SNAILS.map(([tn, dr]) => {
-    const c = new Snail(tn, dr);
-    return taperTube(new THREE.TubeGeometry(c, 22, 0.8 / tn / 2 + 0.03, 4, false), c, 22, 4);
-  });
-  const snailLite = SNAILS.map(([tn, dr]) => {
-    const c = new Snail(tn, dr);
-    return taperTube(new THREE.TubeGeometry(c, 10, 0.8 / tn / 2 + 0.05, 3, false), c, 10, 3);
-  });
+  /** Büschel aus `count` Strähnen, die in verschiedene Richtungen aus einem Punkt wachsen. */
+  const mkWisps = (v: number, seg: number, rad: number, thick: number, count: number): THREE.BufferGeometry => {
+    const rnd01 = (n: number): number => {
+      const h = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return h - Math.floor(h);
+    };
+    const parts: THREE.BufferGeometry[] = [];
+    for (let k = 0; k < count; k++) {
+      const s = v * 13.7 + k * 5.1;
+      const c = new Wisp((k * TAU) / count + rnd01(s) * 1.1, 0.85 + rnd01(s + 1) * 0.5, 1.5 + rnd01(s + 2) * 0.6, rnd01(s + 3) * TAU, 1.45 + rnd01(s + 4) * 0.5);
+      parts.push(taperTube(new THREE.TubeGeometry(c, seg, thick, rad, false), c, seg, rad));
+    }
+    const g = mergeGeometries(parts);
+    if (!g) throw new Error('rigs: Strähnen-Merge fehlgeschlagen');
+    return g;
+  };
+  const snailGeos = [0, 1, 2, 3, 4, 5].map((v) => mkWisps(v, 12, 3, 0.11, 4));
+  const snailLite = [0, 1, 2, 3, 4, 5].map((v) => mkWisps(v, 5, 3, 0.15, 2)); // Fern-Stufe: zwei dickere Strähnen
   // lange Korkenzieher-Strähne (hängt an den Ohren herab): Radius 1, y von +4.5 (Ansatz) bis -4.5 (Spitze)
   class Cork extends THREE.Curve<THREE.Vector3> {
     constructor(private readonly turns: number) {
@@ -1062,7 +1081,7 @@ function buildBali(): VisualRig {
     _ce.setFromQuaternion(_cq.multiply(_cq2));
     const uvKeep = b.furUv;
     b.furUv = 0; // eigene UVs der Röhre behalten (Strähnen laufen die Locke entlang)
-    b.addLod(snailGeos[n % 4], snailLite[n % 4], hair, x, y, z, r, r * 1.15, r, _ce.x, _ce.y, _ce.z, tint);
+    b.addLod(snailGeos[n % 6], snailLite[n % 6], hair, x, y, z, r, r, r, _ce.x, _ce.y, _ce.z, tint);
     b.furUv = uvKeep;
   };
   /** Lange Korkenzieher-Strähne von (x, y, z) senkrecht nach unten. */
@@ -1075,9 +1094,9 @@ function buildBali(): VisualRig {
   };
   /** Locke als Büschel: dunkler Kern + aufliegende Schnecken-Locke. */
   const lock = (x: number, y: number, z: number, r: number, nx: number, ny: number, nz: number, tone: number): void => {
-    curl(x, y, z, r * 0.9, TONES[Math.max(0, tone - 2)]);
+    curl(x, y, z, r * 0.98, TONES[Math.max(0, tone - 1)]);
     const l = Math.hypot(nx, ny, nz) || 1;
-    snail(x + (nx / l) * r * 0.5, y + (ny / l) * r * 0.5, z + (nz / l) * r * 0.5, r * 1.02, nx, ny, nz, TONES[Math.min(TONES.length - 1, tone + 1)]);
+    snail(x + (nx / l) * r * 0.45, y + (ny / l) * r * 0.45, z + (nz / l) * r * 0.45, r * 1.3, nx, ny, nz, TONES[Math.min(TONES.length - 1, tone + 1)]);
   };
   /**
    * Lockenfell: viele kleine, unterschiedlich große Locken dicht auf einem Ellipsoid verteilt

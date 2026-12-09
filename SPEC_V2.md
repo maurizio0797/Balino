@@ -125,7 +125,7 @@ Aufrecht laufender Zwergpudel in rot-goldener Rüstung (zwei Beine, zwei Arme). 
 
 | Teil | Aufbau |
 |---|---|
-| Kopf | Schädel + Spiral-Locken (dunkler Kern, aufgerollte Strähne mit Strähnen-Textur) in Apricot-/Karamell-/Goldtönen, Schopf als eigene Gruppe, Stirn frei |
+| Kopf | Schädel + krauses Pudelhaar (dunkler Kern, darauf Büschel aus je vier gekräuselten Strähnen mit Verlauf vom Ansatz zur Spitze) in Apricot-/Karamell-/Goldtönen, Schopf als eigene Gruppe, Stirn frei |
 | Gesicht | kurzes Fell aus vielen einzelnen Büscheln (dunkler Ansatz, helle Spitze, von der Nase weg gekämmt), Schnauze aus Nasenrücken, zwei Polstern und Kinn, Nase aus Leder mit Noppen, Flügeln, Nasenlöchern und Rinne, Mundlinie als Lächeln, Schnurrhaare, große Augen mit Iris-Textur und zwei Glanzpunkten, Lider zum Blinzeln |
 | Ohren | 2 lockige Hängeohren in je drei Gliedern (Ansatz, Mitte, Spitze) mit langen Korkenzieher-Strähnen; Ansatz mit Feder-Dämpfer (`k ≈ 90`, `d ≈ 9`), Mitte und Spitze weicher -> schwingen nach |
 | Körper | Becken + Brustkorb (drehen gegeneinander), Brust-Emblem Pfote + Blitz |
@@ -137,7 +137,7 @@ Aufrecht laufender Zwergpudel in rot-goldener Rüstung (zwei Beine, zwei Arme). 
 
 `setSuit` tauscht nur Farben geteilter Materialien (Haupt, Akzent, Emblem, Trail). Keine neuen Meshes.
 
-Detailstufen: Locken liegen je Knochen in einem `THREE.LOD`. Unter 5 m Kamera-Abstand (Menü, Shop) volle Stufe, darüber (Lauf) sparsame Stufe. Ganze Figur: rund 315.000 bzw. 205.000 Dreiecke.
+Detailstufen: Locken liegen je Knochen in einem `THREE.LOD`. Unter 5 m Kamera-Abstand (Menü, Shop) volle Stufe, darüber (Lauf) sparsame Stufe. Ganze Figur: rund 392.000 bzw. 205.000 Dreiecke.
 
 ### Bali – Zustände
 | State | Bewegung |
