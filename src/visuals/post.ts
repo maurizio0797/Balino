@@ -79,13 +79,12 @@ export interface Post {
 }
 
 /** @param allow false: Nachbearbeitung von vornherein aus (Grafik-Stufe, siehe main.ts) */
-export function createPost(renderer: THREE.WebGLRenderer, allow = true): Post {
+export function createPost(renderer: THREE.WebGLRenderer, allow = true, msaa = true): Post {
   const gl2 = renderer.capabilities.isWebGL2 !== false;
   let ok = gl2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
   if (!allow) ok = false;
-  // Handys: kein Multisampling auf Float-Zielen (auf vielen Mobil-Chips nicht darstellbar)
-  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const SAMPLES = coarse ? 0 : 4;
+  // Kantenglättung im Bild-Ziel; msaa = false ist die Ausweich-Stufe für Treiber, die das nicht können
+  const SAMPLES = msaa ? 4 : 0;
   const rt = (samples: number): THREE.WebGLRenderTarget =>
     new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Math.max(0, samples), depthBuffer: samples >= 0, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const main = rt(SAMPLES);

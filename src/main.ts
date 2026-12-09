@@ -132,13 +132,13 @@ document.addEventListener('contextmenu', block);
 // ---- Renderer ----
 // Grafik-Stufe (Selbstheilung): Verliert das Gerät den Grafik-Kontext oder kommt beim Start kein Bild,
 // startet das Spiel automatisch eine Stufe sparsamer neu, bis es läuft.
-// 0 = alles · 1 = Nachbearbeitung, keine Schatten · 2 = Schatten, keine Nachbearbeitung · 3 = weder noch
-// 4 = zusätzlich ohne Kantenglättung, DPR 1
+// 0 = alles · 1 = wie 0, Nachbearbeitung ohne Kantenglättung · 2 = wie 1, keine Schatten
+// 3 = Schatten, keine Nachbearbeitung · 4 = weder noch · 5 = zusätzlich ohne Kantenglättung, DPR 1
 // (Schatten laufen über eine eigene Silhouetten-Textur statt Shadow-Maps: deren Tiefen-Texturen
 // lassen manche Mobil-Treiber abstürzen, z. B. Pixel 10 Pro.)
-const GFX_KEY = 'balirun.gfx4';
-const GFX_MAX = 4;
-const GFX_BOOT = 'balirun.gfx4.boot';
+const GFX_KEY = 'balirun.gfx5';
+const GFX_MAX = 5;
+const GFX_BOOT = 'balirun.gfx5.boot';
 const lsGet = (k: string): string | null => {
   try {
     return localStorage.getItem(k);
@@ -159,8 +159,8 @@ let gfx = Math.max(0, Math.min(GFX_MAX, Math.max(hashGfx, parseInt(lsGet(GFX_KEY
 if (lsGet(GFX_BOOT) === 'pending' && gfx < GFX_MAX) gfx++; // letzter Start kam nie bis zum Bild
 lsSet(GFX_KEY, String(gfx));
 lsSet(GFX_BOOT, 'pending');
-const GFX_POST = gfx <= 1;
-const GFX_SHADOW = gfx === 0 || gfx === 2;
+const GFX_POST = gfx <= 2;
+const GFX_SHADOW = gfx <= 1 || gfx === 3;
 const DPR_CAP = gfx >= GFX_MAX ? 1 : CFG.DPR_MAX;
 
 const renderer = new THREE.WebGLRenderer({ antialias: gfx < GFX_MAX, alpha: true, powerPreference: 'high-performance' });
@@ -176,7 +176,7 @@ renderer.setClearColor(0x000000, 0);
 setComicDpr(renderer.getPixelRatio());
 initTextures(renderer.capabilities.getMaxAnisotropy());
 frame.prepend(renderer.domElement);
-const post = createPost(renderer, GFX_POST);
+const post = createPost(renderer, GFX_POST, gfx === 0);
 // Diagnose-Zeile (klein, unten links): Grafik-Stufe + Grafik-Chip
 {
   const gl = renderer.getContext();
