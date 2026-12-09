@@ -125,15 +125,15 @@ function rampClip(o: Obstacle, p: Player): boolean {
 // =====================================================================
 // Verfolger (SPEC §9)
 // =====================================================================
-const GAP_START = 2.2;
+const GAP_START = 1.6;
 const GAP_AWAY = 9;
-const GAP_DANGER = 1.8;
+const GAP_DANGER = 1.3;
 const GAP_CATCH = 0.6;
 const START_DUR = 2.5;
 const DANGER_IN = 0.25;
 const DANGER_OUT = 1.0;
 const CATCH_DUR = 0.3;
-const VISIBLE_GAP = 6; // weiter weg = hinter der Kamera (z 6.5) -> ausblenden
+const VISIBLE_GAP = 3.6; // weiter weg = hinter der Kamera (z 4.1) -> ausblenden
 // Seitlicher Versatz, damit der 2.1-m-Verfolger Bali im Kamerabild nicht verdeckt
 const SIDE_OFFSET = 1.15;
 const SIDE_OFFSET_CATCH = 0.55;
@@ -276,7 +276,7 @@ export function updateChaser(dt: number, p: Player): void {
 
   if (!rig) return;
   const r = rig.root;
-  r.visible = mode !== 'idle' && gap < VISIBLE_GAP;
+  r.visible = mode === 'lurk' || (mode !== 'idle' && gap < VISIBLE_GAP); // im Menü lauert er weiter hinten, bleibt aber sichtbar
 
   // Seite wählen: Richtung Fahrbahnmitte (Spur +1 -> links, sonst rechts)
   if (mode === 'lurk') side = -1;

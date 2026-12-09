@@ -105,15 +105,17 @@ export const CFG = {
   BOOST_GRACE_T: 1.0, // Schonzeit nach Boost-Ende (Abweichung, siehe Task-5-Bericht)
   SHAKE_SMASH: 0.12,
 
-  CAM_POS: { x: 0, y: 3.4, z: 6.5 },
-  CAM_LOOK: { x: 0, y: 1.2, z: -8 },
+  // Hauptkamera: näher und etwas steiler -> Bali füllt rund ein Fünftel der Bildhöhe, Füße bei ~83 %,
+  // und direkt vor ihm bleibt mehr Straße sichtbar als mit der alten, flacheren Kamera.
+  CAM_POS: { x: 0, y: 2.75, z: 4.1 },
+  CAM_LOOK: { x: 0, y: 0, z: -8 },
   CAM_X_FOLLOW: 0.65,
   CAM_Y_FOLLOW: 0.25,
   CAM_GROUND_FOLLOW: 0.7, // Anteil Bodenhöhe (Rampe/Zugdach), Task 8
   CAM_DAMP: 10,
-  FOV_BASE: 62,
-  FOV_MAX: 72,
-  FOV_BOOST: 8,
+  FOV_BASE: 60,
+  FOV_MAX: 67,
+  FOV_BOOST: 6,
   // Kamera-States (SPEC_V2 §8, Task 10)
   CAM_MENU_POS: { x: 1.2, y: 0.5, z: -3.35 }, // tiefe Hero-Perspektive
   CAM_MENU_LOOK: { x: -0.32, y: 0.86, z: 0.5 },

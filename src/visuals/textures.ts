@@ -586,6 +586,44 @@ export function capeTexture(): THREE.CanvasTexture {
   return t;
 }
 
+/**
+ * Balis Cape: `body` = Stoff (hell, weiche Längsfalten; Saum und Kanten ausgespart),
+ * `hem` = Leuchtmaske für den Goldsaum. Canvas oben = Ansatz am Kragen, unten = Saum.
+ */
+export function capeClothTexture(kind: 'body' | 'hem'): THREE.CanvasTexture {
+  const t = make('capeCloth-' + kind, 128, 128, kind === 'body', (g, w, h) => {
+    const hem = h * 0.1;
+    const edge = w * 0.045;
+    if (kind === 'body') {
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, '#d9d2d2');
+      gr.addColorStop(1, '#ffffff');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+      // weiche Längsfalten
+      for (let k = 0; k < 4; k++) {
+        const x = w * (0.2 + k * 0.2);
+        const f = g.createLinearGradient(x - 9, 0, x + 9, 0);
+        f.addColorStop(0, 'rgba(0,0,0,0)');
+        f.addColorStop(0.5, 'rgba(0,0,0,0.14)');
+        f.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = f;
+        g.fillRect(x - 9, h * 0.08, 18, h);
+      }
+      g.fillStyle = '#000';
+    } else {
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#fff';
+    }
+    g.fillRect(0, h - hem, w, hem);
+    g.fillRect(0, 0, edge, h);
+    g.fillRect(w - edge, 0, edge, h);
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
 /** Weicher Kontakt-Schatten: 'round' unter Figuren, 'box' unter langen Hindernissen (Zug). */
 export function shadowTexture(kind: 'round' | 'box'): THREE.CanvasTexture {
   const t = make('shadow-' + kind, 64, 64, false, (g, w, h) => {
