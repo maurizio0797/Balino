@@ -174,6 +174,37 @@ function install(mat: THREE.Material): void {
       sh.fragmentShader =
         'uniform sampler2D uGsMap;\nuniform float uGsStrength;\nvarying vec3 vGs;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', GS_FRAG);
     }
+    const fs = u.furShell as { layer: { value: number }; len: { value: number } } | undefined;
+    if (fs) {
+      // Haar-Schicht: entlang der Normalen aufgeblasen, Haar-Zellen aus der Ruhe-Position ausgestanzt
+      sh.uniforms.uFurLayer = fs.layer;
+      sh.uniforms.uFurLen = fs.len;
+      sh.vertexShader =
+        'uniform float uFurLayer;\nuniform float uFurLen;\nvarying vec3 vFurP;\n' +
+        sh.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvFurP = position;\n' +
+            'transformed += objectNormal * (uFurLen * uFurLayer);\n' +
+            // Locken-Schwung: Spitzen kippen seitlich weg und hängen leicht nach unten
+            'transformed += vec3(sin(position.y * 55.0 + position.z * 31.0), -0.55, cos(position.x * 55.0 + position.y * 27.0)) * (uFurLen * 0.55 * uFurLayer * uFurLayer);',
+        );
+      sh.fragmentShader =
+        'uniform float uFurLayer;\nvarying vec3 vFurP;\n' +
+        sh.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            /* glsl */ `#include <map_fragment>
+{
+  vec3 fp = vFurP * 150.0;
+  vec3 fc = floor(fp);
+  float fh = fract(sin(dot(fc, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float fd = length(fract(fp) - 0.5);
+  // Haar wird zur Spitze dünner; kürzere Haare enden früher
+  if (fd > 0.62 * (1.0 - uFurLayer * 0.78) || fh * 0.75 + 0.25 < uFurLayer) discard;
+  diffuseColor.rgb *= 0.62 + 0.5 * uFurLayer + (fh - 0.5) * 0.16;
+}`,
+          );
+    }
     const c = u.comic as ComicData | undefined;
     if (c) {
       sh.uniforms.uRim = c.rim;
@@ -187,7 +218,7 @@ function install(mat: THREE.Material): void {
       sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace('#include <opaque_fragment>', FRAG_BODY);
     }
   };
-  mat.customProgramCacheKey = () => (u.curved ? 'curve' + u.curveMax + 'p' + (u.push ?? 0) : 'flat') + (u.comic ? '|comic' : '') + (u.gshadow ? '|gs' : '');
+  mat.customProgramCacheKey = () => (u.curved ? 'curve' + u.curveMax + 'p' + (u.push ?? 0) : 'flat') + (u.comic ? '|comic' : '') + (u.gshadow ? '|gs' : '') + (u.furShell ? '|fur' : '');
   mat.needsUpdate = true;
 }
 
@@ -238,6 +269,13 @@ export function applyComic<T extends THREE.MeshToonMaterial>(mat: T, o: ComicOpt
   c.gloss.value = o.gloss ?? 30;
   c.fuzz.value.set(o.fuzz ?? 0).multiplyScalar(o.fuzz ? (o.fuzzStrength ?? 0.4) : 0);
   c.shade.value.set(o.shade ?? 0xffffff);
+  return mat;
+}
+
+/** Macht aus einem Material eine Haar-Schicht (layer 0..1 = Wurzel..Spitze, len = Haarlänge in m). */
+export function applyFurShell<T extends THREE.Material>(mat: T, layer: number, len: number): T {
+  mat.userData.furShell = { layer: { value: layer }, len: { value: len } };
+  install(mat);
   return mat;
 }
 

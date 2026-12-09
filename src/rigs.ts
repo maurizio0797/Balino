@@ -5,7 +5,7 @@ import { CFG, type RigState } from './config';
 import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
-import { CURVE, RIM, applyComic, applyCurve, comicGradient, pushBack } from './visuals/comicMaterial';
+import { CURVE, RIM, applyComic, applyCurve, applyFurShell, comicGradient, pushBack } from './visuals/comicMaterial';
 import { armorTexture, capeTexture, facadeTexture, furBumpTexture, furTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
 
 export { CURVE, applyCurve };
@@ -395,7 +395,7 @@ function organic(): Organic {
   const curls: THREE.BufferGeometry[] = [];
   for (let v = 0; v < 3; v++) {
     // glatt verschmolzene Kugel (weiche Normalen) mit sanften Beulen -> plüschige Locke statt kantigem Stein
-    const raw = new THREE.IcosahedronGeometry(1, 2);
+    const raw = new THREE.IcosahedronGeometry(1, 1);
     raw.deleteAttribute('normal');
     raw.deleteAttribute('uv');
     const g = mergeVertices(raw, 1e-4);
@@ -409,8 +409,8 @@ function organic(): Organic {
       uv[i * 2 + 1] = Math.asin(clamp(y0, -1, 1)) / Math.PI + 0.5;
       const k =
         1 +
-        0.11 * Math.sin(x0 * 3.1 + v * 1.7) * Math.sin(y0 * 2.7 - v) * Math.sin(z0 * 3.3 + v * 2.3) +
-        0.07 * Math.sin(x0 * 6.3 + y0 * 5.1 + z0 * 5.7 + v * 4) +
+        0.08 * Math.sin(x0 * 3.1 + v * 1.7) * Math.sin(y0 * 2.7 - v) * Math.sin(z0 * 3.3 + v * 2.3) +
+        0.03 * Math.sin(x0 * 6.3 + y0 * 5.1 + z0 * 5.7 + v * 4) +
         (hash(x0 + v * 3.1, y0 - v * 1.7, z0 + v) - 0.5) * 0.05;
       p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * (v === 2 ? 0.86 : 1), p.getZ(i) * k);
     }
@@ -680,7 +680,6 @@ function buildBali(): VisualRig {
   const sh = shared();
   const org = organic();
   const C = CFG.COLORS;
-  const MUZZLE = 0xe8ac72; // hellere Schnauze
   const BEARD = 0xf0c08e; // Bart-Flausch
   const BROW = 0x7a3d14;
   const F1 = C.furMid;
@@ -690,10 +689,17 @@ function buildBali(): VisualRig {
 
   // Materialien: Anzug-Materialien werden von setSuit umgefärbt (eine Bali-Instanz)
   const rim = { rim: RIM.bali, rimStrength: 0.34, rimEdge: 0.7, soft: true, shade: 0xe6b8a8 }; // warmes Konturlicht
-  const fur = applyComic(
-    new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: furTexture(), bumpMap: furBumpTexture(), bumpScale: 1.1 }),
-    { ...rim, rimStrength: 0.3, fuzz: 0xffc98a, fuzzStrength: 0.5, shade: 0xe0a488 },
-  );
+  const furOpts = { ...rim, rimStrength: 0.22, fuzz: 0xffc98a, fuzzStrength: 0.35, shade: 0xd89a7c };
+  const mkFur = (): THREE.MeshToonMaterial =>
+    applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: furTexture(), bumpMap: furBumpTexture(), bumpScale: 0.8 }), furOpts);
+  const fur = mkFur();
+  // Haar-Schichten über dem Fell: viele feine Haare statt glatter Kugeln
+  const FUR_LAYERS = 7;
+  const FUR_LEN = 0.03;
+  const furShells: THREE.MeshToonMaterial[] = [];
+  for (let i = 1; i <= FUR_LAYERS; i++) furShells.push(applyFurShell(mkFur(), i / FUR_LAYERS, FUR_LEN));
+  // Gesicht: kurzes, glattes Fell (ohne Haar-Schichten) -> Augen, Schnauze und Maul bleiben klar lesbar
+  const face = applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true }), { ...rim, rimStrength: 0.15, shade: 0xe0a488 });
   const iris = new THREE.MeshToonMaterial({ color: 0xb8681f });
   const arcMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const haloMat = new THREE.SpriteMaterial({ color: 0xffc93c, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -874,17 +880,17 @@ function buildBali(): VisualRig {
   curl(0, 0.165, 0.0, 0.105, F3, 0); // Haarknoten
   curl(-0.075, 0.14, 0.055, 0.082, F1, 1);
   curl(0.08, 0.135, 0.045, 0.086, F1, 2);
-  curl(0, 0.13, -0.075, 0.07, F3, 2);
-  curl(-0.052, 0.128, -0.1, 0.044, F3, 1); // Stirnlocken
-  curl(0.05, 0.124, -0.096, 0.046, F1, 0);
+  curl(0, 0.158, -0.06, 0.066, F3, 2);
+  curl(-0.055, 0.15, -0.075, 0.046, F3, 1); // Stirnlocken
+  curl(0.052, 0.148, -0.072, 0.048, F1, 0);
   curl(0, 0.11, 0.115, 0.088, F2, 1);
   curl(-0.105, 0.072, -0.015, 0.06, F3, 2);
   curl(0.105, 0.076, -0.025, 0.062, F1, 0);
   curl(-0.092, 0.03, 0.11, 0.086, F2, 0); // Hinterkopf
   curl(0.092, 0.022, 0.105, 0.082, F2, 2);
   curl(0, -0.02, 0.152, 0.08, F2, 1);
-  curl(-0.118, -0.05, -0.05, 0.07, F1, 1); // Wangen
-  curl(0.118, -0.055, -0.05, 0.068, F1, 2);
+  curl(-0.132, -0.05, -0.005, 0.066, F1, 1); // Wangen
+  curl(0.132, -0.055, -0.005, 0.064, F1, 2);
   // zweite Lage kleiner Locken: füllt Lücken, macht das Fell dichter und fransiger
   for (let k = 0; k < 22; k++) {
     const u = (k * 0.618034) % 1;
@@ -892,36 +898,44 @@ function buildBali(): VisualRig {
     const th = u * TAU;
     const ph = Math.acos(1 - 1.25 * v); // Oberkopf bis knapp unter den Äquator
     const zz = Math.sin(ph) * Math.sin(th);
-    if (zz < -0.45 && Math.cos(ph) < 0.55) continue; // Gesicht frei lassen
+    if (zz < -0.2 && Math.cos(ph) < 0.8) continue; // Gesicht frei lassen
     curl(Math.sin(ph) * Math.cos(th) * 0.172, Math.cos(ph) * 0.178 + 0.012, zz * 0.19 + 0.012, 0.03 + ((k * 7) % 5) * 0.004, [F1, F3, F2][k % 3], k);
   }
-  // Runde Pudelschnauze + hellerer Bart-Flausch
-  b.add(sh.sphere, fur, 0, -0.05, -0.172, 0.076, 0.066, 0.116, 0, 0, 0, true, MUZZLE);
-  curl(-0.046, -0.098, -0.188, 0.046, BEARD, 0);
-  curl(0.046, -0.098, -0.188, 0.046, BEARD, 1);
-  curl(0, -0.116, -0.148, 0.05, BEARD, 2);
-  curl(0, -0.088, -0.236, 0.034, BEARD, 1);
   b.soft = false;
-  b.add(sh.sphere, black, 0, -0.024, -0.286, 0.04, 0.032, 0.032, 0, 0, 0, false); // glänzende Nase
-  b.add(sh.sphere, glint, 0.013, -0.01, -0.312, 0.01, 0.009, 0.009, 0, 0, 0, false);
-  // Maul: Lächeln, Zunge, Schnurrhaar-Punkte
-  b.add(sh.sphere, pink, 0, -0.1, -0.262, 0.02, 0.011, 0.03, 0.3, 0, 0, false);
-  limb(b, org.cap, black, 0, -0.056, -0.287, 0, -0.082, -0.282, 0.005, false);
+  // Helle Gesichtsmaske aus kurzem Fell: darauf sitzen Augen und Schnauze frei und klar
+  const FACE = 0xf0c493;
+  const SNOUT = 0xf7d9b4;
+  b.add(sh.sphere, face, 0, 0.012, -0.07, 0.132, 0.118, 0.112, 0, 0, 0, true, FACE);
+  b.add(sh.sphere, face, 0, -0.052, -0.178, 0.08, 0.068, 0.118, 0, 0, 0, true, SNOUT); // Schnauze
+  for (const sx of [-1, 1]) b.add(sh.sphere, face, sx * 0.04, -0.058, -0.235, 0.05, 0.044, 0.055, 0, 0, 0, false, SNOUT); // Lefzen
+  b.soft = true;
+  curl(-0.06, -0.112, -0.17, 0.04, BEARD, 0); // Bart unter dem Kinn
+  curl(0.06, -0.112, -0.17, 0.04, BEARD, 1);
+  curl(0, -0.126, -0.15, 0.046, BEARD, 2);
+  b.soft = false;
+  b.add(sh.sphere, black, 0, -0.022, -0.292, 0.046, 0.036, 0.034, 0, 0, 0, false); // große, glänzende Nase
+  b.add(sh.sphere, glint, 0.014, -0.006, -0.32, 0.012, 0.009, 0.008, 0, 0, 0, false);
+  // Maul: klare Linie von der Nase, breites Lächeln, Zunge
+  limb(b, org.cap, black, 0, -0.056, -0.293, 0, -0.084, -0.288, 0.006, false);
+  b.add(sh.sphere, pink, 0, -0.104, -0.262, 0.024, 0.012, 0.034, 0.3, 0, 0, false);
   for (const sx of [-1, 1]) {
-    limb(b, org.cap, black, 0, -0.084, -0.282, sx * 0.04, -0.074, -0.262, 0.006, false);
-    for (let k = 0; k < 3; k++) b.add(sh.sphere, black, sx * (0.036 + (k % 2) * 0.016), -0.04 - k * 0.012, -0.276 + (k % 2) * 0.012, 0.005, 0.005, 0.004, 0, 0, 0, false);
+    limb(b, org.cap, black, 0, -0.086, -0.288, sx * 0.034, -0.09, -0.272, 0.006, false);
+    limb(b, org.cap, black, sx * 0.034, -0.09, -0.272, sx * 0.062, -0.074, -0.236, 0.006, false);
+    for (let k = 0; k < 3; k++) b.add(sh.sphere, black, sx * (0.04 + (k % 2) * 0.016), -0.036 - k * 0.012, -0.282 + (k % 2) * 0.016, 0.005, 0.005, 0.004, 0, 0, 0, false);
   }
   for (const sx of [-1, 1]) {
-    // große, runde Augen: Augenweiß, bernsteinfarbene Iris, Pupille, 2 Glanzpunkte, freundliche Braue
-    const ex = sx * 0.07;
-    const ey = 0.03;
-    const ez = -0.13;
-    b.add(sh.sphere, white, ex, ey, ez, 0.05, 0.055, 0.03, 0, 0, 0, false);
-    b.add(sh.sphere, iris, ex - sx * 0.004, ey + 0.002, ez - 0.011, 0.039, 0.045, 0.026, 0, 0, 0, false);
-    b.add(sh.sphere, black, ex - sx * 0.005, ey + 0.002, ez - 0.022, 0.023, 0.029, 0.02, 0, 0, 0, false);
-    b.add(sh.sphere, glint, ex + 0.011, ey + 0.02, ez - 0.039, 0.012, 0.012, 0.007, 0, 0, 0, false);
-    b.add(sh.sphere, glint, ex - 0.012, ey - 0.012, ez - 0.039, 0.006, 0.006, 0.004, 0, 0, 0, false);
-    limb(b, org.cap, fur, sx * 0.036, 0.104, -0.15, sx * 0.104, 0.11, -0.128, 0.011, false, BROW);
+    // große, runde Augen mit dunklem Rand: Augenweiß, bernsteinfarbene Iris, Pupille, 2 Glanzpunkte
+    const ex = sx * 0.066;
+    const ey = 0.034;
+    const ez = -0.15;
+    b.add(sh.sphere, black, ex, ey, ez + 0.006, 0.063, 0.068, 0.03, 0, 0, 0, false); // Lidrand
+    b.add(sh.sphere, white, ex, ey, ez, 0.056, 0.061, 0.032, 0, 0, 0, false);
+    b.add(sh.sphere, iris, ex - sx * 0.006, ey, ez - 0.012, 0.043, 0.049, 0.027, 0, 0, 0, false);
+    b.add(sh.sphere, black, ex - sx * 0.007, ey, ez - 0.023, 0.026, 0.032, 0.021, 0, 0, 0, false);
+    b.add(sh.sphere, glint, ex + 0.012, ey + 0.022, ez - 0.041, 0.014, 0.014, 0.007, 0, 0, 0, false);
+    b.add(sh.sphere, glint, ex - 0.014, ey - 0.014, ez - 0.041, 0.007, 0.007, 0.004, 0, 0, 0, false);
+    // kräftige, freundliche Braue auf dem hellen Gesicht
+    limb(b, org.cap, face, sx * 0.03, 0.126, -0.164, sx * 0.108, 0.114, -0.136, 0.012, false, BROW);
   }
   b.build(head);
 
@@ -1374,6 +1388,16 @@ function buildBali(): VisualRig {
     auraMat.color.setHex(look.trail);
   }
   setSuit('classic');
+
+  // Haar-Schichten an jedes Fell-Mesh hängen (gleiche Geometrie, nur das Material unterscheidet sich)
+  const furMeshes: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.material === fur) furMeshes.push(m);
+  });
+  for (const m of furMeshes) {
+    for (const sm of furShells) (m.parent as THREE.Object3D).add(new THREE.Mesh(m.geometry, sm));
+  }
 
   return { root, update, setSuit };
 }
