@@ -2695,10 +2695,10 @@ function buildCoin(): THREE.Object3D {
 // ---- Power-Ups (Task 9): 4 Modelle, je Form + Farbe klar unterscheidbar ----
 // Toon + Outline über PartBuilder (geteilte Materialien, Vertex-Farben) -> je Modell 2–3 Draw-Calls.
 export const POWER_COLORS: Record<PowerId, number> = {
-  boost: 0xff6a1a, // Rakete orange-rot
-  magnet: 0xef233c, // Hufeisen rot
-  shield: 0x22d3ee, // Wappen cyan
-  double: 0xd946ef, // Doppel-Münze magenta
+  boost: 0xd9482b, // Chili rot
+  magnet: 0x3f74b8, // Hufeisen blau
+  shield: 0x45b8b0, // Stadtwappen petrol-cyan
+  double: 0x9a5fb8, // Doppel-Blitz violett
 };
 const PU_OW = 0.03;
 
@@ -2724,60 +2724,66 @@ function buildPowerup(kind: PowerId): THREE.Object3D {
   const col = POWER_COLORS[kind];
 
   if (kind === 'boost') {
-    // Rakete: Rumpf, Spitze, 3 Flossen, Bullauge, Flamme
-    b.add('toon', col, sh.cyl, 0, 0, 0, 0.17, 0.5, 0.17, 0, 0, 0, true);
-    b.add('toon', 0xffd166, sh.cone, 0, 0.37, 0, 0.17, 0.24, 0.17, 0, 0, 0, true);
-    b.add('toon', 0xb3161c, sh.cyl, 0, -0.26, 0, 0.19, 0.06, 0.19, 0, 0, 0, true);
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * TAU;
-      b.add('toon', 0xd7261e, sh.box, Math.sin(a) * 0.2, -0.2, Math.cos(a) * 0.2, 0.04, 0.22, 0.14, 0, a, 0, true);
+    // Feurige Chili vom Markt: gebogene Schote, grüner Stiel, kleine Flamme an der Spitze = Tempo
+    const prof: THREE.Vector2[] = [];
+    for (let i = 0; i <= 10; i++) {
+      const u = i / 10; // 0 Spitze .. 1 Schulter
+      prof.push(new THREE.Vector2(0.012 + 0.17 * Math.pow(Math.sin(Math.min(1, u * 1.08) * Math.PI * 0.5), 0.75) * (u > 0.9 ? 1 - (u - 0.9) * 3.5 : 1), -0.5 + u * 0.9));
     }
-    b.add('glow', 0x7fd4e8, sh.sphere, 0, 0.08, 0.15, 0.075, 0.075, 0.04, 0, 0, 0, true);
-    b.add('glow', 0xffc93c, sh.cone, 0, -0.42, 0, 0.13, 0.26, 0.13, Math.PI, 0, 0);
-    b.add('glow', 0xfff3a0, sh.cone, 0, -0.38, 0, 0.07, 0.16, 0.07, Math.PI, 0, 0);
-    b.add('toon', 0xffd166, sh.cyl, 0, 0.2, 0, 0.175, 0.04, 0.175); // Gold-Ring
-    for (const a of [0.9, 4.0]) b.add('glow', 0xffffff, sh.sphere, Math.sin(a) * 0.15, 0.1, Math.cos(a) * 0.15, 0.03, 0.12, 0.03); // Glanzstreifen
+    const pod = new THREE.LatheGeometry(prof, 12);
+    const pp = pod.getAttribute('position');
+    for (let i = 0; i < pp.count; i++) {
+      const d = 0.4 - pp.getY(i); // Abstand von der Schulter: Spitze schwingt zur Seite
+      pp.setX(i, pp.getX(i) + d * d * 0.42);
+    }
+    pod.computeVertexNormals();
+    b.add('toon', col, pod, -0.12, 0, 0, 1, 1, 1, 0, 0, 0, true);
+    pod.dispose();
+    b.add('toon', 0x4f8a3c, sh.cone, -0.12, 0.44, 0, 0.13, 0.12, 0.13, 0, 0, 0, true); // Kelch
+    b.add('toon', 0x3f654c, sh.cyl, -0.15, 0.56, 0, 0.035, 0.16, 0.035, 0, 0, 0.4, true); // Stiel
+    for (const sz of [-1, 1]) b.add('glow', 0xffe3c2, sh.sphere, -0.13, 0.2, sz * 0.165, 0.03, 0.11, 0.015); // Glanz
+    b.add('glow', 0xf4c45d, sh.cone, 0.3, -0.56, 0, 0.08, 0.22, 0.08, 0, 0, 2.5);
+    b.add('glow', 0xfff3c0, sh.cone, 0.28, -0.53, 0, 0.045, 0.13, 0.045, 0, 0, 2.5);
   } else if (kind === 'magnet') {
-    // Hufeisen: Bogen oben, zwei Schenkel, silberne Pole
+    // Hufeisen-Magnet: blauer Bogen, cremefarbene Pole, goldene Funken dazwischen
     const arc = new THREE.TorusGeometry(0.24, 0.1, 8, 18, Math.PI);
     b.add('toon', col, arc, 0, 0.08, 0, 1, 1, 1, 0, 0, 0, true);
     for (const sx of [-1, 1]) {
       b.add('toon', col, sh.cyl, sx * 0.24, -0.08, 0, 0.1, 0.32, 0.1, 0, 0, 0, true);
-      b.add('toon', 0xe5e7eb, sh.cyl, sx * 0.24, -0.3, 0, 0.105, 0.14, 0.105, 0, 0, 0, true);
-    }
-    b.add('glow', 0xfff3a0, sh.bolt, 0, 0.1, 0.11, 1.6, 1.6, 1);
-    b.add('glow', 0xfff3a0, sh.bolt, 0, 0.1, -0.11, 1.6, 1.6, 1, 0, Math.PI, 0);
-    for (const sx of [-1, 1]) {
-      b.add('glow', 0xffffff, sh.sphere, sx * 0.2, 0.2, 0.09, 0.035, 0.09, 0.02, 0, 0, -sx * 0.5); // Glanz
-      // Funken zwischen den Polen
-      b.add('glow', 0x7fe3ff, sh.bolt, sx * 0.1, -0.36, 0, 1.0, 0.7, 1, 0, 0, sx * 1.2);
+      b.add('toon', 0xf3e6cc, sh.cyl, sx * 0.24, -0.3, 0, 0.105, 0.14, 0.105, 0, 0, 0, true);
+      b.add('toon', 0xd9aa52, sh.cyl, sx * 0.24, -0.225, 0, 0.108, 0.025, 0.108); // Goldband
+      b.add('glow', 0xffffff, sh.sphere, sx * 0.2, 0.2, 0.09, 0.03, 0.08, 0.02, 0, 0, -sx * 0.5); // Glanz
+      b.add('glow', 0xf4c45d, sh.bolt, sx * 0.1, -0.36, 0, 1.0, 0.7, 1, 0, 0, sx * 1.2);
     }
     arc.dispose();
   } else if (kind === 'shield') {
-    // Wappen-Schild mit hellem Rand und Blitz
+    // Stadtwappen: petrolfarbener Schild mit Goldrand und Blitz
     const outer = new THREE.ExtrudeGeometry(shieldShape(0.34, 0.3), { depth: 0.1, bevelEnabled: false });
     outer.translate(0, 0.05, -0.05);
-    const inner = new THREE.ExtrudeGeometry(shieldShape(0.25, 0.22), { depth: 0.02, bevelEnabled: false });
+    const inner = new THREE.ExtrudeGeometry(shieldShape(0.27, 0.235), { depth: 0.02, bevelEnabled: false });
     inner.translate(0, 0.06, 0.05);
-    b.add('toon', col, outer, 0, 0, 0, 1, 1, 1, 0, 0, 0, true);
-    b.add('toon', 0x0e7490, inner, 0, 0, 0);
-    b.add('toon', 0x0e7490, inner, 0, 0, 0, 1, 1, 1, 0, Math.PI, 0);
-    b.add('glow', 0xffffff, sh.bolt, 0, 0.04, 0.075, 2.6, 2.6, 1);
-    b.add('glow', 0xffffff, sh.bolt, 0, 0.04, -0.075, 2.6, 2.6, 1, 0, Math.PI, 0);
-    for (const sz of [-1, 1]) b.add('glow', 0xcffafe, sh.box, 0, 0.3, sz * 0.062, 0.52, 0.035, 0.01); // helle Oberkante
+    b.add('toon', 0xd9aa52, outer, 0, 0, 0, 1, 1, 1, 0, 0, 0, true);
+    b.add('toon', col, inner, 0, 0, 0);
+    b.add('toon', col, inner, 0, 0, 0, 1, 1, 1, 0, Math.PI, 0);
+    b.add('glow', 0xfff3d6, sh.bolt, 0, 0.04, 0.075, 2.4, 2.4, 1);
+    b.add('glow', 0xfff3d6, sh.bolt, 0, 0.04, -0.075, 2.4, 2.4, 1, 0, Math.PI, 0);
     outer.dispose();
     inner.dispose();
   } else {
-    // 2x: zwei goldene Münzen im Magenta-Ring
-    const ring = new THREE.TorusGeometry(0.42, 0.06, 8, 28);
+    // 2x: zwei dicke Gold-Blitze (wie die Sammel-Blitze) im violetten Reif
+    buildCoin();
+    const ring = new THREE.TorusGeometry(0.44, 0.055, 8, 28);
     b.add('toon', col, ring, 0, 0, 0, 1, 1, 1, 0, 0, 0, true);
-    for (const sx of [-1, 1]) {
-      b.add('toon', CFG.COLORS.gold, sh.disc, sx * 0.12, sx * 0.04, sx * 0.03, 0.2, 0.06, 0.2, Math.PI / 2, 0, 0, true);
-      b.add('glow', CFG.COLORS.laneOrange, sh.bolt, sx * 0.12, sx * 0.04, sx * 0.03 + 0.035, 1.4, 1.4, 1);
+    if (coinGeo) {
+      const bolt = coinGeo.clone();
+      bolt.deleteAttribute('color'); // der Baukasten färbt selbst
+      b.add('toon', 0xf4c45d, bolt, -0.13, 0.03, 0.03, 0.72, 0.72, 0.9, 0, 0, 0.12, true);
+      b.add('toon', 0xffd98a, bolt, 0.14, -0.03, -0.03, 0.72, 0.72, 0.9, 0, 0, 0.12, true);
+      bolt.dispose();
     }
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * TAU + 0.4;
-      b.add('glow', 0xfdf4ff, sh.octa, Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0, 0.06, 0.09, 0.06);
+      b.add('toon', 0xd9aa52, sh.sphere, Math.cos(a) * 0.44, Math.sin(a) * 0.44, 0, 0.07, 0.07, 0.07);
     }
     ring.dispose();
   }
@@ -2798,9 +2804,9 @@ function buildPowerup(kind: PowerId): THREE.Object3D {
     if (k === 0) star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
     else star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
   }
-  add(new THREE.ShapeGeometry(star), 0.22, null, -0.28);
-  add(new THREE.PlaneGeometry(1.9, 1.9), 0.75, glowTexture(), -0.25);
-  const beam = add(new THREE.PlaneGeometry(1.0, 5), 0.55, glowTexture(), -0.3);
+  add(new THREE.ShapeGeometry(star), 0.12, null, -0.28);
+  add(new THREE.PlaneGeometry(1.7, 1.7), 0.5, glowTexture(), -0.25);
+  const beam = add(new THREE.PlaneGeometry(0.8, 4), 0.3, glowTexture(), -0.3);
   beam.position.y = 1.6;
   return root;
 }

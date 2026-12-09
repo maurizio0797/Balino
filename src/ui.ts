@@ -93,7 +93,7 @@ const SHIELD_ICO =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>';
 
 const POW_LABEL: Record<PowerId, string> = { boost: 'BOOST', magnet: 'MAGNET', shield: 'SCHILD', double: '2x' };
-const POW_COLOR: Record<PowerId, string> = { boost: '#ff6a1a', magnet: '#ef233c', shield: '#22d3ee', double: '#d946ef' };
+const POW_COLOR: Record<PowerId, string> = { boost: '#e0562b', magnet: '#5b8fd6', shield: '#45b8b0', double: '#b57fd0' };
 const EMERGENCY_COLOR = '#3b82f6';
 
 const UPG_TEXT: Record<UpgradeId, string> = {
