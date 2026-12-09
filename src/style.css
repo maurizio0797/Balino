@@ -1498,3 +1498,17 @@ body {
 .daily-go { position: static; width: 100%; }
 .daily-tile.flash { animation: flash 0.5s ease-out; }
 @keyframes softPulse { from { transform: scale(1); } to { transform: scale(1.045); } }
+
+/* ---- Zweite Chance ---- */
+.scr-revive { background: rgba(21, 15, 12, 0.5); }
+.revive-panel { left: 7%; right: 7%; top: 52%; transform: translateY(-50%); padding: 1.1em 1em 0.9em; display: flex; flex-direction: column; align-items: stretch; gap: 0.7em; pointer-events: auto; }
+.revive-title { font-size: 1.75em; margin: 0; color: #ffc93c; -webkit-text-stroke: 0; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); }
+.revive-sub { text-align: center; font-size: 0.82em; color: rgba(243, 231, 208, 0.88); }
+.revive-sub b { color: #ffe9a8; }
+.revive-go em { display: flex; align-items: center; gap: 0.15em; font-style: normal; font-size: 0.7em; padding: 0.15em 0.5em; border-radius: 2em; background: rgba(37, 49, 57, 0.55); color: #ffc93c; }
+.revive-go .bolt, .revive-wallet .bolt { width: 0.9em; height: 0.9em; fill: #ffc93c; vertical-align: -0.1em; }
+.revive-track { height: 7px; border-radius: 4px; background: rgba(243, 231, 208, 0.14); overflow: hidden; }
+.revive-fill { height: 100%; background: #ffc93c; transform-origin: left center; }
+.revive-wallet { text-align: center; font-size: 0.68em; color: rgba(243, 231, 208, 0.7); }
+.revive-wallet b { color: #ffc93c; }
+.revive-no { align-self: center; min-height: 44px; padding: 0 1.4em; background: none; border: 0; box-shadow: none; color: rgba(243, 231, 208, 0.7); font-size: 0.8em; text-decoration: underline; }

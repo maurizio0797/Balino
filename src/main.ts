@@ -69,6 +69,7 @@ import {
   takeDangerSurvived,
   lurkChaser,
   lungeChaser,
+  releaseChaser,
 } from './collision';
 import {
   initUI,
@@ -83,6 +84,8 @@ import {
   wipe,
   wiping,
   modalOpen,
+  showRevive,
+  setReviveBar,
 } from './ui';
 import { getSave, type SuitId, type UpgradeId, type GadgetId } from './save';
 import {
@@ -110,7 +113,7 @@ import {
 import * as economy from './economy';
 import * as missions from './missions';
 import { buzz } from './haptics';
-import { initAudio, sfx, hum, suspendAudio, resumeAudio, devAudio, devRender, type SfxId } from './audio';
+import { initAudio, sfx, hum, music, suspendAudio, resumeAudio, devAudio, devRender, devRenderMusic, type SfxId, type MusicMode } from './audio';
 
 const frame = document.getElementById('frame') as HTMLDivElement;
 initAudio(getSave().data.settings.mute); // Kontext entsteht erst beim ersten Tap/Tastendruck
@@ -326,6 +329,10 @@ const NEAR_BONUS = 40; // Score je Knapp-vorbei (× Multiplikator)
 let runBest = 0; // Highscore zu Run-Beginn (Rekord-Zeile, REKORD!-Moment)
 let runBestDist = 0; // Rekord-Marke auf der Straße
 let recordHit = false;
+const REVIVE_T = 5; // Bedenkzeit (s)
+const REVIVE_INV_T = 2.5; // Schutz nach dem Weiterlaufen
+let reviveUsed = false;
+let reviveT = 0;
 let nearSeen = 0;
 let nearRun = 0; // Knapp-vorbei in diesem Run (Game-Over-Anzeige)
 // Task 11: Ton je Spieler-Aktion, Zonenwechsel
@@ -343,6 +350,7 @@ let yawTarget = 0;
 let dragId = -1;
 let dragX = 0;
 const YAW_BACK_DAMP = 6;
+let musicX = 0; // Dichte der Musik: Lauftempo 0..1 (im Boost voll)
 let timeScale = 1; // nur DEV: Zeitlupe für Standbilder der Startfahrt
 
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -365,6 +373,10 @@ initUI(ui, {
   menu: () => toMenu(),
   shield: () => tryEmergencyShield(),
   headstart: () => tryHeadstart(),
+  revive: () => doRevive(),
+  giveUp: () => {
+    if (state === 'REVIVE') gameOver(true);
+  },
   preview: (id) => {
     preview = id;
   },
@@ -514,6 +526,7 @@ if (import.meta.env.DEV) {
     /** Sound offline rendern: { peak, tail, rms } */
     render: (id: SfxId, arg = 0) => devRender(id, arg),
     sfx: (id: SfxId) => sfx(id),
+    renderMusic: (mode: MusicMode, x: number) => devRenderMusic(mode, x),
     /** Power-Ups im Spawner aus (Balancing ohne Power-Up-Glück) */
     noPower: (on = true) => devNoPower(on),
     /** aktive Münzen (Bot) + Zahl gespawnter Münzen */
@@ -767,16 +780,52 @@ function resetRun(): void {
   runBest = getSave().data.best;
   runBestDist = getSave().data.bestDist;
   recordHit = false;
+  reviveUsed = false;
 }
 
 let lastGround = 0;
 
-function gameOver(): void {
+/** Crash: Zweite Chance anbieten (einmal pro Run, nur wenn bezahlbar), sonst Game Over. */
+function crashed(): void {
+  if (!economy.canRevive(reviveUsed, dist)) return gameOver();
   sfx('crash');
   buzz('crash');
   hum(false);
   shake(CFG.SHAKE_CRASH);
   catchPlayer();
+  reviveT = REVIVE_T;
+  overT = 0;
+  clearInput();
+  showRevive(economy.REVIVE_COST, runBest <= 0 ? -1 : Math.max(0, runBest - score));
+  setState('REVIVE');
+}
+
+/** Zweite Chance angenommen: bezahlen, Strecke frei, Verfolger fällt zurück, kurz geschützt. */
+function doRevive(): void {
+  if (state !== 'REVIVE' || !economy.buyRevive().ok) return;
+  reviveUsed = true;
+  clearAhead(dist, 45, 25);
+  releaseChaser();
+  hsInvT = REVIVE_INV_T;
+  player.state = 'run';
+  clearInput();
+  swallowT = SWALLOW_T;
+  sfx('shieldOn');
+  buzz('pickup');
+  popup('WHOOSH!');
+  powerFx.shock();
+  setState('PLAYING');
+}
+
+/** `quiet`: Crash-Ton und Fang liefen schon (aus der Zweiten Chance heraus). */
+function gameOver(quiet = false): void {
+  if (!quiet) {
+    sfx('crash');
+    buzz('crash');
+    shake(CFG.SHAKE_CRASH);
+    catchPlayer();
+  }
+  hum(false);
   // letzte Missions-Ereignisse, dann Münzen als Blitze gutschreiben (Solar ×1.2), run-Missionen zurücksetzen
   reportMissions(true);
   const res = economy.creditRun(coins, score, dist);
@@ -810,6 +859,9 @@ function onMeta(k: MetaKey): void {
       break;
     case 'PAUSED':
       if (k === 'pause' || k === 'back' || k === 'start') resume();
+      break;
+    case 'REVIVE':
+      if (k === 'back') gameOver(true);
       break;
     case 'GAME_OVER':
       if ((k === 'restart' || k === 'start' || k === 'tap') && overT >= RESTART_LOCK_T) restart();
@@ -849,6 +901,7 @@ function autoPause(): void {
     clearInput();
     setState('PAUSED');
   }
+  if (state === 'REVIVE') gameOver(true); // Angebot läuft nicht ungesehen ab
   hum(false);
   suspendAudio();
 }
@@ -1033,7 +1086,7 @@ function loop(now: number): void {
       } else if (hit === 'crash') {
         player.state = 'stumble';
         burst(player.x, player.y + 0.6, -0.6, HIT_ZONE[zoneAt(dist) % 3], 'hit');
-        gameOver();
+        crashed();
       }
 
       if (state === 'PLAYING') {
@@ -1106,9 +1159,23 @@ function loop(now: number): void {
     setGadgets(gd.emergencyShield, pw.t.shield > 0);
     setHeadstart(state === 'PLAYING' && headstartAvailable(runT, gd.headstart, hsUsed) ? gd.headstart : 0);
     updateSpeedlines(speed01, pw.t.boost > 0 || turbo, hs.active);
+    musicX = pw.t.boost > 0 || turbo ? 1 : speed01;
     const fastFx = pw.t.boost > 0 || turbo;
     updateBursts(dt, (CFG.BASE_SPEED + (CFG.MAX_SPEED - CFG.BASE_SPEED) * speed01) * (fastFx ? 1.6 : 1), fastFx ? 1 : Math.max(0, speed01 - 0.25) * 0.9);
     updateCamera(dt, player.x, player.y, speed01, pw.t.boost > 0 || turbo, player.groundY, HS_FOV * he);
+  } else if (state === 'REVIVE') {
+    // Zweite Chance: Welt steht, Verfolger packt zu, Bedenkzeit läuft
+    reviveT -= rdt;
+    overT += rdt;
+    setReviveBar(reviveT / REVIVE_T);
+    if (overT < OVER_ANIM_T) {
+      updateChaser(rdt, player);
+      bali.update(rdt, 'caught', 0);
+    }
+    updateCamera(rdt, player.x, player.y, 0, false, player.groundY);
+    updateSpeedlines(0, false);
+    updateBursts(rdt, 0, 0);
+    if (reviveT <= 0) gameOver(true);
   } else if (state === 'GAME_OVER') {
     // Nachlauf: Shake klingt ab, Verfolger packt zu, Bali erstarrt vor Schreck
     overT += rdt;
@@ -1124,6 +1191,12 @@ function loop(now: number): void {
 
   // Boost-/Turbo-Brummen nur im laufenden Run (Pause, Game Over, Menü: Fade-out)
   hum(state === 'PLAYING' && !frozen && (pw.t.boost > 0 || hs.active || hsEnv > 0));
+
+  // Musik: Menü ruhig, Run treibend; Pause und Game Over still
+  music(
+    state === 'PLAYING' && !frozen ? 'run' : state === 'STARTING' ? 'run' : state === 'MENU' || state === 'SHOP' || state === 'MISSIONS' ? 'menu' : 'off',
+    state === 'PLAYING' ? musicX : 0,
+  );
 
   if (bootFrames < 150 && ++bootFrames === 150) lsSet(GFX_BOOT, 'ok'); // Bild steht stabil
   groundShadow?.update();

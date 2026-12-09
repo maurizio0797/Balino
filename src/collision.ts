@@ -265,6 +265,15 @@ export function catchPlayer(): void {
   tweenGap(GAP_CATCH, CATCH_DUR);
 }
 
+/** Zweite Chance: Bali reißt sich los, der Verfolger fällt wieder zurück. */
+export function releaseChaser(): void {
+  mode = 'chase';
+  dangerT = 0;
+  graceT = 0;
+  smashed = null;
+  tweenGap(GAP_AWAY, DANGER_OUT);
+}
+
 /** Optional: Tempo für die Laufanimation (0..1). */
 export function setChaserSpeed01(s: number): void {
   speed01 = s;

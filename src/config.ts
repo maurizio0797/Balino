@@ -1,7 +1,7 @@
 // Alle Konstanten und Typen (SPEC §4 / §11)
 
 // SPEC_V2 §8: Menü/Shop/Missionen + Startfahrt
-export type GameState = 'MENU' | 'SHOP' | 'MISSIONS' | 'STARTING' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
+export type GameState = 'MENU' | 'SHOP' | 'MISSIONS' | 'STARTING' | 'PLAYING' | 'PAUSED' | 'REVIVE' | 'GAME_OVER';
 export type Action = 'left' | 'right' | 'up' | 'down';
 // Bali: idle…caught, Bösewicht: lurk/chase/catch (SPEC_V2 §5)
 export type RigState =

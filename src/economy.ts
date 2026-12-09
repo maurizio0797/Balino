@@ -196,3 +196,20 @@ export function nextGoal(): Goal | null {
   }
   return best;
 }
+
+// ---- Zweite Chance: einmal pro Run nach einem Crash weiterlaufen ----
+export const REVIVE_COST = 100;
+/** Erst ab dieser Strecke (m) lohnt sich das Angebot. */
+export const REVIVE_MIN_DIST = 120;
+
+export function canRevive(used: boolean, dist: number): boolean {
+  return !used && dist >= REVIVE_MIN_DIST && getSave().data.blitz >= REVIVE_COST;
+}
+
+export function buyRevive(): BuyResult {
+  const s = getSave();
+  if (s.data.blitz < REVIVE_COST) return { ok: false, reason: 'funds' };
+  s.data.blitz -= REVIVE_COST;
+  s.save();
+  return { ok: true };
+}

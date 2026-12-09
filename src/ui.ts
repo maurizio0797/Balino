@@ -24,6 +24,9 @@ export interface UiHandlers {
   menu(): void;
   shield(): void;
   headstart(): void;
+  /** Zweite Chance annehmen / ablehnen */
+  revive(): void;
+  giveUp(): void;
   /** Anzug am Modell zeigen (null = aktiver Anzug) */
   preview(id: SuitId | null): void;
 }
@@ -881,6 +884,46 @@ export function showGameOver(r: OverInfo): void {
 }
 
 // =====================================================================
+// Zweite Chance (nach dem Crash, einmal pro Run)
+// =====================================================================
+let reviveScr: HTMLDivElement;
+let reviveBox: HTMLDivElement;
+let reviveFill: HTMLDivElement | null = null;
+let lastReviveQ = -1;
+
+function buildRevive(): void {
+  reviveScr = screen('scr-revive');
+  reviveBox = panel('revive-panel');
+  reviveScr.append(reviveBox);
+}
+
+/** Angebot füllen: `toBest` > 0 = Punkte, die noch zum Rekord fehlen. */
+export function showRevive(cost: number, toBest: number): void {
+  reviveBox.textContent = '';
+  const sub = el('div', 'revive-sub');
+  if (toBest > 0) sub.innerHTML = (toBest <= 150 ? 'Nur noch <b>' : 'Noch <b>') + toBest + '</b> Punkte bis zum Rekord!';
+  else if (toBest === 0) sub.innerHTML = 'Du bist auf <b>Rekordkurs</b> – lauf weiter!';
+  else sub.textContent = 'Reiß dich los und lauf weiter!';
+  const track = el('div', 'revive-track');
+  reviveFill = el('div', 'revive-fill');
+  track.append(reviveFill);
+  lastReviveQ = -1;
+  const go = btn('btn-play revive-go', '<span>WEITER</span><em>' + BOLT + cost + '</em>', () => H.revive(), false);
+  const w = el('div', 'revive-wallet');
+  w.innerHTML = 'Du hast ' + BOLT + '<b>' + getSave().data.blitz + '</b>';
+  reviveBox.append(el('div', 'big-title revive-title', 'ZWEITE CHANCE'), sub, go, track, w, btn('revive-no', 'Nein danke', () => H.giveUp()));
+}
+
+/** Countdown-Balken 0..1 (DOM nur bei Änderung). */
+export function setReviveBar(f: number): void {
+  if (!reviveFill) return;
+  const q = Math.max(0, Math.round(f * 100));
+  if (q === lastReviveQ) return;
+  lastReviveQ = q;
+  reviveFill.style.transform = 'scaleX(' + q / 100 + ')';
+}
+
+// =====================================================================
 // Wipe-Übergang (Comic-Raster), Bildschirm-Umschaltung
 // =====================================================================
 let wipeEl: HTMLDivElement;
@@ -919,7 +962,8 @@ export function showScreen(s: GameState): void {
   pauseScr.style.display = s === 'PAUSED' ? '' : 'none';
   if (s === 'PAUSED') renderPause();
   overScr.style.display = s === 'GAME_OVER' ? '' : 'none';
-  setHudVisible(s === 'PLAYING' || s === 'PAUSED');
+  reviveScr.style.display = s === 'REVIVE' ? '' : 'none';
+  setHudVisible(s === 'PLAYING' || s === 'PAUSED' || s === 'REVIVE');
   if (s !== 'PLAYING') setHeadstart(0);
   if (prev === 'SHOP' && s !== 'SHOP') clearPreview(); // Shop verlassen: aktiver Anzug zurück
   if (s === 'MENU') renderMenu();
@@ -942,6 +986,7 @@ export function initUI(root: HTMLElement, handlers: UiHandlers): void {
   buildMissions();
   buildPause();
   buildOver();
+  buildRevive();
   buildDaily();
   wipeEl = el('div', 'wipe');
   wipeEl.style.display = 'none';
