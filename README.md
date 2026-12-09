@@ -30,6 +30,7 @@ Ein 3D-Endless-Runner fürs Handy: drei Spuren, wischen zum Ausweichen, Münzen 
 - **Missionen:** 13 Arten, dazu jeden Tag eine Tages-Mission (150 Blitze).
 - **Shop:** 7 Anzüge. **Glückskiste** am Run-Ende (`rollChest`).
 - **Tageszeit:** alle 900 m Tag → Abend → blaue Stunde (`MOODS` in `src/world.ts`).
+- **Sperrzone ab 6000 m:** Sperrgitter (`W`, nur seitlich vorbei) und Störfeld (`F`, langer Sprung). Werte: `PYLON`, `FIELD`, `LATE_DIST` in `src/config.ts`, Muster mit Stufe 3 in `src/world.ts`.
 
 ## Android-App
 Bei jeder Änderung auf `main` baut GitHub automatisch die Test-App (Ordner `.github/workflows`).

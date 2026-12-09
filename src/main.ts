@@ -333,6 +333,7 @@ let runBestDist = 0; // Rekord-Marke auf der Straße
 let recordHit = false;
 const REVIVE_T = 5; // Bedenkzeit (s)
 const REVIVE_INV_T = 2.5; // Schutz nach dem Weiterlaufen
+let lateWarned = false; // Hinweis auf die Sperrzone (späte Hindernisse) kam schon
 let reviveUsed = false;
 let reviveT = 0;
 // Einführung im allerersten Run: Strecke bleibt frei, bis links/rechts, Sprung und Rolle einmal geklappt haben
@@ -798,6 +799,7 @@ function resetRun(): void {
   runBestDist = getSave().data.bestDist;
   recordHit = false;
   reviveUsed = false;
+  lateWarned = false;
   tutStep = getSave().data.tutorialDone ? -1 : 0;
   tutT = 0;
   setHint(-1);
@@ -1164,6 +1166,13 @@ function loop(now: number): void {
           popup('REKORD!');
           sfx('record');
           buzz('reward');
+        }
+        if (!lateWarned && dist >= CFG.LATE_DIST - 100) {
+          // ab hier stellt Graf Finster Sperrgitter und Störfelder auf
+          lateWarned = true;
+          toast('ACHTUNG!', 'Graf Finsters Sperrzone', '', '#ff8a80');
+          sfx('zone');
+          buzz('near');
         }
         const zn = zoneAt(dist);
         if (zn !== zoneSnd) {

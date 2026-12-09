@@ -114,7 +114,7 @@ export function trackPasses(p: Player, speed = 0): void {
       o.flags |= OBS_PASSED;
       if (o.flags & OBS_TOUCHED) continue;
       if (o.flags & OBS_INLANE) passes.dodge++;
-      if (o.type === 'barrier' && o.flags & OBS_AIR) passes.barrierJump++;
+      if ((o.type === 'barrier' || o.type === 'field') && o.flags & OBS_AIR) passes.barrierJump++;
       else if (o.type === 'gate' && o.flags & OBS_ROLL) passes.gateRoll++;
     }
   }

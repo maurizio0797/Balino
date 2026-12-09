@@ -24,6 +24,9 @@ export interface AssetFactory {
   barrier(zone?: number): THREE.Object3D;
   gate(zone?: number): THREE.Object3D;
   train(): THREE.Object3D;
+  /** Späte Hindernisse (Graf Finster): Sperrgitter und Störfeld */
+  pylon(): THREE.Object3D;
+  field(): THREE.Object3D;
   coin(): THREE.Object3D;
   /** Pickup-Modell je Typ (Kind 'spin' dreht sich) */
   powerup(kind: PowerId): THREE.Object3D;
@@ -2286,6 +2289,98 @@ function obstacleShared(): ObstacleShared {
   return OS;
 }
 
+// ---- Späte Hindernisse: Graf Finsters Technik (Graphit, Rot nur als Energie) ----
+function boxAt(w: number, h: number, d: number, x: number, y: number, z: number, rz = 0): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d);
+  if (rz) g.rotateZ(rz);
+  g.translate(x, y, z);
+  return g;
+}
+
+function mergedMesh(list: THREE.BufferGeometry[], mat: THREE.Material): THREE.Mesh {
+  const geo = mergeGeometries(list);
+  if (!geo) throw new Error('rigs: mergeGeometries fehlgeschlagen');
+  for (const g of list) g.dispose();
+  return new THREE.Mesh(geo, mat);
+}
+
+let lateMats: { dark: THREE.MeshToonMaterial; red: THREE.MeshBasicMaterial; veil: THREE.MeshBasicMaterial } | null = null;
+function lateM(): NonNullable<typeof lateMats> {
+  if (!lateMats) {
+    lateMats = {
+      dark: new THREE.MeshToonMaterial({ color: 0x2a2f3c }),
+      red: new THREE.MeshBasicMaterial({ color: 0xff3340 }),
+      veil: new THREE.MeshBasicMaterial({ color: 0xff2030, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }),
+    };
+  }
+  return lateMats;
+}
+
+/** Sperrgitter: Rahmen über die ganze Spur mit rotem Energie-Vorhang. Kein Drüber, kein Drunter. Ursprung = Bodenmitte. */
+function buildPylon(): THREE.Object3D {
+  const V = CFG.PYLON.vis;
+  const M = lateM();
+  const root = new THREE.Group();
+  root.name = 'pylon';
+  const px = V.w / 2 - 0.14;
+  const dark = mergedMesh(
+    [
+      boxAt(0.28, V.h, V.d, -px, V.h / 2, 0),
+      boxAt(0.28, V.h, V.d, px, V.h / 2, 0),
+      boxAt(V.w + 0.2, 0.3, V.d + 0.1, 0, V.h + 0.05, 0),
+      boxAt(0.62, 0.22, V.d + 0.3, -px, 0.11, 0),
+      boxAt(0.62, 0.22, V.d + 0.3, px, 0.11, 0),
+    ],
+    M.dark,
+  );
+  // gekreuzte Energie-Balken + Warnlichter: von weitem als "gesperrt" lesbar
+  const inner = V.w - 0.56;
+  const diag = Math.hypot(inner, V.h - 0.5);
+  const ang = Math.atan2(V.h - 0.5, inner);
+  const red = mergedMesh(
+    [
+      boxAt(diag, 0.12, 0.08, 0, V.h / 2, 0, ang),
+      boxAt(diag, 0.12, 0.08, 0, V.h / 2, 0, -ang),
+      boxAt(inner, 0.1, 0.08, 0, 0.3, 0),
+      boxAt(inner, 0.1, 0.08, 0, V.h - 0.2, 0),
+      boxAt(0.3, 0.3, 0.3, -px, V.h + 0.32, 0, Math.PI / 4),
+      boxAt(0.3, 0.3, 0.3, px, V.h + 0.32, 0, Math.PI / 4),
+    ],
+    M.red,
+  );
+  const veil = new THREE.Mesh(new THREE.PlaneGeometry(inner, V.h - 0.1).translate(0, V.h / 2 + 0.05, 0), M.veil);
+  root.add(dark, red, veil);
+  groundShadow(root, V.w + 0.4, 1.2);
+  return root;
+}
+
+/** Störfeld: lange Bodenplatte mit roten Energie-Zacken. Nur mit einem frühen Sprung zu schaffen. Ursprung = Bodenmitte. */
+function buildField(): THREE.Object3D {
+  const V = CFG.FIELD.vis;
+  const M = lateM();
+  const root = new THREE.Group();
+  root.name = 'field';
+  const dark = mergedMesh(
+    [boxAt(V.w, 0.1, V.d, 0, 0.05, 0), boxAt(V.w + 0.16, 0.16, 0.22, 0, 0.08, -V.d / 2), boxAt(V.w + 0.16, 0.16, 0.22, 0, 0.08, V.d / 2)],
+    M.dark,
+  );
+  const reds: THREE.BufferGeometry[] = [boxAt(0.08, 0.04, V.d, -V.w / 2 + 0.1, 0.12, 0), boxAt(0.08, 0.04, V.d, V.w / 2 - 0.1, 0.12, 0)];
+  // Zacken-Reihen quer über die Platte
+  for (let k = 0; k < 7; k++) {
+    const z = -V.d / 2 + 0.35 + (k * (V.d - 0.7)) / 6;
+    for (let i = 0; i < 4; i++) {
+      const c = new THREE.ConeGeometry(0.11, V.h - 0.08 - (i % 2) * 0.08, 4);
+      c.translate(-V.w / 2 + 0.36 + i * ((V.w - 0.72) / 3) + (k % 2 ? 0.12 : -0.12), 0.1 + (V.h - 0.08) / 2, z);
+      reds.push(c.toNonIndexed());
+    }
+  }
+  const boxes = reds.slice(0, 2).map((g) => g.toNonIndexed());
+  const red = mergedMesh([...boxes, ...reds.slice(2)], M.red);
+  const veil = new THREE.Mesh(new THREE.PlaneGeometry(V.w - 0.2, V.d - 0.2).rotateX(-Math.PI / 2).translate(0, 0.2, 0), M.veil);
+  root.add(dark, red, veil);
+  return root;
+}
+
 /** Barriere: Laser-Gitter, Ursprung = Bodenmitte. */
 function buildBarrier(zone = 0): THREE.Object3D {
   const root = new THREE.Group();
@@ -2961,6 +3056,8 @@ export const proceduralFactory: AssetFactory = {
   barrier: (zone = 0) => castShadows(buildBarrier(zone)),
   gate: (zone = 0) => castShadows(buildGate(zone)),
   train: () => castShadows(buildTrain()),
+  pylon: () => castShadows(buildPylon()),
+  field: () => buildField(),
   coin: buildCoin,
   powerup: buildPowerup,
 };

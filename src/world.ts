@@ -1392,7 +1392,7 @@ export function resetWorld(startDist = 0): void {
 // Hindernisse & Muster-Spawner (Task 3, SPEC §10)
 // =====================================================================
 
-export type ObstacleType = 'barrier' | 'gate' | 'train';
+export type ObstacleType = 'barrier' | 'gate' | 'train' | 'pylon' | 'field';
 
 export interface Obstacle {
   type: ObstacleType;
@@ -1430,7 +1430,7 @@ export const OBS_NEAR = 64; // ... und zwar erst im letzten Moment (Knapp-vorbei
 export const obstacles: Obstacle[] = [];
 
 /** Zelle: frei, Barriere, Tor, Zug steht, Zug kommt entgegen, Zug steht mit Rampe davor (begehbar). */
-type Cell = '.' | 'B' | 'G' | 'T' | 'O' | 'R';
+type Cell = '.' | 'B' | 'G' | 'T' | 'O' | 'R' | 'W' | 'F'; // W = Sperrgitter, F = Störfeld (späte Läufe)
 /** Münzpfad: Gerade auf freier Spur, Bogen über B, Diagonale zum freien Weg, Bodenlinie unter G. */
 type CoinPath = 'line' | 'arc' | 'diag' | 'under' | 'roof';
 interface PatternRow {
@@ -1442,8 +1442,8 @@ interface PatternRow {
 }
 export interface Pattern {
   name: string;
-  /** 0 = leicht (ab Start), 1 = mittel, 2 = schwer */
-  level: 0 | 1 | 2;
+  /** 0 = leicht (ab Start), 1 = mittel, 2 = schwer, 3 = spät (ab LATE_DIST) */
+  level: 0 | 1 | 2 | 3;
   rows: PatternRow[];
   /** Münzpfad (Task 5): bestimmt Startspur + Vorlieben; Bögen über gewählte B entstehen immer. */
   coins?: CoinPath;
@@ -1453,7 +1453,7 @@ export interface Pattern {
 
 function row(dz: number, c: string): PatternRow {
   const v = (ch: string): Cell => {
-    if (ch === '.' || ch === 'B' || ch === 'G' || ch === 'T' || ch === 'O' || ch === 'R') return ch;
+    if (ch === '.' || ch === 'B' || ch === 'G' || ch === 'T' || ch === 'O' || ch === 'R' || ch === 'W' || ch === 'F') return ch;
     throw new Error(`world: ungültige Zelle "${ch}"`);
   };
   if (c.length !== 3) throw new Error(`world: Reihe "${c}" braucht 3 Zellen`);
@@ -1467,13 +1467,15 @@ function rowM(dm: number, c: string): PatternRow {
   return r;
 }
 
-function pattern(name: string, level: 0 | 1 | 2, rows: PatternRow[], coins?: CoinPath): Pattern {
-  const need: Record<ObstacleType, number> = { barrier: 0, gate: 0, train: 0 };
+function pattern(name: string, level: 0 | 1 | 2 | 3, rows: PatternRow[], coins?: CoinPath): Pattern {
+  const need: Record<ObstacleType, number> = { barrier: 0, gate: 0, train: 0, pylon: 0, field: 0 };
   for (const r of rows)
     for (const c of r.cells) {
       if (c === 'B') need.barrier++;
       else if (c === 'G') need.gate++;
       else if (c === 'T' || c === 'O' || c === 'R') need.train++;
+      else if (c === 'W') need.pylon++;
+      else if (c === 'F') need.field++;
     }
   return { name, level, rows, coins, need, ok: true };
 }
@@ -1496,6 +1498,13 @@ export const PATTERNS: Pattern[] = [
   pattern('rampe-dachsprung', 1, [row(0, 'R..'), rowM(4, '.T.')], 'roof'),
   pattern('rampe-neben-zug', 1, [row(0, 'RT.'), row(1.5, '..G')], 'roof'),
   pattern('rampen-treppe', 2, [row(0, 'R..'), rowM(4, '.T.'), rowM(4, '..T')], 'roof'),
+  // Graf Finsters Sperrzone (ab LATE_DIST): Sperrgitter W, Störfeld F
+  pattern('sperr-slalom', 3, [row(0, 'W.W'), row(1.5, '.W.'), row(1.5, 'W.W')], 'line'),
+  pattern('stoerfeld', 3, [row(0, 'FFF')], 'arc'),
+  pattern('sperr-feld', 3, [row(0, 'W.W'), row(1.5, 'FFF')], 'arc'),
+  pattern('sperr-tor', 3, [row(0, 'WGW'), row(1.5, 'BW.')], 'under'),
+  pattern('sperr-zickzack', 3, [row(0, 'WW.'), row(2, '.WW'), row(2, 'WW.')], 'line'),
+  pattern('feld-zug', 3, [row(0, 'TF.'), row(1.5, '..W')], 'diag'),
 ];
 
 const rowGap = (v: number): number => Math.max(CFG.ROW_GAP_MIN, v * CFG.ROW_GAP_K);
@@ -1506,8 +1515,12 @@ const ONCOMING_TRAVEL =
 const TRAIN_LEN = CFG.TRAIN.vis.d;
 const RAMP_LEN = CFG.RAMP_LEN;
 const ROOF_H = CFG.ROOF_H;
-const isTrain = (c: Cell): boolean => c === 'T' || c === 'O';
-const isBG = (c: Cell): boolean => c === 'B' || c === 'G';
+const isTrain = (c: Cell): boolean => c === 'T' || c === 'O' || c === 'W'; // nur seitlich passierbar
+const isBG = (c: Cell): boolean => c === 'B' || c === 'G' || c === 'F';
+const PYLON_HALF = CFG.PYLON.hit.d / 2;
+const FIELD_HALF = CFG.FIELD.hit.d / 2;
+/** halbe Tiefe eines B/G/F um seine Reihenposition */
+const halfOf = (c: Cell): number => (c === 'F' ? FIELD_HALF : 0);
 
 /** Zug-Intervall auf der Strecke: [a, b] Wagen; `walk` = Dach begehbar (T/R); `ramp` = Rampe auf [a-RAMP_LEN, a]. */
 interface TrainIv {
@@ -1557,6 +1570,7 @@ export function validatePattern(p: Pattern, speed: number): string | null {
       const s = sRow[i];
       if (c === 'T' || c === 'R') iv.push({ lane: l, a: s, b: s + TRAIN_LEN, walk: true, ramp: c === 'R' });
       else if (c === 'O') iv.push({ lane: l, a: s - ONCOMING_TRAVEL, b: s + TRAIN_LEN, walk: false, ramp: false });
+      else if (c === 'W') iv.push({ lane: l, a: s - PYLON_HALF, b: s + PYLON_HALF, walk: false, ramp: false });
     }
   }
   const startOf = (v: TrainIv): number => (v.ramp ? v.a - RAMP_LEN : v.a);
@@ -1568,7 +1582,7 @@ export function validatePattern(p: Pattern, speed: number): string | null {
   // B/G darf nicht in einem Zug(-Fahrweg), auf einem Dach oder einer Rampe liegen
   for (let i = 0; i < rows.length; i++) {
     for (let l = 0; l < 3; l++) {
-      if (isBG(rows[i].cells[l]) && covered(l, sRow[i], 1.0)) return `Regel 5: Reihe ${i} Spur ${l} liegt im Zug/auf Rampe`;
+      if (isBG(rows[i].cells[l]) && covered(l, sRow[i], 1.0 + halfOf(rows[i].cells[l]))) return `Regel 5: Reihe ${i} Spur ${l} liegt im Zug/auf Rampe`;
     }
   }
   // Züge derselben Spur dürfen sich nicht überlappen (inkl. Rampe)
@@ -1622,9 +1636,10 @@ export function validatePattern(p: Pattern, speed: number): string | null {
   const minLand = speed * CFG.LAND_TRAP_K;
   for (let i = 0; i < rows.length; i++) {
     for (let l = 0; l < 3; l++) {
-      if (rows[i].cells[l] !== 'B') continue;
+      const ci = rows[i].cells[l];
+      if (ci !== 'B' && ci !== 'F') continue;
       for (let j = i + 1; j < rows.length; j++) {
-        if (isBG(rows[j].cells[l]) && sRow[j] - sRow[i] < minLand) {
+        if (isBG(rows[j].cells[l]) && sRow[j] - sRow[i] - halfOf(ci) - halfOf(rows[j].cells[l]) < minLand) {
           return `Regel 4: Lande-Falle Spur ${l} Reihe ${i}->${j} (${(sRow[j] - sRow[i]).toFixed(1)} m < ${minLand.toFixed(1)} m)`;
         }
       }
@@ -1744,8 +1759,8 @@ export function validateAllPatterns(): string[] {
 }
 
 // ---- Pools ----
-const POOL_SIZE: Record<ObstacleType, number> = { barrier: 28, gate: 24, train: 16 };
-const freeObs: Record<ObstacleType, Obstacle[]> = { barrier: [], gate: [], train: [] };
+const POOL_SIZE: Record<ObstacleType, number> = { barrier: 28, gate: 24, train: 16, pylon: 20, field: 12 };
+const freeObs: Record<ObstacleType, Obstacle[]> = { barrier: [], gate: [], train: [], pylon: [], field: [] };
 const RECYCLE_OBS_Z = 12; // hinter der Kamera (CAM z = 6.5)
 
 let nextStart = 0; // Streckenposition, ab der das nächste Muster beginnen darf
@@ -1765,7 +1780,9 @@ const instGate: InstGroup[] = [0, 1, 2].map(() => ({ meshes: [], n: 0 }));
 const instTrain: InstGroup = { meshes: [], n: 0 };
 const instOnc: InstGroup = { meshes: [], n: 0 };
 const instRamp: InstGroup = { meshes: [], n: 0 };
-const ALL_INST = [...instBarrier, ...instGate, instTrain, instOnc, instRamp];
+const instPylon: InstGroup = { meshes: [], n: 0 };
+const instField: InstGroup = { meshes: [], n: 0 };
+const ALL_INST = [...instBarrier, ...instGate, instTrain, instOnc, instRamp, instPylon, instField];
 
 function collectInst(scene: THREE.Scene, src: THREE.Object3D | undefined, g: InstGroup, cap: number): void {
   if (!src) return;
@@ -1783,10 +1800,10 @@ function collectInst(scene: THREE.Scene, src: THREE.Object3D | undefined, g: Ins
 }
 
 function initObstacles(scene: THREE.Scene, f: AssetFactory): void {
-  const types: ObstacleType[] = ['barrier', 'gate', 'train'];
+  const types: ObstacleType[] = ['barrier', 'gate', 'train', 'pylon', 'field'];
   for (const type of types) {
     const halfD =
-      type === 'barrier' ? CFG.BARRIER.hit.d / 2 : type === 'gate' ? CFG.GATE.d / 2 : CFG.TRAIN.hit.d / 2;
+      type === 'barrier' ? CFG.BARRIER.hit.d / 2 : type === 'gate' ? CFG.GATE.d / 2 : type === 'pylon' ? PYLON_HALF : type === 'field' ? FIELD_HALF : CFG.TRAIN.hit.d / 2;
     for (let i = 0; i < POOL_SIZE[type]; i++) {
       freeObs[type].push({
         type,
@@ -1813,6 +1830,8 @@ function initObstacles(scene: THREE.Scene, f: AssetFactory): void {
   collectInst(scene, body, instTrain, POOL_SIZE.train);
   collectInst(scene, tr.getObjectByName('oncoming'), instOnc, POOL_SIZE.train);
   collectInst(scene, tr.getObjectByName('ramp'), instRamp, POOL_SIZE.train);
+  collectInst(scene, f.pylon(), instPylon, POOL_SIZE.pylon);
+  collectInst(scene, f.field(), instField, POOL_SIZE.field);
 }
 
 function pushInst(g: InstGroup, x: number, y: number, z: number): void {
@@ -1873,6 +1892,7 @@ function patternWeight(p: Pattern, dist: number): number {
   if (!p.ok) return 0;
   if (p.level === 0) return 1;
   if (p.level === 1) return 1.2 * clamp01((dist - 150) / 450);
+  if (p.level === 3) return 1.6 * clamp01((dist - CFG.LATE_DIST) / CFG.LATE_RAMP + 0.25) * (dist >= CFG.LATE_DIST ? 1 : 0);
   return clamp01((dist - 700) / 900);
 }
 
@@ -1903,7 +1923,9 @@ function spawnPattern(speed: number, dist: number): boolean {
   if (
     freeObs.barrier.length < p.need.barrier ||
     freeObs.gate.length < p.need.gate ||
-    freeObs.train.length < p.need.train
+    freeObs.train.length < p.need.train ||
+    freeObs.pylon.length < p.need.pylon ||
+    freeObs.field.length < p.need.field
   )
     return false;
 
@@ -1924,7 +1946,7 @@ function spawnPattern(speed: number, dist: number): boolean {
       } else if (c === 'O') {
         maxRel = Math.max(maxRel, acc + TRAIN_LEN);
         minRel = Math.min(minRel, acc - ONCOMING_TRAVEL);
-      } else if (c !== '.') maxRel = Math.max(maxRel, acc + 0.5);
+      } else if (c !== '.') maxRel = Math.max(maxRel, acc + (c === 'F' ? FIELD_HALF + 0.2 : 0.5));
     }
   }
   const base = nextStart - minRel;
@@ -1941,6 +1963,8 @@ function spawnPattern(speed: number, dist: number): boolean {
       const lane = (c - 1) * mirror;
       if (cell === 'B') place('barrier', lane, base + acc, false);
       else if (cell === 'G') place('gate', lane, base + acc, false);
+      else if (cell === 'W') place('pylon', lane, base + acc, false);
+      else if (cell === 'F') place('field', lane, base + acc, false);
       else place('train', lane, base + acc, cell === 'O', cell === 'R');
     }
   }
@@ -2028,6 +2052,16 @@ function updateObstacles(dt: number, dist: number): void {
       o.box.min.set(x - G.w / 2, G.hitMinY, z - G.d / 2);
       o.box.max.set(x + G.w / 2, G.top, z + G.d / 2);
       pushInst(instGate[zoneAt(o.s) % 3], x, 0, z);
+    } else if (o.type === 'pylon') {
+      const H = CFG.PYLON.hit;
+      o.box.min.set(x - H.w / 2, 0, z - H.d / 2);
+      o.box.max.set(x + H.w / 2, H.h, z + H.d / 2);
+      pushInst(instPylon, x, 0, z);
+    } else if (o.type === 'field') {
+      const H = CFG.FIELD.hit;
+      o.box.min.set(x - H.w / 2, 0, z - H.d / 2);
+      o.box.max.set(x + H.w / 2, H.h, z + H.d / 2);
+      pushInst(instField, x, 0, z);
     } else {
       const H = CFG.TRAIN.hit;
       o.box.min.set(x - H.w / 2, 0, z - H.d / 2);
@@ -2268,6 +2302,11 @@ function blockedAt(s: number, x: number, y: number, r: number): boolean {
       hw = CFG.GATE.w / 2;
       y0 = CFG.GATE.hitMinY;
       y1 = CFG.GATE.top;
+    } else if (o.type === 'pylon' || o.type === 'field') {
+      const H = o.type === 'pylon' ? CFG.PYLON.hit : CFG.FIELD.hit;
+      hw = H.w / 2;
+      y0 = 0;
+      y1 = H.h;
     } else {
       hw = CFG.TRAIN.hit.w / 2;
       y0 = 0;
@@ -2291,7 +2330,7 @@ function blockedAt(s: number, x: number, y: number, r: number): boolean {
 function trainAt(lane: number, s: number, m: number): boolean {
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
-    if (o.type !== 'train' || o.lane !== lane) continue;
+    if ((o.type !== 'train' && o.type !== 'pylon') || o.lane !== lane) continue;
     const lo = o.s - o.halfD - (o.oncoming ? ONCOMING_TRAVEL : 0);
     if (s >= lo - m && s <= o.s + o.halfD + m) return true;
   }
@@ -2322,7 +2361,9 @@ function groundS(lane: number, s: number, v: number): number {
 }
 
 function cellAt(i: number, lane: number): Cell {
-  return curPat ? curPat.rows[i].cells[lane * curMirror + 1] : '.';
+  // Münzpfade kennen nur die alten Zellen: Sperrgitter wie Zug (Spur meiden), Störfeld wie Barriere (Bogen)
+  const c: Cell = curPat ? curPat.rows[i].cells[lane * curMirror + 1] : '.';
+  return c === 'W' ? 'T' : c === 'F' ? 'B' : c;
 }
 
 const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
