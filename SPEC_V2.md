@@ -125,17 +125,20 @@ Aufrecht laufender Zwergpudel in rot-goldener Rüstung (zwei Beine, zwei Arme). 
 
 | Teil | Aufbau |
 |---|---|
-| Kopf | Schädel + Locken-Büschel in vier Apricot-/Karamell-/Goldtönen, Schopf als eigene Gruppe |
-| Gesicht | kurze, behaarte Schnauze, schwarze Nase, dunkelbraune Augen mit Glanzpunkten, Lider zum Blinzeln |
-| Ohren | 2 lockige Hängeohren an seitlichen Pivots; Feder-Dämpfer (`k ≈ 90`, `d ≈ 9`) auf Winkel |
+| Kopf | Schädel + Spiral-Locken (dunkler Kern, aufgerollte Strähne mit Strähnen-Textur) in Apricot-/Karamell-/Goldtönen, Schopf als eigene Gruppe, Stirn frei |
+| Gesicht | kurzes Fell (eigene Strich-Textur), Schnauze aus Nasenrücken, zwei Polstern und Kinn, schwarze Nase mit Nasenlöchern, Mundlinie als Lächeln, große dunkelbraune Augen mit Iris und zwei Glanzpunkten, Lider zum Blinzeln |
+| Ohren | 2 lockige Hängeohren in je drei Gliedern (Ansatz, Mitte, Spitze) mit langen Korkenzieher-Strähnen; Ansatz mit Feder-Dämpfer (`k ≈ 90`, `d ≈ 9`), Mitte und Spitze weicher -> schwingen nach |
 | Körper | Becken + Brustkorb (drehen gegeneinander), Brust-Emblem Pfote + Blitz |
-| Arme | Schulter → Ellenbogen, Schulterschützer, Unterarmschiene, Fell-Pfote |
+| Arme | Schulter → Ellenbogen, Schulterschützer, Unterarmschiene, Fell-Pfote mit vier Zehen und Ballen |
 | Beine | Hüfte → Knie → Knöchel, Winkel aus 2-Gelenk-IK (Fußziel am Boden), rot-goldene Stiefel, Fell-Bündchen |
 | Schwanz | Stiel + Locken-Pompon, gleicher Feder-Dämpfer |
-| Umhang | Stoffbahn mit Goldkante am Brustkorb, Vertex-Welle |
+| Umhang | Stoffbahn mit Goldkante am Brustkorb, Köper-Textur, Vertex-Welle mit Querfalten |
+| Rüstung | gefaste Platten mit Goldrand und Nieten, Gürtel mit Gliedern und Schnalle |
 | Trails | gepoolte Blitz-Streifen an Stiefeln und Körper, Farbe vom Anzug |
 
 `setSuit` tauscht nur Farben geteilter Materialien (Haupt, Akzent, Umhang, Emblem, Trail). Keine neuen Meshes.
+
+Detailstufen: Locken liegen je Knochen in einem `THREE.LOD`. Unter 5 m Kamera-Abstand (Menü, Shop) volle Stufe, darüber (Lauf) sparsame Stufe. Ganze Figur: rund 288.000 bzw. 178.000 Dreiecke.
 
 ### Bali – Zustände
 | State | Bewegung |
