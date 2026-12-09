@@ -34,6 +34,8 @@ export interface SaveV2 {
   settings: { mute: boolean; vibrate: boolean };
   /** Tägliche Belohnung: letzter abgeholter Kalendertag (-1 = nie), Zahl der Abholungen */
   daily: { last: number; count: number };
+  /** Einführung im ersten Run abgeschlossen */
+  tutorialDone: boolean;
   stats: { runs: number; totalDist: number; totalBlitz: number };
 }
 
@@ -142,6 +144,7 @@ export function defaultSave(): SaveV2 {
     missions: { setIndex: 0, slots: makeSlots(0), multiplier: 1 },
     settings: { mute: false, vibrate: true },
     daily: { last: -1, count: 0 },
+    tutorialDone: false,
     stats: { runs: 0, totalDist: 0, totalBlitz: 0 },
   };
 }
@@ -211,6 +214,8 @@ export function repairSave(raw: unknown): SaveV2 {
   d.daily.count = int(da.count, 0, 0);
 
   const st = sub(o, 'stats');
+  // alte Spielstände ohne das Feld: wer schon gelaufen ist, braucht keine Einführung
+  d.tutorialDone = typeof o.tutorialDone === 'boolean' ? o.tutorialDone : int(st.runs, 0, 0) > 0;
   d.stats.runs = int(st.runs, 0, 0);
   d.stats.totalDist = int(st.totalDist, 0, 0);
   d.stats.totalBlitz = int(st.totalBlitz, 0, 0);

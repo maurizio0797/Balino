@@ -75,6 +75,7 @@ import {
   initUI,
   setHud,
   setRecord,
+  setHint,
   loadBest,
   setPowers,
   setGadgets,
@@ -333,6 +334,11 @@ const REVIVE_T = 5; // Bedenkzeit (s)
 const REVIVE_INV_T = 2.5; // Schutz nach dem Weiterlaufen
 let reviveUsed = false;
 let reviveT = 0;
+// Einführung im allerersten Run: Strecke bleibt frei, bis links/rechts, Sprung und Rolle einmal geklappt haben
+let tutStep = -1; // -1 = aus, 0 Spur, 1 Sprung, 2 Rolle, 3 Lob
+let tutT = 0;
+const TUT_DONE_T = 1.8;
+const TUT_CLEAR = 60;
 let nearSeen = 0;
 let nearRun = 0; // Knapp-vorbei in diesem Run (Game-Over-Anzeige)
 // Task 11: Ton je Spieler-Aktion, Zonenwechsel
@@ -781,6 +787,9 @@ function resetRun(): void {
   runBestDist = getSave().data.bestDist;
   recordHit = false;
   reviveUsed = false;
+  tutStep = getSave().data.tutorialDone ? -1 : 0;
+  tutT = 0;
+  setHint(-1);
 }
 
 let lastGround = 0;
@@ -1041,6 +1050,25 @@ function loop(now: number): void {
       }
       updatePlayer(player, dt);
       if (player.act !== null) sfx(ACT_SFX[player.act]);
+      if (tutStep >= 0) {
+        // Einführung: Hindernisse fernhalten, Schritt für Schritt weiter
+        const a = player.act;
+        if (tutStep < 3) {
+          clearAhead(dist, TUT_CLEAR);
+          if ((tutStep === 0 && (a === 'left' || a === 'right')) || (tutStep === 1 && a === 'up') || (tutStep === 2 && a === 'down')) {
+            tutStep++;
+            sfx('pickup');
+            buzz('pickup');
+          }
+        } else {
+          tutT += dt;
+          if (tutT >= TUT_DONE_T) {
+            tutStep = -1;
+            getSave().data.tutorialDone = true;
+            getSave().save();
+          }
+        }
+      }
 
       const turbo = hs.active || hsEnv > 0;
       const shielded = pw.invulnT > 0 || turbo || hsInvT > 0;
@@ -1154,6 +1182,7 @@ function loop(now: number): void {
     const he = hs.active ? 1 : hsEnv * hsEnv * (3 - 2 * hsEnv);
     setHud(score, dist, coins, mult);
     setRecord(runBest <= 0 ? -1 : Math.max(0, runBest - score));
+    setHint(swallowT > 0 ? -1 : tutStep);
     setPowers(power01(pw, 'boost'), power01(pw, 'magnet'), power01(pw, 'shield'), power01(pw, 'double'), pw.emergency);
     const gd = getSave().data.gadgets;
     setGadgets(gd.emergencyShield, pw.t.shield > 0);

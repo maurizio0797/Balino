@@ -310,6 +310,34 @@ export function setRecord(left: number): void {
   recEl.textContent = v === 0 ? 'NEUER REKORD!' : 'Rekord in ' + v;
 }
 
+// ---- Einführung: ein Hinweis mit Wisch-Geste (erster Run) ----
+let hintEl: HTMLDivElement | null = null;
+let hintTxt: HTMLDivElement | null = null;
+let hintHand: HTMLDivElement | null = null;
+let lastHint = -1;
+const HINT_TEXT = TOUCH
+  ? ['Wische nach links oder rechts', 'Wische nach oben: Springen', 'Wische nach unten: Rollen', 'Super! Weiche aus und sammle Blitze']
+  : ['Pfeil links / rechts: Spur wechseln', 'Pfeil hoch: Springen', 'Pfeil runter: Rollen', 'Super! Weiche aus und sammle Blitze'];
+const HINT_CLS = ['hint-lr', 'hint-up', 'hint-down', 'hint-ok'];
+
+/** Schritt 0..3 zeigen, -1 = ausblenden. */
+export function setHint(step: number): void {
+  if (step === lastHint) return;
+  lastHint = step;
+  if (!hintEl) {
+    if (step < 0 || !hud) return;
+    hintEl = el('div', 'hint');
+    hintHand = el('div', 'hint-hand');
+    hintTxt = el('div', 'hint-txt');
+    hintEl.append(hintHand, hintTxt);
+    hud.appendChild(hintEl);
+  }
+  hintEl.style.display = step < 0 ? 'none' : '';
+  if (step < 0 || !hintTxt) return;
+  hintEl.className = 'hint ' + HINT_CLS[step];
+  hintTxt.textContent = HINT_TEXT[step];
+}
+
 /** Highscore aus dem Save (alter Key wird dort migriert). */
 export function loadBest(): number {
   return getSave().data.best;
