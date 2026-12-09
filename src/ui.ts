@@ -16,8 +16,8 @@ export interface UiHandlers {
   /** Shop/Missionen -> Menü */
   back(): void;
   pause(): void;
-  /** nächste Kamera-Haltung */
-  camView(): void;
+  /** Kamera-Haltung: ohne Wert die nächste, sonst genau diese */
+  camView(i?: number): void;
   resume(): void;
   restart(): void;
   /** Pause/Game Over -> Menü */
@@ -93,6 +93,9 @@ const HOME_ICO =
 const CAM_ICO =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 7.5A2.5 2.5 0 0 1 6.5 5h7A2.5 2.5 0 0 1 16 7.5v1.3l3.6-2.2a.9.9 0 0 1 1.4.77v9.26a.9.9 0 0 1-1.4.77L16 15.2v1.3a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 4 16.5z"/></svg>';
 const PAUSE_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+const GEAR_ICO =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6c.6.2 1.2.5 1.7.8l2.5-.9 1.7 3-2 1.7a7 7 0 0 1 0 1.9l2 1.7-1.7 3-2.5-.9c-.5.4-1.1.6-1.7.8l-.5 2.6h-3.4l-.5-2.6a7 7 0 0 1-1.7-.8l-2.5.9-1.7-3 2-1.7a7 7 0 0 1 0-1.9l-2-1.7 1.7-3 2.5.9c.5-.3 1.1-.6 1.7-.8zM12 8.3a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" transform="translate(0 .7)"/></svg>';
+const CLOSE_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="m6 6 12 12M18 6 6 18"/></svg>';
 const SHIELD_ICO =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>';
 
@@ -189,7 +192,7 @@ function buildHud(root: HTMLElement): void {
       sfx('ui');
       H.pause();
     }),
-    muteBtn(true),
+    muteBtn(),
     camBtn(),
   );
 
@@ -244,13 +247,13 @@ export function setHeadstart(stock: number): void {
   if (!hsBtn || !hsNum || stock === lastHs) return;
   const on = stock > 0;
   if (on !== lastHs > 0 || lastHs < 0) {
-    hsBtn.style.display = on ? 'block' : 'none';
+    hsBtn.style.display = on ? 'flex' : 'none';
     if (hsAnim) hsAnim.cancel();
     hsAnim = on
       ? hsBtn.animate(
           [
-            { transform: 'translateX(-50%) rotate(-2deg) scale(1)' },
-            { transform: 'translateX(-50%) rotate(-2deg) scale(1.1)' },
+            { transform: 'translateX(-50%) scale(1)' },
+            { transform: 'translateX(-50%) scale(1.07)' },
           ],
           { duration: 380, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' },
         )
@@ -298,16 +301,17 @@ export function loadBest(): number {
 // =====================================================================
 const muteBtns: HTMLButtonElement[] = [];
 
-function muteBtn(hudStyle: boolean): HTMLButtonElement {
-  const toggle = (): void => {
-    const s = getSave();
-    s.data.settings.mute = !s.data.settings.mute;
-    s.save();
-    setMuted(s.data.settings.mute);
-    syncMute();
-    sfx('ui');
-  };
-  const b = hudStyle ? hudBtn('btn-ico btn-mute', '', toggle) : btn('btn-ico btn-mute', '', toggle, false);
+function toggleMute(): void {
+  const s = getSave();
+  s.data.settings.mute = !s.data.settings.mute;
+  s.save();
+  setMuted(s.data.settings.mute);
+  syncMute();
+  sfx('ui');
+}
+
+function muteBtn(): HTMLButtonElement {
+  const b = hudBtn('btn-ico btn-mute', '', toggleMute);
   b.setAttribute('aria-label', 'Ton an/aus');
   muteBtns.push(b);
   return b;
@@ -319,6 +323,7 @@ function syncMute(): void {
     b.innerHTML = m ? SND_OFF : SND_ON;
     b.classList.toggle('muted', m);
   }
+  if (setSound) syncSettings();
 }
 
 const CAM_NAMES = ['Standard', 'Nah', 'Weit'];
@@ -372,6 +377,12 @@ function pulse(e: HTMLElement, cls: string): void {
   e.classList.add(cls);
 }
 
+function backBtn(): HTMLButtonElement {
+  const b = btn('btn-back', '&#8249;', () => H.back());
+  b.setAttribute('aria-label', 'Zurück');
+  return b;
+}
+
 function screen(cls: string): HTMLDivElement {
   const s = el('div', 'scr ' + cls);
   s.style.display = 'none';
@@ -379,7 +390,7 @@ function screen(cls: string): HTMLDivElement {
   return s;
 }
 
-/** Panel mit geschertem Comic-Hintergrund (Text bleibt gerade und scharf). */
+/** Dunkle Karte; `data-ui`: Klicks und Scrollen bleiben in der Karte. */
 function panel(cls: string): HTMLDivElement {
   const p = el('div', 'panel ' + cls);
   p.dataset.ui = '1';
@@ -406,7 +417,9 @@ function buildMenu(): void {
   best.innerHTML = STAR;
   menuBest = el('span');
   best.append(menuBest);
-  bar.append(wallet(), mult, best, el('div', 'grow'), muteBtn(false));
+  const gear = btn('btn-ico', GEAR_ICO, () => openSettings());
+  gear.setAttribute('aria-label', 'Einstellungen');
+  bar.append(wallet(), mult, best, el('div', 'grow'), gear);
 
   const logo = el('div', 'logo');
   logo.innerHTML =
@@ -465,10 +478,10 @@ function buildShop(): void {
   shopScr = screen('scr-shop');
   const bar = el('div', 'topbar');
   bar.dataset.ui = '1';
-  bar.append(btn('btn-back', '&#8249; ZURÜCK', () => H.back()), el('div', 'title', 'SHOP'), el('div', 'grow'), wallet());
+  bar.append(backBtn(), el('div', 'title', 'SHOP'), el('div', 'grow'), wallet());
 
   const hint = el('div', 'drag-hint');
-  hint.innerHTML = '&#8592; Ziehen zum Drehen &#8594;';
+  hint.innerHTML = '&#8596; Ziehen zum Drehen';
 
   const p = panel('shop-panel');
   const tabs = el('div', 'tabs');
@@ -649,7 +662,7 @@ function buildMissions(): void {
   misScr = screen('scr-missions');
   const bar = el('div', 'topbar');
   bar.dataset.ui = '1';
-  bar.append(btn('btn-back', '&#8249; ZURÜCK', () => H.back()), el('div', 'title', 'MISSIONEN'), el('div', 'grow'), wallet());
+  bar.append(backBtn(), el('div', 'title', 'MISSIONEN'), el('div', 'grow'), wallet());
   const p = panel('mis-panel');
   misBody = el('div', 'list');
   misBody.dataset.ui = '1';
@@ -710,13 +723,15 @@ function buildPause(): void {
   const p = panel('pause-panel');
   const head = el('div', 'pause-head');
   head.innerHTML = '<i>' + PAUSE_ICO + '</i><span>PAUSE</span>';
-  pauseStats = el('div', 'pause-stats');
-  const row = el('div', 'pause-row');
+  pauseStats = el('div', 'stats');
+  const row = el('div', 'btn-row');
   row.append(
-    btn('pause-sec', RESTART_ICO + '<span>NEUSTART</span>', () => H.restart()),
-    btn('pause-sec', HOME_ICO + '<span>MENÜ</span>', () => H.menu()),
+    btn('btn-sec', RESTART_ICO + '<span>NEUSTART</span>', () => H.restart()),
+    btn('btn-sec', HOME_ICO + '<span>MENÜ</span>', () => H.menu()),
   );
-  p.append(head, pauseStats, btn('btn-play pause-go', PLAY_ICO + '<span>WEITER</span>', () => H.resume()), row);
+  const row2 = el('div', 'btn-row');
+  row2.append(btn('btn-sec', GEAR_ICO + '<span>EINSTELLUNGEN</span>', () => openSettings()));
+  p.append(head, pauseStats, btn('btn-play pause-go', PLAY_ICO + '<span>WEITER</span>', () => H.resume()), row, row2);
   pauseScr.append(p);
 }
 
@@ -727,6 +742,7 @@ function renderPause(): void {
     '</b></div><div><small>DISTANZ</small><b>' +
     Math.max(0, lastDist) +
     ' m</b></div><div><small>BLITZE</small><b>' +
+    BOLT +
     Math.max(0, lastCoins) +
     '</b></div>';
 }
@@ -740,36 +756,129 @@ function buildOver(): void {
 /** Game-Over-Panel mit Ergebnis, Bonus, Bestwert und Missions-Stand füllen. */
 export function showGameOver(r: OverInfo): void {
   overBox.textContent = '';
-  const title = el('div', 'big-title over-title', 'GESCHNAPPT!');
+  const title = el('div', 'over-title', 'GESCHNAPPT!');
   if (r.newBest) {
     const nb = el('div', 'new-best');
-    nb.innerHTML = STAR + 'NEW BEST!';
+    nb.innerHTML = STAR + 'NEUER REKORD!';
     title.append(nb);
   }
   const score = el('div', 'over-score');
   score.append(el('small', '', 'SCORE'), el('b', '', String(r.score)));
-  const stats = el('div', 'over-stats');
-  const dist = el('div', 'stat');
+  const stats = el('div', 'stats');
+  const dist = el('div');
   dist.append(el('small', '', 'DISTANZ'), el('b', '', Math.floor(r.dist) + ' m'));
-  const bl = el('div', 'stat stat-blitz');
+  const bl = el('div');
   const bonus = r.payout - r.coins;
   bl.append(el('small', '', 'BLITZE'));
   const bv = el('b');
   bv.innerHTML = '+' + r.payout + BOLT;
   bl.append(bv);
   if (bonus > 0) bl.append(el('span', 'bonus', r.coins + ' + ' + bonus + ' Anzug-Bonus'));
-  const best = el('div', 'stat');
-  best.append(el('small', '', 'BEST'), el('b', '', String(r.best)));
+  const best = el('div');
+  best.append(el('small', '', 'REKORD'), el('b', '', String(r.best)));
   stats.append(dist, bl, best);
 
   const mis = el('div', 'over-mis');
-  mis.append(el('div', 'over-mis-h', 'MISSIONEN  x' + missions.missionMultiplier()));
+  mis.append(el('div', 'over-mis-h', 'MISSIONEN · MULTIPLIKATOR x' + missions.missionMultiplier()));
   missionRows(mis, true);
 
-  const again = btn('btn-wide btn-yellow btn-again', 'NOCHMAL <small>(R)</small>', () => H.restart());
-  const row = el('div', 'over-row');
-  row.append(btn('btn-half btn-blue', 'SHOP', () => H.shop()), btn('btn-half btn-white', 'MENÜ', () => H.menu()));
+  const again = btn('btn-play pause-go', RESTART_ICO + '<span>NOCHMAL</span>', () => H.restart());
+  const row = el('div', 'btn-row');
+  row.append(
+    btn('btn-sec', BAG_ICO + '<span>SHOP</span>', () => H.shop()),
+    btn('btn-sec', HOME_ICO + '<span>MENÜ</span>', () => H.menu()),
+  );
   overBox.append(title, score, stats, mis, again, row);
+}
+
+// =====================================================================
+// Einstellungen: liegt als Fenster über Menü oder Pause (kein eigener Spiel-State)
+// =====================================================================
+let setScr: HTMLDivElement;
+let setSound: HTMLButtonElement;
+const setCams: HTMLButtonElement[] = [];
+let setOpen = false;
+
+const HELP: [string, string][] = [
+  ['&#8596;', 'Wischen: Spur wechseln'],
+  ['&#8593;', 'Hoch: springen'],
+  ['&#8595;', 'Runter: rutschen'],
+  ['2x', 'Doppel-Tap: Notfall-Schild'],
+];
+
+function buildSettings(): void {
+  setScr = screen('scr-settings');
+  setScr.dataset.ui = '1';
+  setScr.addEventListener('click', (e) => {
+    if (e.target === setScr) closeSettings();
+  });
+  const p = panel('set-panel');
+  const head = el('div', 'set-head');
+  head.append(el('span', '', 'EINSTELLUNGEN'));
+  const x = btn('btn-ico', CLOSE_ICO, () => closeSettings());
+  x.setAttribute('aria-label', 'Schließen');
+  head.append(x);
+
+  // Ton
+  const snd = el('div', 'set-row');
+  const sndLine = el('div', 'set-line');
+  const sndTxt = el('div', 'set-txt');
+  sndTxt.innerHTML = '<b>Ton</b><small>Musik und Effekte</small>';
+  setSound = btn('switch', '', () => toggleMute(), false);
+  setSound.setAttribute('role', 'switch');
+  setSound.setAttribute('aria-label', 'Ton');
+  sndLine.append(sndTxt, setSound);
+  snd.append(sndLine);
+
+  // Kamera
+  const cam = el('div', 'set-row');
+  const camTxt = el('div', 'set-txt');
+  camTxt.innerHTML = '<b>Kamera</b><small>Wie nah du Bali siehst</small>';
+  const seg = el('div', 'seg');
+  CAM_NAMES.forEach((n, i) => {
+    const b = btn('', n.toUpperCase(), () => {
+      H.camView(i);
+      syncSettings();
+    });
+    setCams.push(b);
+    seg.append(b);
+  });
+  cam.append(camTxt, seg);
+
+  // Steuerung
+  const keys = el('div', 'keys');
+  for (const [k, t] of HELP) {
+    const row = el('div', 'key');
+    row.innerHTML = '<i>' + k + '</i>';
+    row.append(el('span', '', t));
+    keys.append(row);
+  }
+  const done = el('div', 'btn-row');
+  done.append(btn('btn-sec', 'FERTIG', () => closeSettings()));
+  p.append(head, snd, cam, el('div', 'set-h', 'SO SPIELST DU'), keys, done);
+  setScr.append(p);
+}
+
+function syncSettings(): void {
+  const se = getSave().data.settings;
+  setSound.classList.toggle('on', !se.mute);
+  setSound.setAttribute('aria-checked', String(!se.mute));
+  setCams.forEach((b, i) => b.classList.toggle('on', i === se.cam));
+}
+
+function openSettings(): void {
+  setOpen = true;
+  syncSettings();
+  setScr.style.display = '';
+}
+
+export function closeSettings(): void {
+  setOpen = false;
+  setScr.style.display = 'none';
+}
+
+export function settingsOpen(): boolean {
+  return setOpen;
 }
 
 // =====================================================================
@@ -804,6 +913,7 @@ let shown: GameState | null = null;
 export function showScreen(s: GameState): void {
   const prev = shown;
   shown = s;
+  closeSettings();
   menuScr.style.display = s === 'MENU' ? '' : 'none';
   shopScr.style.display = s === 'SHOP' ? '' : 'none';
   misScr.style.display = s === 'MISSIONS' ? '' : 'none';
@@ -833,6 +943,7 @@ export function initUI(root: HTMLElement, handlers: UiHandlers): void {
   buildMissions();
   buildPause();
   buildOver();
+  buildSettings();
   wipeEl = el('div', 'wipe');
   wipeEl.style.display = 'none';
   wipeEl.dataset.ui = '1';

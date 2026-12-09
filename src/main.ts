@@ -82,6 +82,8 @@ import {
   wipe,
   wiping,
   syncCam,
+  settingsOpen,
+  closeSettings,
 } from './ui';
 import { getSave, type SuitId, type UpgradeId, type GadgetId } from './save';
 import {
@@ -293,7 +295,7 @@ initUI(ui, {
   },
   back: () => onMeta('back'),
   pause: () => onMeta('pause'),
-  camView: () => nextCamView(),
+  camView: (i) => nextCamView(i),
   resume: () => {
     if (state === 'PAUSED') resume();
   },
@@ -719,10 +721,10 @@ function gameOver(): void {
   setState('GAME_OVER');
 }
 
-/** Nächste Kamera-Haltung (Standard -> Nah -> Weit), wird gespeichert. */
-function nextCamView(): void {
+/** Kamera-Haltung setzen; ohne Wert die nächste (Standard -> Nah -> Weit). Wird gespeichert. */
+function nextCamView(i?: number): void {
   const s = getSave();
-  s.data.settings.cam = (s.data.settings.cam + 1) % CFG.CAM_VIEWS.length;
+  s.data.settings.cam = (i ?? s.data.settings.cam + 1) % CFG.CAM_VIEWS.length;
   s.save();
   setCamView(s.data.settings.cam);
   syncCam();
@@ -730,6 +732,11 @@ function nextCamView(): void {
 
 function onMeta(k: MetaKey): void {
   if (wiping()) return;
+  // Einstellungen offen: Esc/P/Enter schließen nur das Fenster
+  if (settingsOpen()) {
+    if (k === 'back' || k === 'pause' || k === 'start') closeSettings();
+    return;
+  }
   if (k === 'cam') {
     if (state === 'PLAYING') nextCamView();
     return;

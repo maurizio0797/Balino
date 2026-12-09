@@ -286,11 +286,11 @@ let bannerName: HTMLDivElement | null = null;
 let bannerNum: HTMLDivElement | null = null;
 let bannerAnim: Animation | null = null;
 const BANNER_KF: Keyframe[] = [
-  { opacity: 0, transform: 'translateX(-50%) translateY(-30px) rotate(-2deg) scale(0.6)' },
-  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1.08)', offset: 0.1 },
-  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1)', offset: 0.18 },
-  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1)', offset: 0.85 },
-  { opacity: 0, transform: 'translateX(-50%) translateY(-20px) rotate(-2deg) scale(0.9)' },
+  { opacity: 0, transform: 'translateX(-50%) translateY(-30px) scale(0.6)' },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) scale(1.08)', offset: 0.1 },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) scale(1)', offset: 0.18 },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) scale(1)', offset: 0.85 },
+  { opacity: 0, transform: 'translateX(-50%) translateY(-20px) scale(0.9)' },
 ];
 const BANNER_OPTS: KeyframeAnimationOptions = { duration: 2600, easing: 'ease-out' };
 
@@ -348,11 +348,11 @@ const toasts: HTMLDivElement[] = [];
 const toastAnims: (Animation | null)[] = [];
 let toastHead = 0;
 const TOAST_KF: Keyframe[] = [
-  { opacity: 0, transform: 'translateX(-50%) translateY(-24px) rotate(-2deg) scale(0.7)' },
-  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1.06)', offset: 0.08 },
-  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1)', offset: 0.14 },
-  { opacity: 1, transform: 'translateX(-50%) translateY(0) rotate(-2deg) scale(1)', offset: 0.86 },
-  { opacity: 0, transform: 'translateX(-50%) translateY(-14px) rotate(-2deg) scale(0.95)' },
+  { opacity: 0, transform: 'translateX(-50%) translateY(-24px) scale(0.7)' },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) scale(1.06)', offset: 0.08 },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) scale(1)', offset: 0.14 },
+  { opacity: 1, transform: 'translateX(-50%) translateY(0) scale(1)', offset: 0.86 },
+  { opacity: 0, transform: 'translateX(-50%) translateY(-14px) scale(0.95)' },
 ];
 const TOAST_OPTS: KeyframeAnimationOptions = { duration: 2400, easing: 'ease-out' };
 
@@ -365,16 +365,17 @@ export function toast(title: string, text: string, reward: string, color = '#fde
       const el = document.createElement('div');
       el.style.cssText =
         'position:absolute;left:50%;opacity:0;pointer-events:none;white-space:nowrap;' +
-        'padding:6px 12px 7px;border:3px solid #111;box-shadow:4px 4px 0 #111;color:#111;' +
-        'font:900 15px/1.15 system-ui,sans-serif;display:flex;align-items:center;gap:10px;z-index:5';
+        'padding:9px 12px 9px 14px;border:1.5px solid;border-left-width:6px;border-radius:14px;' +
+        'background:rgba(26,19,16,.92);box-shadow:0 8px 24px rgba(0,0,0,.5);color:#f8efdc;' +
+        'font:800 15px/1.2 system-ui,sans-serif;display:flex;align-items:center;gap:12px;z-index:5';
       const l = document.createElement('div');
       const t = document.createElement('div');
-      t.style.cssText = 'font-size:11px;letter-spacing:2px;color:#fff;background:#111;padding:0 6px;display:inline-block';
+      t.style.cssText = 'font-size:11px;letter-spacing:2px;margin-bottom:2px';
       const m = document.createElement('div');
       l.append(t, m);
       const r = document.createElement('div');
       r.style.cssText =
-        'font-size:22px;color:#ffc93c;-webkit-text-stroke:1.5px #111;paint-order:stroke fill;text-shadow:2px 2px 0 #111';
+        'font-size:15px;font-weight:900;color:#2a1d16;background:#f4c05a;padding:4px 10px;border-radius:20px';
       el.append(l, r);
       root.appendChild(el);
       toasts.push(el);
@@ -393,7 +394,9 @@ export function toast(title: string, text: string, reward: string, color = '#fde
   toastHead = (i + 1) % TOAST_POOL;
   const el = toasts[i];
   el.style.top = 22 + i * 7.5 + '%';
-  el.style.background = color;
+  el.style.borderColor = color;
+  (el.firstChild!.firstChild as HTMLDivElement).style.color = color;
+  (el.lastChild as HTMLDivElement).style.display = reward ? '' : 'none';
   const l = el.firstChild as HTMLDivElement;
   (l.firstChild as HTMLDivElement).textContent = title;
   (l.lastChild as HTMLDivElement).textContent = text;
