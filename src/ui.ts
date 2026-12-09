@@ -34,6 +34,8 @@ export interface UiHandlers {
 export interface OverInfo {
   /** Highscore vor diesem Run */
   prevBest: number;
+  /** Glückskiste dieses Runs (null = keine) */
+  chest: economy.Chest | null;
   /** Knapp-vorbei in diesem Run */
   near: number;
   score: number;
@@ -118,6 +120,9 @@ const SUIT_TEXT: Record<SuitId, string> = {
   solar: '+20 % Blitze am Run-Ende',
   shadow: 'Danger nur 4 s, schnellere Spurwechsel',
   nova: 'Mehr Power-Ups, Multiplikator +1',
+  aqua: '+10 % Blitze, flinkere Spurwechsel',
+  royal: '+40 % Blitze am Run-Ende',
+  neon: 'Multiplikator +2, Danger nur 5 s',
 };
 const GADGET_TEXT: Record<GadgetId, string> = {
   emergencyShield: EMERGENCY_T + ' s Schutzkuppel, fängt einen Crash ab.',
@@ -508,10 +513,37 @@ function renderMenu(): void {
 let dailyScr: HTMLDivElement;
 let dailyBox: HTMLDivElement;
 let dailyOpen = false;
+let storyOpen = false;
+let storyScr: HTMLDivElement;
+
+/** Vorgeschichte, einmal beim allerersten Start. */
+function buildStory(): void {
+  storyScr = screen('scr-daily scr-story');
+  storyScr.dataset.ui = '1';
+  const p = panel('daily-panel');
+  const txt = el('div', 'story-txt');
+  txt.innerHTML =
+    '<p>Graf Finster hat der Stadt die <b>Energie-Blitze</b> gestohlen. Ohne sie gehen überall die Lichter aus.</p>' +
+    '<p><b>Bali</b>, der schnellste Pudel der Stadt, holt sie zurück.</p>' +
+    '<p>Doch der Graf ist ihm dicht auf den Fersen …</p>';
+  p.append(
+    el('div', 'big-title daily-title', 'BALI RUN'),
+    txt,
+    btn('btn-play daily-go', '<span>LOS GEHT&#39;S</span>', () => {
+      storyOpen = false;
+      storyScr.style.display = 'none';
+      const s = getSave();
+      s.data.storySeen = true;
+      s.save();
+      showDailyIfDue();
+    }),
+  );
+  storyScr.append(p);
+}
 
 /** Ein Fenster liegt über dem Menü: Start per Taste ist gesperrt. */
 export function modalOpen(): boolean {
-  return dailyOpen;
+  return dailyOpen || storyOpen;
 }
 
 function buildDaily(): void {
@@ -528,6 +560,12 @@ function closeDaily(): void {
 
 /** Zeigt das Fenster, wenn heute noch nichts abgeholt wurde. */
 function showDailyIfDue(): void {
+  if (storyOpen) return;
+  if (!getSave().data.storySeen) {
+    storyOpen = true;
+    storyScr.style.display = '';
+    return;
+  }
   const st = dailyState();
   if (!st.available || dailyOpen) return;
   dailyOpen = true;
@@ -850,6 +888,32 @@ function buildOver(): void {
   overScr.append(overBox);
 }
 
+type Nav = { share?: (d: { text: string }) => Promise<void>; clipboard?: { writeText?: (t: string) => Promise<void> } };
+
+function canShare(): boolean {
+  const n = navigator as Nav;
+  return typeof n.share === 'function' || typeof n.clipboard?.writeText === 'function';
+}
+
+/** Ergebnis teilen: Teilen-Menü des Geräts, sonst in die Zwischenablage. Nur der Punktestand, keine Daten. */
+async function share(score: number, dist: number): Promise<'shared' | 'copied' | 'none'> {
+  const text = 'Ich habe in BALI RUN ' + score + ' Punkte und ' + dist + ' m geschafft. Schaffst du mehr?';
+  const n = navigator as Nav;
+  try {
+    if (typeof n.share === 'function') {
+      await n.share({ text });
+      return 'shared';
+    }
+    if (n.clipboard?.writeText) {
+      await n.clipboard.writeText(text);
+      return 'copied';
+    }
+  } catch {
+    /* abgebrochen: nichts tun */
+  }
+  return 'none';
+}
+
 /** Game-Over-Panel mit Ergebnis, Bonus, Bestwert und Missions-Stand füllen. */
 export function showGameOver(r: OverInfo): void {
   overBox.textContent = '';
@@ -892,6 +956,14 @@ export function showGameOver(r: OverInfo): void {
     h.innerHTML = '<b>' + r.near + 'x</b> knapp vorbei – stark!';
     hints.append(h);
   }
+  if (r.chest) {
+    const h = el('div', 'over-chest');
+    h.innerHTML =
+      '<small>GLÜCKSKISTE!</small><b>' +
+      (r.chest.gadget ? '+1 ' + economy.GADGETS[r.chest.gadget].name : '+' + r.chest.blitz + BOLT) +
+      '</b>';
+    hints.append(h);
+  }
   const goal = economy.nextGoal();
   if (goal) {
     const g = el('div', 'over-goal' + (goal.missing === 0 ? ' ready' : ''));
@@ -914,6 +986,14 @@ export function showGameOver(r: OverInfo): void {
   const row = el('div', 'over-row');
   const shopB = btn('btn-half btn-blue' + (goal && goal.missing === 0 ? ' glow' : ''), 'SHOP', () => H.shop());
   row.append(shopB, btn('btn-half btn-white', 'MENÜ', () => H.menu()));
+  if (canShare()) {
+    const sh = btn('btn-half btn-white btn-share', 'TEILEN', () => {
+      void share(r.score, Math.floor(r.dist)).then((how) => {
+        if (how === 'copied') sh.textContent = 'KOPIERT!';
+      });
+    });
+    row.append(sh);
+  }
   overBox.append(title, score, stats, hints, mis, again, row);
 }
 
@@ -991,6 +1071,10 @@ export function showScreen(s: GameState): void {
   shown = s;
   menuScr.style.display = s === 'MENU' ? '' : 'none';
   if (s !== 'MENU' && dailyOpen) closeDaily();
+  if (s !== 'MENU' && storyOpen) {
+    storyOpen = false;
+    storyScr.style.display = 'none';
+  }
   shopScr.style.display = s === 'SHOP' ? '' : 'none';
   misScr.style.display = s === 'MISSIONS' ? '' : 'none';
   pauseScr.style.display = s === 'PAUSED' ? '' : 'none';
@@ -1022,6 +1106,7 @@ export function initUI(root: HTMLElement, handlers: UiHandlers): void {
   buildOver();
   buildRevive();
   buildDaily();
+  buildStory();
   wipeEl = el('div', 'wipe');
   wipeEl.style.display = 'none';
   wipeEl.dataset.ui = '1';

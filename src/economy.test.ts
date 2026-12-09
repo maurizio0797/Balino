@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MemoryStorage, SAVE_KEY, initSave, type SaveSystem } from './save';
 import {
-  buyGadget, buySuit, buyUpgrade, creditRun, equipSuit, suitEffects,
+  buyGadget, buySuit, buyUpgrade, creditRun, equipSuit, suitEffects, rollChest, nextGoal, canRevive, buyRevive,
   upgradeCost, upgradeValue, useGadget,
 } from './economy';
 
@@ -97,5 +97,38 @@ describe('creditRun', () => {
     expect(creditRun(10, 0, 0).payout).toBe(12); // 12.000000000000002 -> 12
     expect(creditRun(0, 0, 0).payout).toBe(0);
     expect(s.data.blitz).toBe(26);
+  });
+});
+
+describe('Glückskiste, Kaufziel, Zweite Chance', () => {
+  it('Kiste erst ab 250 m, nach 4 Nieten sicher', () => {
+    expect(rollChest(100, () => 0)).toBeNull();
+    for (let i = 0; i < 4; i++) expect(rollChest(300, () => 0.9)).toBeNull();
+    const c = rollChest(300, () => 0.9);
+    expect(c).toEqual({ blitz: 100, gadget: null });
+    expect(s.data.blitz).toBe(100);
+    expect(s.data.chestMiss).toBe(0);
+  });
+
+  it('Kiste kann ein Gadget enthalten', () => {
+    expect(rollChest(300, () => 0.1)).toEqual({ blitz: 0, gadget: 'emergencyShield' });
+    expect(s.data.gadgets.emergencyShield).toBe(1);
+  });
+
+  it('nächstes Kaufziel ist das günstigste', () => {
+    expect(nextGoal()).toMatchObject({ price: 100, missing: 100 });
+    s.data.blitz = 150;
+    expect(nextGoal()).toMatchObject({ price: 100, missing: 0 });
+  });
+
+  it('Zweite Chance: einmal, ab 120 m, kostet 100', () => {
+    expect(canRevive(false, 500)).toBe(false); // zu wenig Blitze
+    s.data.blitz = 130;
+    expect(canRevive(false, 50)).toBe(false);
+    expect(canRevive(true, 500)).toBe(false);
+    expect(canRevive(false, 500)).toBe(true);
+    expect(buyRevive()).toEqual({ ok: true });
+    expect(s.data.blitz).toBe(30);
+    expect(buyRevive()).toEqual({ ok: false, reason: 'funds' });
   });
 });

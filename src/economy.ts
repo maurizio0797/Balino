@@ -47,8 +47,11 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
 export const SUITS: Record<SuitId, SuitDef> = {
   classic: { id: 'classic', name: 'Classic Speedster', price: 0, main: '#B94336', accent: '#CFA04C' },
   solar: { id: 'solar', name: 'Solar Leaf Suit', price: 450, main: '#10B981', accent: '#FACC15' },
+  aqua: { id: 'aqua', name: 'Aqua Dash Suit', price: 650, main: '#0E9AA7', accent: '#FDE68A' },
   shadow: { id: 'shadow', name: 'Shadow Volt Suit', price: 900, main: '#1E293B', accent: '#06B6D4' },
   nova: { id: 'nova', name: 'Hyper Nova Suit', price: 1600, main: '#F8FAFC', accent: '#F59E0B' },
+  royal: { id: 'royal', name: 'Royal Thunder Suit', price: 2400, main: '#6D28D9', accent: '#FBBF24' },
+  neon: { id: 'neon', name: 'Neon Pulse Suit', price: 3200, main: '#151A2E', accent: '#F472B6' },
 };
 
 export const GADGETS: Record<GadgetId, GadgetDef> = {
@@ -85,6 +88,13 @@ export function suitEffects(id: SuitId): SuitEffects {
   } else if (id === 'nova') {
     e.powerupSpawnMult = 1 / 1.25;
     e.multBonus = 1;
+  } else if (id === 'aqua') {
+    e.payoutMult = 1.1;
+    e.laneTimeMult = 0.92;
+  } else if (id === 'royal') e.payoutMult = 1.4;
+  else if (id === 'neon') {
+    e.multBonus = 2;
+    e.dangerT = 5.0;
   }
   return e;
 }
@@ -212,4 +222,36 @@ export function buyRevive(): BuyResult {
   s.data.blitz -= REVIVE_COST;
   s.save();
   return { ok: true };
+}
+
+// ---- Glückskiste: kleine Überraschung am Run-Ende (kostet nichts, kein Kauf) ----
+export const CHEST_MIN_DIST = 250; // erst ab dieser Strecke
+export const CHEST_P = 0.25;
+export const CHEST_PITY = 4; // nach so vielen Nieten kommt sicher eine
+
+export interface Chest {
+  blitz: number;
+  gadget: GadgetId | null;
+}
+
+/** Am Run-Ende aufrufen. `rnd` liefert 0..1 (Tests: fest). null = diesmal keine Kiste. */
+export function rollChest(dist: number, rnd: () => number = Math.random): Chest | null {
+  if (dist < CHEST_MIN_DIST) return null;
+  const s = getSave();
+  const d = s.data;
+  if (d.chestMiss < CHEST_PITY && rnd() >= CHEST_P) {
+    d.chestMiss++;
+    s.save();
+    return null;
+  }
+  d.chestMiss = 0;
+  const r = rnd();
+  const chest: Chest = { blitz: 0, gadget: null };
+  if (r < 0.2 && d.gadgets.emergencyShield < MAX_GADGETS) chest.gadget = 'emergencyShield';
+  else if (r < 0.3 && d.gadgets.headstart < MAX_GADGETS) chest.gadget = 'headstart';
+  else chest.blitz = 30 + Math.floor(rnd() * 8) * 10; // 30..100
+  if (chest.gadget) d.gadgets[chest.gadget]++;
+  d.blitz += chest.blitz;
+  s.save();
+  return chest;
 }

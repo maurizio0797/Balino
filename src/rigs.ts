@@ -728,6 +728,9 @@ const SUIT_LOOK: Record<SuitId, { cape: number; trail: number; emblem: number; c
   solar: { cape: 0x0a6b4a, trail: 0xa3e635, emblem: 0xfde047, capeGlow: 0xd9f99d, glow: 0.3 },
   shadow: { cape: 0x0c2a3a, trail: 0x22d3ee, emblem: 0x22e6ff, capeGlow: 0x22e6ff, glow: 0.75 },
   nova: { cape: 0xd9480f, trail: 0xffa31a, emblem: 0xf59e0b, capeGlow: 0xfff1c2, glow: 0.35 },
+  aqua: { cape: 0x0b6f7a, trail: 0x67e8f9, emblem: 0xfde68a, capeGlow: 0xa5f3fc, glow: 0.3 },
+  royal: { cape: 0x4c1d95, trail: 0xc4b5fd, emblem: 0xfbbf24, capeGlow: 0xfde68a, glow: 0.4 },
+  neon: { cape: 0x0f1224, trail: 0xf472b6, emblem: 0xf9a8d4, capeGlow: 0xf472b6, glow: 0.8 },
 };
 
 // ---- Bali: aufrecht laufender Zwergpudel in rot-goldener Rüstung (Blick nach -z, Sohlen bei y = 0) ----

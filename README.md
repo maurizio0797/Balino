@@ -19,6 +19,18 @@ Ein 3D-Endless-Runner fürs Handy: drei Spuren, wischen zum Ausweichen, Münzen 
 - Die Diagnose-Zeile (Grafik-Stufe, Grafik-Chip) ist im Spiel verborgen. Mit `#debug` an der Adresse erscheint sie.
 - Kamera-Werte stehen in `src/config.ts` (`CAM_POS`, `CAM_LOOK`, `FOV_*`). Farben der Oberfläche stehen als Variablen bei `#frame` in `src/style.css`.
 
+## Bindung (neu)
+- **Knapp vorbei:** spät ausweichen gibt Punkte (`NEAR_T` in `src/collision.ts`, `NEAR_BONUS` in `src/main.ts`).
+- **Vibration:** `src/haptics.ts`, Knopf im Menü.
+- **Rekord:** Zeile im HUD, Zielband auf der Straße, Ansporn und nächstes Kaufziel im Game Over.
+- **Tages-Bonus:** `src/daily.ts`, 7 Stufen, verpasste Tage kosten nichts.
+- **Musik:** `music()` in `src/audio.ts`, wird im Lauf schneller.
+- **Zweite Chance:** einmal pro Run für 100 Blitze (`REVIVE_COST` in `src/economy.ts`).
+- **Einführung:** erster Run erklärt Wischen, Springen, Rollen.
+- **Missionen:** 13 Arten, dazu jeden Tag eine Tages-Mission (150 Blitze).
+- **Shop:** 7 Anzüge. **Glückskiste** am Run-Ende (`rollChest`).
+- **Tageszeit:** alle 900 m Tag → Abend → blaue Stunde (`MOODS` in `src/world.ts`).
+
 ## Android-App
 Bei jeder Änderung auf `main` baut GitHub automatisch die Test-App (Ordner `.github/workflows`).
 Die fertige Datei `Balino.apk` liegt danach unter **Releases → Balino Test-App**.

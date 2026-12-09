@@ -853,10 +853,12 @@ function gameOver(quiet = false): void {
   newBest = res.newBest;
   lastPayout = res.payout;
   missions.missionsEndRun();
+  const chest = economy.rollChest(dist);
+  if (chest) sfx('reward');
   best = loadBest();
   overT = 0;
   setCamMode('over', CFG.CAM_OVER_T);
-  showGameOver({ score, dist, coins, payout: lastPayout, newBest, best, prevBest: res.prevBest, near: nearRun });
+  showGameOver({ score, dist, coins, payout: lastPayout, newBest, best, prevBest: res.prevBest, near: nearRun, chest });
   setState('GAME_OVER');
 }
 

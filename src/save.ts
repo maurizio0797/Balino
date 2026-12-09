@@ -2,11 +2,11 @@
 // Kein Three.js, kein DOM außer localStorage (über StorageLike injizierbar).
 
 export type UpgradeId = 'boost' | 'magnet' | 'shield' | 'double';
-export type SuitId = 'classic' | 'solar' | 'shadow' | 'nova';
+export type SuitId = 'classic' | 'solar' | 'aqua' | 'shadow' | 'nova' | 'royal' | 'neon';
 export type GadgetId = 'emergencyShield' | 'headstart';
 
 export const UPGRADE_IDS: readonly UpgradeId[] = ['boost', 'magnet', 'shield', 'double'];
-export const SUIT_IDS: readonly SuitId[] = ['classic', 'solar', 'shadow', 'nova'];
+export const SUIT_IDS: readonly SuitId[] = ['classic', 'solar', 'aqua', 'shadow', 'nova', 'royal', 'neon'];
 export const GADGET_IDS: readonly GadgetId[] = ['emergencyShield', 'headstart'];
 
 // Reihenfolge = Missions-Pool #0..#12 (Details in missions.ts). 13 Einträge, je Set 3:
@@ -38,6 +38,10 @@ export interface SaveV2 {
   daily: { last: number; count: number };
   /** Tages-Mission: Kalendertag (-1 = keine), Missions-ID, Fortschritt */
   dailyMission: { day: number; id: string; progress: number; done: boolean };
+  /** Glückskiste: Runs seit der letzten Kiste (nach 4 Nieten kommt sicher eine) */
+  chestMiss: number;
+  /** Vorgeschichte gezeigt */
+  storySeen: boolean;
   /** Einführung im ersten Run abgeschlossen */
   tutorialDone: boolean;
   stats: { runs: number; totalDist: number; totalBlitz: number };
@@ -149,6 +153,8 @@ export function defaultSave(): SaveV2 {
     settings: { mute: false, vibrate: true },
     daily: { last: -1, count: 0 },
     dailyMission: { day: -1, id: MISSION_IDS[0], progress: 0, done: false },
+    chestMiss: 0,
+    storySeen: false,
     tutorialDone: false,
     stats: { runs: 0, totalDist: 0, totalBlitz: 0 },
   };
@@ -224,6 +230,8 @@ export function repairSave(raw: unknown): SaveV2 {
   }
 
   const st = sub(o, 'stats');
+  d.chestMiss = int(o.chestMiss, 0, 0, 99);
+  d.storySeen = typeof o.storySeen === 'boolean' ? o.storySeen : int(st.runs, 0, 0) > 0;
   // alte Spielstände ohne das Feld: wer schon gelaufen ist, braucht keine Einführung
   d.tutorialDone = typeof o.tutorialDone === 'boolean' ? o.tutorialDone : int(st.runs, 0, 0) > 0;
   d.stats.runs = int(st.runs, 0, 0);

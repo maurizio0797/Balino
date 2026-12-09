@@ -1152,6 +1152,62 @@ const _cb = new THREE.Color();
 
 const smooth01 = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
+// ---- Tageszeit: alle MOOD_LEN m wechselt die Stimmung Tag -> Abend -> blaue Stunde -> Tag ----
+// Reine Optik: Himmel, Dunst und Licht werden zur Stimmungsfarbe hin gemischt (w = Stärke).
+interface Mood {
+  w: number;
+  skyTop: number;
+  skyMid: number;
+  skyHorizon: number;
+  fog: number;
+  hemiSky: number;
+  hemiGround: number;
+  sun: number;
+  sunMul: number;
+  cloud: number;
+}
+export const MOOD_LEN = 900;
+const MOOD_BLEND = 90;
+export const MOOD_NAMES = ['TAG', 'ABEND', 'BLAUE STUNDE'] as const;
+const MOODS: readonly Mood[] = [
+  { w: 0, skyTop: 0, skyMid: 0, skyHorizon: 0, fog: 0, hemiSky: 0, hemiGround: 0, sun: 0, sunMul: 1, cloud: 0xffffff },
+  { w: 0.8, skyTop: 0x5a4f96, skyMid: 0xe58f6c, skyHorizon: 0xffc680, fog: 0xf2b98c, hemiSky: 0xd9a7a4, hemiGround: 0xe3a878, sun: 0xffab6b, sunMul: 0.95, cloud: 0xffb89a },
+  { w: 0.85, skyTop: 0x17244f, skyMid: 0x35508a, skyHorizon: 0x8088b8, fog: 0x5f72a6, hemiSky: 0x8298d6, hemiGround: 0x56608e, sun: 0xa9bcff, sunMul: 0.7, cloud: 0x8f9fd0 },
+];
+const _cm = new THREE.Color();
+let moodFrom = 0;
+let moodTo = 0;
+let moodT = 0;
+
+/** Stimmung an Streckenposition (0 Tag, 1 Abend, 2 blaue Stunde). */
+export function moodAt(s: number): number {
+  return Math.floor(Math.max(0, s) / MOOD_LEN) % MOODS.length;
+}
+
+function setMoodAt(dist: number): void {
+  const u = dist + MOOD_BLEND / 2;
+  const k = Math.floor(u / MOOD_LEN);
+  const r = u - k * MOOD_LEN;
+  moodFrom = moodTo = k % MOODS.length;
+  moodT = 0;
+  if (k > 0 && r < MOOD_BLEND) {
+    moodFrom = (k - 1) % MOODS.length;
+    moodT = smooth01(r / MOOD_BLEND);
+  }
+}
+
+/** Farbe `c` zur Stimmungsfarbe hin mischen (Feld `key`), keine Allocations. */
+function moodTint(c: THREE.Color, key: 'skyTop' | 'skyMid' | 'skyHorizon' | 'fog' | 'hemiSky' | 'hemiGround' | 'sun' | 'cloud'): void {
+  const A = MOODS[moodFrom];
+  const B = MOODS[moodTo];
+  if (key === 'cloud') {
+    c.multiply(_cm.set(A.cloud).lerp(_cb.set(B.cloud), moodT));
+    return;
+  }
+  if (A.w > 0) c.lerp(_cm.set(A[key]), A.w * (1 - moodT));
+  if (B.w > 0 && moodT > 0) c.lerp(_cm.set(B[key]), B.w * moodT);
+}
+
 /** Mischt Himmel/Fog/Licht nach Distanz; Banner beim Zonenwechsel. Keine Allocations. */
 function updateZoneEnv(dist: number, fog: THREE.Fog | null): void {
   const u = dist + CFG.ZONE_BLEND / 2;
@@ -1166,19 +1222,32 @@ function updateZoneEnv(dist: number, fog: THREE.Fog | null): void {
   const to = (from + 1) % ZONES.length;
   const A = ZONES[from];
   const B = ZONES[to];
-  if (fog) fog.color.copy(_ca.set(A.fog)).lerp(_cb.set(B.fog), t);
+  setMoodAt(dist);
+  if (fog) {
+    fog.color.copy(_ca.set(A.fog)).lerp(_cb.set(B.fog), t);
+    moodTint(fog.color, 'fog');
+  }
   if (env) {
     env.hemi.color.copy(_ca.set(A.hemiSky)).lerp(_cb.set(B.hemiSky), t);
     env.hemi.groundColor.copy(_ca.set(A.hemiGround)).lerp(_cb.set(B.hemiGround), t);
     env.sun.color.copy(_ca.set(A.sun)).lerp(_cb.set(B.sun), t);
-    env.sun.intensity = A.sunI + (B.sunI - A.sunI) * t;
+    env.sun.intensity = (A.sunI + (B.sunI - A.sunI) * t) * (MOODS[moodFrom].sunMul + (MOODS[moodTo].sunMul - MOODS[moodFrom].sunMul) * moodT);
+    moodTint(env.hemi.color, 'hemiSky');
+    moodTint(env.hemi.groundColor, 'hemiGround');
+    moodTint(env.sun.color, 'sun');
   }
   if (sky) {
     sky.top.copy(_ca.set(A.skyTop)).lerp(_cb.set(B.skyTop), t);
     sky.mid.copy(_ca.set(A.skyMid)).lerp(_cb.set(B.skyMid), t);
     sky.horizon.copy(_ca.set(A.skyHorizon)).lerp(_cb.set(B.skyHorizon), t);
+    moodTint(sky.top, 'skyTop');
+    moodTint(sky.mid, 'skyMid');
+    moodTint(sky.horizon, 'skyHorizon');
   }
-  if (cloudMat) cloudMat.color.copy(_ca.set(from === 2 ? 0xffc9b0 : 0xffffff)).lerp(_cb.set(to === 2 ? 0xffc9b0 : 0xffffff), t);
+  if (cloudMat) {
+    cloudMat.color.copy(_ca.set(from === 2 ? 0xffc9b0 : 0xffffff)).lerp(_cb.set(to === 2 ? 0xffc9b0 : 0xffffff), t);
+    moodTint(cloudMat.color, 'cloud');
+  }
   const zNow = t < 0.5 ? from : to;
   if (skyline && skyline.geometry !== skyGeos[zNow]) skyline.geometry = skyGeos[zNow];
   const zd = zoneAt(dist);
