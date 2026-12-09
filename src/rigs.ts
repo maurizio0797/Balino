@@ -1329,20 +1329,32 @@ function buildBali(): VisualRig {
   fluff(0, 0.06, 0, 0.135, 0.1, 0.135, 110, 0.024, 0.036, (_x, y, z) => y < 0.0 || (z < -0.075 && y < 0.03));
   b.build(tuft);
 
-  // Ohren: lange Hängeohren mit Spiral-Locken; außen und unten hängen lange Korkenzieher-Strähnen
-  const ears: THREE.Group[] = [];
+  // Ohren: lange Hängeohren mit Spiral-Locken, in drei Gliedern (Ansatz, Mitte, Spitze) -> schwingen weich nach.
+  // Außen und unten hängen lange Korkenzieher-Strähnen an der Spitze.
+  const EAR_J = [0, -0.115, -0.225]; // Gelenkhöhen im Ohr
+  const ears: THREE.Group[] = []; // je Ohr: Ansatz, Mitte, Spitze
   for (const sx of [-1, 1]) {
-    const ear = group(head, sx * 0.14, 0.05, 0.015);
-    b.add(org.ear, fur, sx * 0.025, 0, 0, 0.8, 1.0, 1.3, 0, 0, 0, false, DEEP);
-    fluff(sx * 0.03, -0.17, 0, 0.058, 0.165, 0.092, 76, 0.024, 0.034);
-    for (let k = 0; k < 9; k++) {
-      const th = -1.4 + k * 0.35;
-      const h = rnd01(k * 3.1 + (sx > 0 ? 7 : 0));
-      cork(sx * (0.03 + Math.cos(th) * 0.064), -0.19 - h * 0.05, Math.sin(th) * 0.098, 0.16 + (1 - h) * 0.05, 0.02, k % 3 === 0 ? F4 : k % 3 === 1 ? F3 : F1);
+    let parent: THREE.Object3D = head;
+    for (let s = 0; s < 3; s++) {
+      const y0 = EAR_J[s];
+      const seg: THREE.Group = s === 0 ? group(parent, sx * 0.14, 0.05, 0.015) : group(parent, 0, y0 - EAR_J[s - 1], 0);
+      const lo = s < 2 ? EAR_J[s + 1] : -9;
+      // dunkler Kern je Glied (überlappt das nächste, damit beim Biegen keine Lücke entsteht)
+      const cyK = [-0.06, -0.17, -0.27][s] - y0;
+      b.add(sh.sphere, fur, sx * 0.028, cyK, 0, [0.04, 0.052, 0.048][s], [0.075, 0.08, 0.07][s], [0.066, 0.086, 0.08][s], 0, 0, 0, false, DEEP);
+      fluff(sx * 0.03, -0.17 - y0, 0, 0.058, 0.165, 0.092, 84, 0.024, 0.034, (_x, y) => y + y0 > EAR_J[s] + 0.012 || y + y0 <= lo + 0.012);
+      if (s === 2) {
+        for (let k = 0; k < 9; k++) {
+          const th = -1.4 + k * 0.35;
+          const h = rnd01(k * 3.1 + (sx > 0 ? 7 : 0));
+          cork(sx * (0.03 + Math.cos(th) * 0.064), -0.2 - h * 0.04 - y0, Math.sin(th) * 0.098, 0.15 + (1 - h) * 0.05, 0.02, k % 3 === 0 ? F4 : k % 3 === 1 ? F3 : F1);
+        }
+        for (let k = 0; k < 4; k++) cork(sx * 0.03, -0.27 - y0, (k - 1.5) * 0.045, 0.12 + (k % 2) * 0.025, 0.018, k % 2 ? F4 : F3);
+      }
+      b.build(seg);
+      ears.push(seg);
+      parent = seg;
     }
-    for (let k = 0; k < 4; k++) cork(sx * 0.03, -0.27, (k - 1.5) * 0.045, 0.12 + (k % 2) * 0.025, 0.018, k % 2 ? F4 : F3);
-    b.build(ear);
-    ears.push(ear);
   }
 
   // Umhang: weite rote Stoffbahn mit goldener Kante, hängt am Kragen (Vertex-Welle)
@@ -1421,8 +1433,14 @@ function buildBali(): VisualRig {
   let blinkA = 0; // > 0: Lid in Bewegung
   let stepSide = 0; // letzter Fuß mit Bodenkontakt (Staub)
   // Federn: 0/1 Ohr x, 2/3 Ohr z, 4/5 Schwanz x/z, 6 Cape-Gier, 7 Schopf
-  const sp = new Float32Array(8);
-  const sv = new Float32Array(8);
+  // 8..15 Ohr-Mitte und Ohr-Spitze (je Ohr x/z): weichere Federn -> die Spitze läuft dem Ansatz hinterher
+  const sp = new Float32Array(16);
+  const sv = new Float32Array(16);
+  const springSoft = (i: number, target: number, dt: number, k: number, d: number): number => {
+    sv[i] += (k * (target - sp[i]) - d * sv[i]) * dt;
+    sp[i] += sv[i] * dt;
+    return sp[i];
+  };
   const _w = new THREE.Vector3();
   const spring = (i: number, target: number, dt: number): number => {
     sv[i] += (SPRING_K * (target - sp[i]) - SPRING_D * sv[i]) * dt;
@@ -1814,9 +1832,20 @@ function buildBali(): VisualRig {
     const lift = clamp(-vy * 0.04, -0.25, 0.5);
     for (let i = 0; i < 2; i++) {
       const sx = i === 0 ? -1 : 1;
-      const e = ears[i];
-      e.rotation.x = spring(i, cu[EAR_X] + 0.03 * Math.sin(t * 7 + i * 1.7) * wind, dt);
-      e.rotation.z = spring(2 + i, sx * (cu[EAR_Z] + lift) - lat, dt);
+      // Ansatz trägt gut die Hälfte der Auslenkung, die Mitte biegt weiter, die Spitze hängt durch die Schwerkraft
+      // zurück nach unten; Mitte und Spitze hinken zeitlich nach und peitschen gegen die Bewegung des Ansatzes
+      const ex = cu[EAR_X];
+      const ez = sx * (cu[EAR_Z] + lift) - lat;
+      const fl = Math.sin(t * 7 + i * 1.7) * wind;
+      const e0 = ears[i * 3];
+      const e1 = ears[i * 3 + 1];
+      const e2 = ears[i * 3 + 2];
+      e0.rotation.x = spring(i, ex * 0.55 + 0.03 * fl, dt);
+      e0.rotation.z = spring(2 + i, ez * 0.6, dt);
+      e1.rotation.x = springSoft(8 + i * 4, ex * 0.2 - 0.05 * sv[i] + 0.05 * Math.sin(t * 7 + i * 1.7 - 0.9) * wind, dt, SPRING_K * 0.45, SPRING_D * 0.5);
+      e1.rotation.z = springSoft(9 + i * 4, ez * 0.22 - 0.04 * sv[2 + i], dt, SPRING_K * 0.45, SPRING_D * 0.5);
+      e2.rotation.x = springSoft(10 + i * 4, ex * -0.28 - 0.09 * sv[i] + 0.08 * Math.sin(t * 7 + i * 1.7 - 1.8) * wind, dt, SPRING_K * 0.24, SPRING_D * 0.32);
+      e2.rotation.z = springSoft(11 + i * 4, ez * -0.2 - 0.07 * sv[2 + i], dt, SPRING_K * 0.24, SPRING_D * 0.32);
     }
     tail.rotation.x = spring(4, cu[TAIL_X] + clamp(vy * 0.04, -0.5, 0.5), dt);
     tail.rotation.z = spring(5, cu[TAIL_W] + lat * 0.8, dt);
