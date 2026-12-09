@@ -263,6 +263,46 @@ export function armorTexture(): THREE.CanvasTexture {
 }
 
 /** Radialer Soft-Glow (weiß -> transparent) für AdditiveBlending: Auren, Scheinwerfer, Augen, Energie-Spuren. */
+/** Anzug-Stoff: feines Waben-Gewebe mit Nähten (hell, wird mit der Anzugfarbe multipliziert). */
+export function suitTexture(): THREE.CanvasTexture {
+  return make('suit', 256, 256, true, (g, w, h) => {
+    g.fillStyle = '#f4f1ee';
+    g.fillRect(0, 0, w, h);
+    grain(g, w, h, 4);
+    // Waben (kachelbar: 8 x 8 Zellen)
+    const R = 16;
+    const dx = 32;
+    const dy = 32;
+    for (let j = -1; j <= 8; j++) {
+      for (let i = -1; i <= 8; i++) {
+        const cx = i * dx + (j & 1 ? dx / 2 : 0);
+        const cy = j * dy;
+        g.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+          const x = cx + Math.cos(a) * R * 1.12;
+          const y = cy + Math.sin(a) * R * 1.12;
+          if (k) g.lineTo(x, y);
+          else g.moveTo(x, y);
+        }
+        g.closePath();
+        g.fillStyle = (i + j) % 3 === 0 ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.035)';
+        g.fill();
+        g.strokeStyle = 'rgba(40,10,10,0.3)';
+        g.lineWidth = 1.6;
+        g.stroke();
+      }
+    }
+    // Nähte: dunkle Linie + helle Steppstiche
+    for (const y of [64, 192]) {
+      g.fillStyle = 'rgba(30,8,8,0.42)';
+      g.fillRect(0, y - 2.5, w, 5);
+      g.fillStyle = 'rgba(255,255,255,0.8)';
+      for (let x = 4; x < w; x += 16) g.fillRect(x, y - 0.8, 8, 1.6);
+    }
+  });
+}
+
 export function glowTexture(): THREE.CanvasTexture {
   const t = make('glow', 128, 128, true, (g, w, h) => {
     const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
@@ -361,6 +401,7 @@ export function initTextures(maxAnisotropy: number): void {
   furTexture();
   furBumpTexture();
   armorTexture();
+  suitTexture();
   glowTexture();
   shadowTexture('round');
   shadowTexture('box');

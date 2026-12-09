@@ -6,7 +6,7 @@ import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
 import { CURVE, RIM, applyComic, applyCurve, comicGradient, pushBack } from './visuals/comicMaterial';
-import { armorTexture, capeTexture, facadeTexture, furBumpTexture, furTexture, glowTexture, shadowTexture } from './visuals/textures';
+import { armorTexture, capeTexture, facadeTexture, furBumpTexture, furTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
 
 export { CURVE, applyCurve };
 
@@ -679,7 +679,11 @@ function buildBali(): VisualRig {
   const iris = new THREE.MeshToonMaterial({ color: 0x6b3410 });
   const arcMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const haloMat = new THREE.SpriteMaterial({ color: 0xffc93c, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const main = applyComic(new THREE.MeshToonMaterial({ color: 0xd62828 }), { rim: RIM.bali, rimStrength: 0.42, rimEdge: 0.68 });
+  const suitMap = suitTexture();
+  const main = applyComic(new THREE.MeshToonMaterial({ color: 0xd62828, map: suitMap, bumpMap: suitMap, bumpScale: 0.6 }), { rim: RIM.bali, rimStrength: 0.42, rimEdge: 0.68 });
+  // dunklere Anzug-Einsätze (Polster, Gelenke); wird von setSuit mit umgefärbt
+  const dark = applyComic(new THREE.MeshToonMaterial({ color: 0x7a1416 }), { rim: RIM.bali, rimStrength: 0.3, rimEdge: 0.7 });
+  const pink = new THREE.MeshToonMaterial({ color: 0xe8788a });
   const accent = applyComic(new THREE.MeshToonMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.2 }), rim);
   const cape = applyComic(
     new THREE.MeshToonMaterial({ color: 0xb3161c, side: THREE.DoubleSide, emissive: 0xffd166, emissiveMap: capeTexture(), emissiveIntensity: 0.95 }),
@@ -741,6 +745,23 @@ function buildBali(): VisualRig {
     b.add(sh.bolt, emblem, sx * 0.168, 0.6, 0.12, 1.25, 1.0, 0.5, 0, sx * Math.PI * 0.5, -0.4, false);
     b.add(sh.sphere, accent, sx * 0.13, 0.8, -0.2, 0.04, 0.04, 0.04, 0, 0, 0, false); // Cape-Schließen
   }
+  for (const sx of [-1, 1]) {
+    // Schulter- und Hüftpolster: dunkle Schale, goldene Kappe, Niete
+    b.add(sh.sphere, dark, sx * 0.205, 0.67, -0.27, 0.06, 0.1, 0.12, 0, 0, sx * 0.25);
+    b.add(sh.sphere, accent, sx * 0.232, 0.69, -0.27, 0.038, 0.06, 0.078, 0, 0, sx * 0.25, false);
+    b.add(sh.sphere, dark, sx * 0.158, 0.66, 0.25, 0.05, 0.1, 0.12, 0, 0, sx * 0.2);
+    b.add(sh.sphere, accent, sx * 0.19, 0.7, 0.25, 0.022, 0.022, 0.022, 0, 0, 0, false);
+    b.add(sh.sphere, accent, sx * 0.192, 0.64, 0.25, 0.016, 0.016, 0.016, 0, 0, 0, false);
+    // Gürteltaschen mit Goldknopf
+    b.add(sh.box, dark, sx * 0.14, 0.6, 0.05, 0.05, 0.075, 0.07, -0.1, 0, sx * 0.12);
+    b.add(sh.sphere, accent, sx * 0.168, 0.61, 0.05, 0.012, 0.012, 0.012, 0, 0, 0, false);
+  }
+  // Brustgurt und Halskragen (Ringe quer zum Rumpf)
+  b.add(sh.belt, dark, 0, 0.6, -0.17, 0.84, 0.8, 0.7, -0.1, 0, 0, false);
+  b.add(sh.belt, accent, 0, 0.6, -0.2, 0.9, 0.86, 0.3, -0.1, 0, 0, false);
+  b.add(sh.belt, accent, 0, 0.6, 0.2, 0.74, 0.7, 0.3, -0.1, 0, 0, false);
+  b.add(sh.belt, accent, 0, 0.765, -0.31, 0.5, 0.5, 0.7, 1.06, 0, 0, false);
+  b.add(sh.box, accent, 0, 0.455, 0.04, 0.06, 0.03, 0.05, -0.1, 0, 0, false); // Gürtelschnalle
   // Brust-Emblem: gold-gelb, flach auf dem Anzug
   badge(b, 0, 0.555, -0.425, 0.1, -Math.PI / 2 + 0.12, -1);
   // Hals + Brustkrause
@@ -772,6 +793,13 @@ function buildBali(): VisualRig {
     const ky = -0.19;
     limb(b, org.taper, main, 0, 0.03, 0, 0, ky, kz, front ? 0.066 : 0.074);
     b.add(sh.bolt, emblem, Math.sign(lx) * (front ? 0.07 : 0.078), -0.07, kz * 0.4, 0.8, 0.72, 0.4, 0, Math.sign(lx) * Math.PI * 0.5, 0.25, false); // Blitz am Schenkel
+    // Gelenk-Kugel, Knieschoner und Seitenpolster am Schenkel
+    const sgn = Math.sign(lx);
+    const fr = front ? 0.066 : 0.074;
+    b.add(sh.sphere, dark, 0, ky, kz, fr * 0.86, fr * 0.8, fr * 0.86, 0, 0, 0);
+    b.add(sh.sphere, accent, 0, ky + 0.005, kz - fr * 0.72, fr * 0.3, fr * 0.36, fr * 0.2, 0, 0, 0, false);
+    b.add(sh.sphere, dark, sgn * fr * 0.72, -0.07, kz * 0.4, fr * 0.42, 0.1, fr * 0.78, 0, 0, 0, false);
+    b.add(sh.belt, accent, 0, -0.005, 0, fr * 4.1, fr * 4.1, 0.5, Math.PI / 2, 0, 0, false); // Saum oben
     b.build(leg);
     const knee = group(leg, 0, ky, kz);
     const footY = -0.4 - ky; // Sohlen-Unterkante
@@ -786,6 +814,12 @@ function buildBali(): VisualRig {
     b.add(sh.sphere, accent, 0, footY + 0.06 * SS, fz - 0.128 * SS, 0.054 * SS, 0.034 * SS, 0.042 * SS, 0, 0, 0, false); // Gold-Kappe
     b.add(sh.sphere, accent, 0, footY + 0.2, az * 0.75, 0.056, 0.02, 0.056, 0, 0, 0, false); // Gold-Manschette
     b.add(sh.box, white, 0, footY + 0.118 * SS, fz - 0.06 * SS, 0.07 * SS, 0.012, 0.05 * SS, 0.42, 0, 0, false); // Schnürung
+    // Schienbein-Schutz, Fersenlasche, Seiten-Blitz, zweite Schnürung, Profil-Rillen
+    limb(b, org.cap, dark, 0, -0.02, -0.03 + az * 0.2, 0, footY + 0.2, az - 0.03, 0.026);
+    b.add(sh.box, accent, 0, footY + 0.105 * SS, fz + 0.088 * SS, 0.04 * SS, 0.07 * SS, 0.016, -0.2, 0, 0, false);
+    b.add(sh.bolt, emblem, sgn * 0.062 * SS, footY + 0.08 * SS, fz + 0.0, 0.62, 0.36, 0.5, 0, sgn * Math.PI * 0.5, 1.2, false);
+    b.add(sh.box, white, 0, footY + 0.1 * SS, fz - 0.092 * SS, 0.066 * SS, 0.012, 0.03 * SS, 0.5, 0, 0, false);
+    for (let k = 0; k < 4; k++) b.add(sh.box, dark, 0, footY + 0.006, fz - 0.1 * SS + k * 0.06 * SS, 0.118 * SS, 0.012, 0.012, 0, 0, 0, false);
     // Fell-Bündchen über dem Schuh
     b.soft = true;
     for (let k = 0; k < 5; k++) {
@@ -817,6 +851,16 @@ function buildBali(): VisualRig {
   curl(0, -0.02, 0.152, 0.08, F2, 1);
   curl(-0.118, -0.05, -0.05, 0.07, F1, 1); // Wangen
   curl(0.118, -0.055, -0.05, 0.068, F1, 2);
+  // zweite Lage kleiner Locken: füllt Lücken, macht das Fell dichter und fransiger
+  for (let k = 0; k < 22; k++) {
+    const u = (k * 0.618034) % 1;
+    const v = (k + 0.5) / 22;
+    const th = u * TAU;
+    const ph = Math.acos(1 - 1.25 * v); // Oberkopf bis knapp unter den Äquator
+    const zz = Math.sin(ph) * Math.sin(th);
+    if (zz < -0.45 && Math.cos(ph) < 0.55) continue; // Gesicht frei lassen
+    curl(Math.sin(ph) * Math.cos(th) * 0.172, Math.cos(ph) * 0.178 + 0.012, zz * 0.19 + 0.012, 0.03 + ((k * 7) % 5) * 0.004, [F1, F3, F2][k % 3], k);
+  }
   // Runde Pudelschnauze + hellerer Bart-Flausch
   b.add(sh.sphere, fur, 0, -0.05, -0.172, 0.076, 0.066, 0.116, 0, 0, 0, true, MUZZLE);
   curl(-0.046, -0.098, -0.188, 0.046, BEARD, 0);
@@ -826,6 +870,13 @@ function buildBali(): VisualRig {
   b.soft = false;
   b.add(sh.sphere, black, 0, -0.024, -0.286, 0.04, 0.032, 0.032, 0, 0, 0, false); // glänzende Nase
   b.add(sh.sphere, glint, 0.013, -0.01, -0.312, 0.01, 0.009, 0.009, 0, 0, 0, false);
+  // Maul: Lächeln, Zunge, Schnurrhaar-Punkte
+  b.add(sh.sphere, pink, 0, -0.1, -0.262, 0.02, 0.011, 0.03, 0.3, 0, 0, false);
+  limb(b, org.cap, black, 0, -0.056, -0.287, 0, -0.082, -0.282, 0.005, false);
+  for (const sx of [-1, 1]) {
+    limb(b, org.cap, black, 0, -0.084, -0.282, sx * 0.04, -0.074, -0.262, 0.006, false);
+    for (let k = 0; k < 3; k++) b.add(sh.sphere, black, sx * (0.036 + (k % 2) * 0.016), -0.04 - k * 0.012, -0.276 + (k % 2) * 0.012, 0.005, 0.005, 0.004, 0, 0, 0, false);
+  }
   for (const sx of [-1, 1]) {
     // große Augen: dunkle Iris, Pupille, 2 scharfe Glanzpunkte, kleine Braue
     b.add(sh.sphere, iris, sx * 0.068, 0.034, -0.124, 0.041, 0.047, 0.028, 0, 0, 0, false);
@@ -833,6 +884,9 @@ function buildBali(): VisualRig {
     b.add(sh.sphere, glint, sx * 0.068 + 0.013, 0.052, -0.155, 0.013, 0.013, 0.008, 0, 0, 0, false);
     b.add(sh.sphere, glint, sx * 0.068 - 0.011, 0.02, -0.156, 0.007, 0.007, 0.005, 0, 0, 0, false);
     limb(b, org.cap, fur, sx * 0.034, 0.094, -0.142, sx * 0.102, 0.108, -0.122, 0.012, false, BROW);
+    // Augenweiß am Rand und dunkles Oberlid: mehr Ausdruck
+    b.add(sh.sphere, white, sx * 0.07, 0.03, -0.116, 0.05, 0.052, 0.026, 0, 0, 0, false);
+    limb(b, org.cap, black, sx * 0.034, 0.066, -0.146, sx * 0.104, 0.07, -0.13, 0.006, false);
   }
   b.build(head);
 
@@ -849,6 +903,11 @@ function buildBali(): VisualRig {
     curl(sx * 0.035, -0.14, 0.055, 0.052, F1, 0);
     curl(sx * 0.035, -0.135, -0.05, 0.05, F3, 2);
     curl(sx * 0.03, -0.065, 0.01, 0.046, F2, 1);
+    for (let k = 0; k < 8; k++) {
+      // kleine Fransen-Locken rund ums Ohr
+      const a = (k / 8) * TAU;
+      curl(sx * (0.045 + (k % 2) * 0.012), -0.1 - (k % 4) * 0.062, Math.cos(a) * 0.07, 0.03 + (k % 3) * 0.005, [F3, F2, F1][k % 3], k + 1);
+    }
     b.soft = false;
     b.build(ear);
     ears.push(ear);
@@ -862,7 +921,12 @@ function buildBali(): VisualRig {
   curl(-0.045, 0.18, 0.02, 0.05, F1, 1);
   curl(0.045, 0.18, 0.02, 0.05, F2, 2);
   curl(0, 0.25, 0.03, 0.046, F1, 1);
+  curl(-0.03, 0.235, -0.025, 0.036, F3, 2);
+  curl(0.035, 0.24, -0.02, 0.034, F2, 0);
+  curl(0, 0.165, -0.045, 0.036, F1, 2);
+  curl(0, 0.16, 0.055, 0.04, F3, 0);
   b.soft = false;
+  b.add(sh.cyl, accent, 0, 0.05, 0, 0.034, 0.022, 0.034, 0, 0, 0, false); // Goldring am Schwanz
   b.build(tail);
 
   // Cape: geschwungene, nach hinten spitz zulaufende Stoffbahn mit goldener Kante (Vertex-Welle)
@@ -1261,6 +1325,7 @@ function buildBali(): VisualRig {
     const def = SUITS[id] ?? SUITS.classic;
     const look = SUIT_LOOK[def.id];
     main.color.set(def.main);
+    dark.color.set(def.main).multiplyScalar(0.5);
     accent.color.set(def.accent);
     accent.emissive.set(def.accent);
     cape.color.setHex(look.cape);
@@ -1857,6 +1922,16 @@ function buildChaser(): VisualRig {
     b.add(sh.sphere, E, sx * 0.575, 0.615, 0, 0.16, 0.045, 0.2, 0, 0, -sx * 0.75, false);
     b.add(sh.sphere, A, sx * 0.57, 0.64, 0, 0.15, 0.1, 0.185, 0, 0, -sx * 0.75);
   }
+  for (const sx of [-1, 1]) {
+    // Bauchpanzer in drei Segmenten, Leucht-Schlitze auf den Schultern, Nieten, Kabel am Hals
+    for (let i = 0; i < 3; i++) plate(sx * 0.052, 0.15 + i * 0.085, -0.122 - i * 0.012, 0.085, 0.062, 0.03, 0.06);
+    for (let i = -1; i <= 1; i++) b.add(sh.box, R, sx * 0.521, 0.878, i * 0.075, 0.1, 0.022, 0.022, 0, 0, -sx * 0.35, false);
+    for (let i = -1; i <= 1; i += 2) b.add(sh.sphere, E, sx * 0.4, 0.8, i * 0.15, 0.022, 0.022, 0.022, 0, 0, 0, false);
+    limb(b, org.cap, E, sx * 0.07, 0.86, -0.07, sx * 0.21, 0.76, -0.16, 0.014, false);
+    limb(b, org.cap, E, sx * 0.07, 0.86, 0.06, sx * 0.24, 0.78, 0.1, 0.014, false);
+    b.add(sh.box, R, sx * 0.135, 0.74, -0.215, 0.09, 0.014, 0.012, 0, 0, sx * 0.22, false); // Brust-Schlitz
+  }
+  b.add(sh.octa, E, 0, 0.5, -0.198, 0.075, 0.115, 0.03, 0, 0, 0, false); // Fassung des Kerns
   b.add(sh.octa, R, 0, 0.5, -0.205, 0.05, 0.085, 0.03, 0, 0, 0, false); // roter Brust-Kern
   b.add(sh.cyl, E, 0, 0.78, 0, 0.16, 0.06, 0.14, 0, 0, 0, false); // Kragen
   const coreGlow = new THREE.Sprite(sh.glowMat);
@@ -1878,6 +1953,11 @@ function buildChaser(): VisualRig {
     spike(E, sx * 0.122, 0.21, 0.012, 0.034, 0.3, 0.3, -sx * 0.2, false);
   }
   spike(E, 0, -0.17, -0.12, 0.045, 0.1, Math.PI, 0, false); // Kinnspitze
+  b.add(sh.box, E, 0, 0.2, 0.05, 0.024, 0.05, 0.28, -0.22, 0, 0, false); // Helmgrat
+  b.add(sh.octa, R, 0, 0.115, -0.185, 0.02, 0.036, 0.016, 0, 0, 0, false); // Stirn-Kristall
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 3; i++) b.add(sh.box, E, sx * (0.112 - i * 0.012), -0.05 - i * 0.03, -0.1 + i * 0.008, 0.05, 0.012, 0.05, 0, 0, sx * 0.4, false); // Wangen-Lamellen
+  }
   // Additiver Glow-Halo vor den Augen (ein Sprite, vom Helm verdeckt wenn man von hinten schaut)
   const eyeGlow = new THREE.Sprite(sh.glowMat);
   eyeGlow.position.set(0, 0.014, -0.21);
@@ -1892,6 +1972,8 @@ function buildChaser(): VisualRig {
     const arm = group(torso, sx * 0.46, 0.64, 0);
     limb(b, org.taper, A, 0, 0.02, 0, 0, -0.33, 0, 0.1);
     b.add(sh.sphere, E, 0, -0.34, 0, 0.074, 0.074, 0.074, 0, 0, 0, false); // Ellbogen
+    b.add(sh.box, A, sx * 0.082, -0.15, 0, 0.034, 0.2, 0.1, 0, 0, -sx * 0.1); // Oberarm-Platte
+    b.add(sh.box, R, sx * 0.101, -0.15, 0, 0.008, 0.13, 0.022, 0, 0, -sx * 0.1, false); // Leuchtstreifen
     b.build(arm);
     const fore = group(arm, 0, -0.34, 0);
     limb(b, org.taper, A, 0, -0.3, 0, 0, -0.02, 0, 0.088); // zum Handgelenk hin kräftiger
@@ -1899,6 +1981,8 @@ function buildChaser(): VisualRig {
     b.add(org.vt, A, 0, -0.16, 0.0, 0.118, 0.15, 0.118, 0.28, 0, 0); // ausgestellte Stulpe
     spike(E, sx * 0.1, -0.14, 0.03, 0.028, 0.17, 0.4, -sx * 1.2, false); // Klinge
     b.add(org.ico, A, 0, -0.37, 0, 0.085, 0.08, 0.09); // Faust
+    for (let k = -1; k <= 1; k++) b.add(sh.sphere, E, k * 0.042, -0.395, -0.072, 0.02, 0.02, 0.02, 0, 0, 0, false); // Knöchel
+    b.add(sh.box, R, 0, -0.2, -0.108, 0.03, 0.075, 0.01, 0.28, 0, 0, false); // Leuchtstreifen an der Stulpe
     for (let k = -1; k <= 1; k++) spike(E, k * 0.045, -0.47, -0.035, 0.022, 0.16, Math.PI + 0.35, k * 0.2, false); // Klauen
     b.build(fore);
     arms.push(arm);
@@ -1912,6 +1996,8 @@ function buildChaser(): VisualRig {
     const leg = group(hips, sx * 0.14, -0.05, 0);
     limb(b, org.taper, A, 0, 0.02, 0, 0, -0.45, 0, 0.125);
     b.add(sh.box, E, sx * 0.1, -0.2, 0, 0.02, 0.3, 0.1, 0, 0, sx * 0.08, false); // Seitenkante
+    plate(0, -0.2, -0.1, 0.13, 0.22, 0.04, 0.09); // Schenkelplatte
+    b.add(sh.box, R, 0, -0.2, -0.124, 0.016, 0.12, 0.008, 0.09, 0, 0, false);
     b.build(leg);
     const shin = group(leg, 0, -0.45, 0);
     b.add(sh.octa, E, 0, 0, -0.085, 0.085, 0.095, 0.05, 0, 0, 0, false); // Kniescheibe
@@ -1921,6 +2007,8 @@ function buildChaser(): VisualRig {
     b.add(sh.sphere, A, 0, -0.455, -0.075, 0.098, 0.072, 0.195); // Stiefel
     b.add(sh.box, E, 0, -0.508, -0.07, 0.18, 0.03, 0.35, 0, 0, 0, false); // Sohle
     spike(E, 0, -0.44, -0.27, 0.04, 0.13, -Math.PI / 2, 0, false);
+    for (const tx of [-1, 1]) spike(E, tx * 0.052, -0.455, -0.24, 0.028, 0.09, -Math.PI / 2, 0, false); // Zehenklauen
+    b.add(sh.box, R, 0, -0.225, -0.118, 0.03, 0.09, 0.008, -0.22, 0, 0, false); // Leuchtstreifen am Stiefel
     b.build(shin);
     legs.push(leg);
     shins.push(shin);
