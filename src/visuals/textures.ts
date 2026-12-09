@@ -319,53 +319,54 @@ export function noseTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Haar-Karte: viele einzelne, feine Haare laufen vom Ansatz (u = 1) zur Spitze (u = 0) und enden unterschiedlich früh.
- * Zwischen den Haaren ist die Karte durchsichtig -> die Strähne franst zur Spitze in Einzelhaare aus.
+ * Haar-Karte: sehr viele feine Einzelhaare laufen vom Ansatz (u = 1) zur Spitze (u = 0). Jedes Haar hat seinen eigenen
+ * Ton, dazwischen liegen dunkle Lücken -> eine Strähne liest sich als Bündel feiner Haare. Ansatz dunkel, Spitze golden.
+ * Helle Multiplikations-Karte: der Farbton kommt je Locke aus der Vertex-Farbe.
  */
 export function hairCardTexture(): THREE.CanvasTexture {
-  return make('hairCard', 256, 128, true, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    const tip = [255, 244, 222];
-    const mid = [232, 196, 152];
-    const root = [178, 124, 80];
-    const col = (x: number, l: number, a: number): string => {
-      const t = x / w;
-      const k = t < 0.55 ? t / 0.55 : (t - 0.55) / 0.45;
-      const c0 = t < 0.55 ? tip : mid;
-      const c1 = t < 0.55 ? mid : root;
-      const ch = (i: number): number => Math.round(Math.max(0, Math.min(255, (c0[i] + (c1[i] - c0[i]) * k) * l)));
-      return `rgba(${ch(0)},${ch(1)},${ch(2)},${a})`;
-    };
-    // dichter Ansatz: deckt das Fell darunter ab, läuft zur Mitte hin aus
-    for (let x = 0; x < w; x += 4) {
-      const a = Math.max(0, Math.min(1, (x / w - 0.45) / 0.2));
-      if (a <= 0) continue;
-      g.fillStyle = col(x, 0.88, a);
-      g.fillRect(x, 0, 4, h);
-    }
-    // Einzelhaare
-    g.lineCap = 'round';
-    for (let i = 0; i < 230; i++) {
-      const y0 = rnd() * h;
-      const end = w * Math.pow(rnd(), 1.6) * 0.6; // viele reichen fast bis zur Spitze, einige enden früh
-      const l = rr(0.84, 1.13);
-      const amp = rr(0.6, 2.4);
-      const ph = rnd() * 6.28;
-      const fr = rr(0.02, 0.05);
-      const lw = rr(1, 2.3);
+  return make('hairCard', 256, 256, true, (g, w, h) => {
+    g.fillStyle = '#D9BC9C';
+    g.fillRect(0, 0, w, h);
+    g.lineCap = 'butt';
+    const hair = (y0: number, lw: number, style: string, amp: number, ph: number, fr: number): void => {
+      g.strokeStyle = style;
+      g.lineWidth = lw;
       for (const oy of [0, -h, h]) {
         if (oy && (y0 + oy < -6 || y0 + oy > h + 6)) continue;
-        for (let x = w; x > end; x -= 12) {
-          const x1 = Math.max(end, x - 12);
-          g.strokeStyle = col(x, l, 1);
-          g.lineWidth = x1 - end < 30 ? lw * 0.55 : lw;
-          g.beginPath();
-          g.moveTo(x, y0 + oy + Math.sin(x * fr + ph) * amp);
-          g.lineTo(x1, y0 + oy + Math.sin(x1 * fr + ph) * amp);
-          g.stroke();
+        g.beginPath();
+        for (let x = -8; x <= w + 8; x += 16) {
+          const y = y0 + oy + Math.sin(x * fr + ph) * amp;
+          if (x === -8) g.moveTo(x, y);
+          else g.lineTo(x, y);
         }
+        g.stroke();
       }
+    };
+    // Haarbündel: breite, weiche Bahnen -> bleiben auch aus der Ferne als Strähnen lesbar
+    for (let i = 0; i < 70; i++) {
+      const v = Math.round(255 * rr(0.78, 1.0));
+      hair(rnd() * h, rr(4, 9), `rgba(${v},${Math.round(v * 0.9)},${Math.round(v * 0.76)},${rr(0.35, 0.7).toFixed(2)})`, rr(1, 3), rnd() * 6.28, rr(0.012, 0.03));
     }
+    // Einzelhaare: dicht an dicht, jedes etwas heller oder dunkler
+    for (let i = 0; i < 500; i++) {
+      const l = rr(0.7, 1.0);
+      const v = Math.round(255 * l);
+      const warm = rr(0.82, 0.95);
+      hair(rnd() * h, rr(0.7, 1.7), `rgba(${v},${Math.round(v * warm)},${Math.round(v * warm * warm * 0.92)},${rr(0.3, 0.75).toFixed(2)})`, rr(0.5, 2.2), rnd() * 6.28, rr(0.012, 0.035));
+    }
+    // dunkle Lücken zwischen Haarbündeln und einzelne Glanzhaare
+    for (let i = 0; i < 22; i++) hair(rnd() * h, rr(1.5, 3), 'rgba(96,58,34,0.32)', rr(1, 3), rnd() * 6.28, rr(0.012, 0.03));
+    for (let i = 0; i < 40; i++) hair(rnd() * h, rr(0.7, 1.3), 'rgba(255,250,236,0.85)', rr(0.5, 2), rnd() * 6.28, rr(0.012, 0.035));
+    // Verlauf: Ansatz (rechts, u = 1) dunkel, Mitte satt, Spitze (links) hell
+    g.globalCompositeOperation = 'multiply';
+    const gr = g.createLinearGradient(0, 0, w, 0);
+    gr.addColorStop(0, '#FFFFFF');
+    gr.addColorStop(0.35, '#F6E6D4');
+    gr.addColorStop(0.72, '#C9A07C');
+    gr.addColorStop(1, '#8E6240');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'source-over';
   });
 }
 
