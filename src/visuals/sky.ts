@@ -9,9 +9,9 @@ export interface Sky {
 }
 
 export function createSky(): Sky {
-  const top = new THREE.Color(0x1273de);
-  const mid = new THREE.Color(0x58d3e8);
-  const horizon = new THREE.Color(0xfdeccb);
+  const top = new THREE.Color(0x3a789c);
+  const mid = new THREE.Color(0x8fc4b8);
+  const horizon = new THREE.Color(0xf3d3a2);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTop: { value: top },

@@ -111,9 +111,9 @@ const _mw = new THREE.Color();
 const mix = (a: number, b2: number, t: number): number => _mc.set(a).lerp(_mw.set(b2), t).getHex();
 
 // Natur-Palette: Sonnengrün oben, Blattgrün Mitte, Schattengrün unten
-const G_SUN = 0x76c853;
-const G_LEAF = 0x3e9b4f;
-const G_SHADE = 0x1f633b;
+const G_SUN = 0x9bb858;
+const G_LEAF = 0x5f9244;
+const G_SHADE = 0x2f5f38;
 const BARK = 0x6e4730;
 
 /** Herabhängende Ranke mit kleinen Blättern. */
@@ -176,8 +176,8 @@ function bush(b: PB, x: number, y: number, z: number, r: number, k: number): voi
 /** Fahrbahn-Ausstattung: Gehweg, Energie-Spurleisten, geschwungene Leitplanke mit Blumenkästen, Bogen-Laternen. */
 function buildRoad(b: PB, zi: number): void {
   const Z = ZONES[zi];
-  const walk = [0xe9dfc9, 0xd3e6d8, 0x9b8cc4][zi];
-  const ground = [0x8fcf6e, 0x4fae5a, 0x5a4b8f][zi];
+  const walk = [0xe2d3b4, 0xcfd8bf, 0x9484b4][zi];
+  const ground = [0x9db265, 0x6f9a56, 0x55487c][zi];
   const zc = -L / 2;
   for (const s of [-1, 1]) {
     b.add('toon', walk, U.box, s * (HALF_ROAD + 1.9), 0.06, zc, 3.8, 0.12, L); // Gehweg
@@ -314,7 +314,7 @@ function tower(b: PB, x: number, z: number, w: number, d: number, h: number, c: 
 function roundTower(b: PB, x: number, z: number, r: number, h: number, c: number): void {
   const s = Math.sign(x);
   const white = mix(c, 0xffffff, 0.7);
-  const glassC = 0x7fc8e6;
+  const glassC = 0x7fb9b2;
   b.add('toon', mix(c, 0x3a3f55, 0.3), U.col, x, 1.4, z, r + 0.35, 2.8, r + 0.35); // Sockel
   const n = h > 26 ? 3 : 2;
   let y = 2.8;
@@ -572,7 +572,7 @@ function buildSet(zi: number, v: number): ChunkSet {
 const EMPTY = new THREE.BufferGeometry();
 
 // Asphalt: eine Fläche je Chunk (u = Breite, v = 4 Kacheln je Chunk), Material je Zone leicht getönt
-const ROAD_TINT = [0xffffff, 0xe6fff0, 0xead9ff];
+const ROAD_TINT = [0xffffff, 0xeaf5e6, 0xe6d8f2];
 const roadMats: THREE.MeshToonMaterial[] = [];
 let roadGeo: THREE.BufferGeometry = EMPTY;
 

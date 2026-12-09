@@ -381,7 +381,7 @@ function buildMenu(): void {
   mis.append(menuDot);
   row.append(shop, play, mis);
   const hint = el('div', 'menu-hint', 'Space / Enter = Spielen');
-  menuScr.append(bar, logo, row, hint);
+  menuScr.append(el('div', 'menu-shade'), bar, logo, row, hint);
 }
 
 function renderMenu(): void {

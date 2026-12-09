@@ -149,16 +149,16 @@ export const CFG = {
   FOG_FAR: 170,
 
   COLORS: {
-    skyTop: 0x1273de,
-    skyHorizon: 0xfdeccb,
-    asphalt: 0x2b3242,
-    laneBlue: 0x38bdf8,
-    laneOrange: 0xff8a2b,
-    rail: 0xc9d2da,
-    towerLight: 0xf2ead8,
-    glass: 0x7fd4e8,
-    green1: 0x3fa34d,
-    green2: 0x2c7a3a,
+    skyTop: 0x3a789c,
+    skyHorizon: 0xf3d3a2,
+    asphalt: 0x2f2b33,
+    laneBlue: 0x35bdb6,
+    laneOrange: 0xee8a3a,
+    rail: 0xc8c2b4,
+    towerLight: 0xe9dcc2,
+    glass: 0x7fbdb6,
+    green1: 0x5b8f3e,
+    green2: 0x3c6b33,
     baliFur: 0xc98a4b,
     baliSuit: 0xd7261e,
     baliGold: 0xffc93c,
@@ -178,7 +178,7 @@ export const CFG = {
     warnRed: 0xff3b30,
     headlight: 0xfff3b0,
     desktopBg: 0x14121f,
-    hoverBlue: 0x38bdf8,
+    hoverBlue: 0x35bdb6,
   },
 } as const;
 
@@ -200,42 +200,42 @@ export interface ZoneDef {
 export const ZONES: readonly ZoneDef[] = [
   {
     name: 'SUNSPIRE BOULEVARD',
-    skyTop: 0x1273de, // sattes Comic-Blau
-    skyMid: 0x58d3e8, // helles Türkis
-    skyHorizon: 0xfdeccb, // warmes Horizontlicht
-    fog: 0xfdeccb,
-    building: [0xf4efe6, 0xd9c5a0],
-    accent: [0x38bdf8, 0xff8a2b],
-    hemiSky: 0x87e0ff,
-    hemiGround: 0xffe2b8,
-    sun: 0xfff1d6,
-    sunI: 2.3,
+    skyTop: 0x3a789c, // gedecktes Abendblau
+    skyMid: 0x8fc4b8, // Salbei-Türkis
+    skyHorizon: 0xf3d3a2, // warmes Aprikosenlicht
+    fog: 0xf0d2a6,
+    building: [0xe6d2ae, 0xc98d5e], // Sandstein, Terrakotta
+    accent: [0x35bdb6, 0xee8a3a], // Petrol-Türkis, Bernstein
+    hemiSky: 0x9fcfd0,
+    hemiGround: 0xe6c294,
+    sun: 0xffe3b4,
+    sunI: 2.0,
   },
   {
     name: 'CANOPY OVERPASS',
-    skyTop: 0x0f7fc4,
-    skyMid: 0x5fdcc6,
-    skyHorizon: 0xe6f8d8,
-    fog: 0xe6f8d8,
-    building: [0xe8f1ec, 0x7fd4e8],
-    accent: [0x22c55e, 0x15803d],
-    hemiSky: 0x9fe3d0,
-    hemiGround: 0xd9eeb0,
-    sun: 0xfff6dc,
-    sunI: 2.2,
+    skyTop: 0x2c7570,
+    skyMid: 0x8cc29c,
+    skyHorizon: 0xe8deb0,
+    fog: 0xe4dcb2,
+    building: [0xddd3b8, 0x8fae92], // Leinen, Salbei
+    accent: [0x9ccf4e, 0x2f8f5b], // Moos-Limette, Waldgrün
+    hemiSky: 0xa3cfb6,
+    hemiGround: 0xd3d79c,
+    sun: 0xffedc6,
+    sunI: 2.0,
   },
   {
     name: 'BIO-NEON CORE',
-    skyTop: 0x2b1f6b,
-    skyMid: 0xc0569f,
-    skyHorizon: 0xfdba74,
-    fog: 0xf0a878,
-    building: [0xc9b8e8, 0x5b4b8a],
-    accent: [0x22d3ee, 0xf472b6],
-    hemiSky: 0xb7a3e8,
-    hemiGround: 0xe59a7a,
-    sun: 0xffc59a,
-    sunI: 2.0,
+    skyTop: 0x2a2046,
+    skyMid: 0x8c4868,
+    skyHorizon: 0xee9c62,
+    fog: 0xd88c64,
+    building: [0xb39cbc, 0x58436c], // Malve, Pflaume
+    accent: [0x3fcfc6, 0xee7896],
+    hemiSky: 0xa893c8,
+    hemiGround: 0xd88f6e,
+    sun: 0xffbf90,
+    sunI: 1.9,
   },
 ];
 
