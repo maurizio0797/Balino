@@ -93,7 +93,7 @@ const SHIELD_ICO =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>';
 
 const POW_LABEL: Record<PowerId, string> = { boost: 'BOOST', magnet: 'MAGNET', shield: 'SCHILD', double: '2x' };
-const POW_COLOR: Record<PowerId, string> = { boost: '#ff6a1a', magnet: '#ef233c', shield: '#22d3ee', double: '#d946ef' };
+const POW_COLOR: Record<PowerId, string> = { boost: '#e0562b', magnet: '#5b8fd6', shield: '#45b8b0', double: '#b57fd0' };
 const EMERGENCY_COLOR = '#3b82f6';
 
 const UPG_TEXT: Record<UpgradeId, string> = {
@@ -112,9 +112,11 @@ const GADGET_TEXT: Record<GadgetId, string> = {
   emergencyShield: EMERGENCY_T + ' s Schutzkuppel, fängt einen Crash ab.',
   headstart: HEADSTART_DIST + ' m Turbo-Sprint, unverwundbar.',
 };
+/** Touch-Gerät: keine Tastatur-Hinweise anzeigen. */
+const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const GADGET_KEY: Record<GadgetId, string> = {
-  emergencyShield: 'Im Run: Doppel-Tap / E / Button',
-  headstart: 'Erste 3,5 s: Button / Q',
+  emergencyShield: TOUCH ? 'Im Run: Doppel-Tap oder Button' : 'Im Run: Doppel-Tap / E / Button',
+  headstart: TOUCH ? 'Erste 3,5 s: Button' : 'Erste 3,5 s: Button / Q',
 };
 
 let H: UiHandlers;
@@ -192,11 +194,11 @@ function buildHud(root: HTMLElement): void {
   gadgetEl = hudBtn('hud-shield', '', () => H.shield());
   gadgetEl.innerHTML = SHIELD_ICO;
   gadgetNum = el('span', 'hud-shield-n');
-  const hint = el('span', 'hud-shield-h', 'Doppel-Tap / E');
+  const hint = el('span', 'hud-shield-h', TOUCH ? 'Doppel-Tap' : 'Doppel-Tap / E');
   gadgetEl.append(gadgetNum, hint);
 
   // Turbo-Headstart (erste 3.5 s eines Runs)
-  hsBtn = hudBtn('hud-hs', 'TURBO-START <small>(Q)</small>', () => H.headstart());
+  hsBtn = hudBtn('hud-hs', TOUCH ? 'TURBO-START' : 'TURBO-START <small>(Q)</small>', () => H.headstart());
   hsNum = el('span', 'hud-hs-n');
   hsBtn.append(hsNum);
 

@@ -30,6 +30,129 @@ let sAmt = 0;
 const _c = new THREE.Color();
 const _m = new THREE.Matrix4();
 
+// ---- Fliegende Teile beim Treffer: Obst (Markt), Papier (Boulevard), Blütenblätter (Garten) ----
+const D = 28; // je Form
+const D_COL = [
+  [0xf08a2a, 0xf4c45d, 0xc9483a], // Orangen, Zitronen, Äpfel
+  [0xf3e6cc, 0xffffff, 0xc9a36b], // Papier, Servietten, Karton
+  [0xe59aa8, 0xc9483a, 0xf3e6cc, 0x6b9148], // Blütenblätter + Blätter
+];
+let dRound: THREE.InstancedMesh | null = null;
+let dFlat: THREE.InstancedMesh | null = null;
+const dPos = new Float32Array(D * 2 * 3);
+const dVel = new Float32Array(D * 2 * 3);
+const dRot = new Float32Array(D * 2 * 3); // Winkel x, z + Drehtempo
+const dLife = new Float32Array(D * 2);
+const dSize = new Float32Array(D * 2);
+const dHead = [0, 0];
+let dLive = false;
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler();
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _zero = new THREE.Matrix4().makeScale(0, 0, 0);
+
+function initDebris(scene: THREE.Scene): void {
+  const mk = (geo: THREE.BufferGeometry, side: THREE.Side): THREE.InstancedMesh => {
+    const mat = new THREE.MeshToonMaterial({ color: 0xffffff, side });
+    mat.userData.curved = true;
+    const m = new THREE.InstancedMesh(geo, mat, D);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false;
+    for (let i = 0; i < D; i++) {
+      m.setMatrixAt(i, _zero);
+      m.setColorAt(i, _c.set(0xffffff));
+    }
+    m.visible = false;
+    scene.add(m);
+    return m;
+  };
+  dRound = mk(new THREE.SphereGeometry(1, 10, 7), THREE.FrontSide);
+  dFlat = mk(new THREE.CircleGeometry(1, 7).scale(0.62, 1, 1), THREE.DoubleSide);
+}
+
+/** Treffer an einem Stadt-Hindernis: Teile fliegen weg. `zone` 0 Markt, 1 Boulevard, 2 Garten. */
+export function debris(x: number, y: number, z: number, zone: number): void {
+  if (!dRound || !dFlat) return;
+  const zi = ((zone % 3) + 3) % 3;
+  const cols = D_COL[zi];
+  const flat = zi !== 0;
+  const mesh = flat ? dFlat : dRound;
+  const off = flat ? D : 0;
+  const n = flat ? 22 : 14;
+  for (let k = 0; k < n; k++) {
+    const h = dHead[flat ? 1 : 0];
+    dHead[flat ? 1 : 0] = (h + 1) % D;
+    const i = off + h;
+    const j = i * 3;
+    const a = Math.random() * Math.PI * 2;
+    const v = (flat ? 2.2 : 3.4) * (0.5 + Math.random() * 0.8);
+    dPos[j] = x + (Math.random() - 0.5) * 1.2;
+    dPos[j + 1] = y + Math.random() * 0.4;
+    dPos[j + 2] = z + (Math.random() - 0.5) * 0.3;
+    dVel[j] = Math.cos(a) * v;
+    dVel[j + 1] = (flat ? 2.2 : 3.6) + Math.random() * 2.6;
+    dVel[j + 2] = Math.sin(a) * v * 0.5 - 4; // kurz nach vorn, dann holt die Welt sie ein
+    dRot[j] = Math.random() * 6.28;
+    dRot[j + 1] = Math.random() * 6.28;
+    dRot[j + 2] = (Math.random() - 0.5) * 16;
+    dLife[i] = flat ? 1.5 + Math.random() * 0.6 : 1.2 + Math.random() * 0.4;
+    dSize[i] = flat ? (zi === 1 ? 0.13 : 0.085) * (0.8 + Math.random() * 0.5) : 0.085 + Math.random() * 0.02;
+    mesh.setColorAt(h, _c.set(cols[k % cols.length]));
+  }
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.visible = true;
+  dLive = true;
+}
+
+function updateDebris(dt: number, speed: number): void {
+  if (!dLive || !dRound || !dFlat) return;
+  let any = false;
+  for (let i = 0; i < D * 2; i++) {
+    if (dLife[i] <= 0) continue;
+    const flat = i >= D;
+    const mesh = flat ? dFlat : dRound;
+    const h = flat ? i - D : i;
+    const j = i * 3;
+    dLife[i] -= dt;
+    if (dLife[i] <= 0) {
+      mesh.setMatrixAt(h, _zero);
+      continue;
+    }
+    any = true;
+    // Obst fällt und hüpft; Papier und Blütenblätter segeln und schaukeln
+    dVel[j + 1] -= (flat ? 5 : 13) * dt;
+    if (flat) {
+      if (dVel[j + 1] < -1.1) dVel[j + 1] = -1.1;
+      dVel[j] += Math.sin(dLife[i] * 7 + i) * 3 * dt;
+      dVel[j] *= 1 - Math.min(1, dt * 1.2);
+    }
+    dPos[j] += dVel[j] * dt;
+    dPos[j + 1] += dVel[j + 1] * dt;
+    dPos[j + 2] += (dVel[j + 2] + speed * 0.4) * dt;
+    const floor = flat ? 0.03 : dSize[i];
+    if (dPos[j + 1] < floor) {
+      dPos[j + 1] = floor;
+      dVel[j + 1] = flat ? 0 : Math.abs(dVel[j + 1]) * 0.45;
+      dVel[j] *= 0.7;
+      if (flat) dRot[j + 2] = 0;
+    }
+    dRot[j] += dRot[j + 2] * dt;
+    dRot[j + 1] += dRot[j + 2] * 0.7 * dt;
+    const f = Math.min(1, dLife[i] * 5); // am Ende kurz schrumpfen
+    const sc = dSize[i] * f;
+    _q.setFromEuler(_e.set(dRot[j], 0, dRot[j + 1]));
+    _m.compose(_p.set(dPos[j], dPos[j + 1], dPos[j + 2]), _q, _s.set(sc, sc, sc));
+    mesh.setMatrixAt(h, _m);
+  }
+  dRound.instanceMatrix.needsUpdate = true;
+  dFlat.instanceMatrix.needsUpdate = true;
+  if (!any) {
+    dLive = false;
+    dRound.visible = dFlat.visible = false;
+  }
+}
+
 export type BurstKind = 'coin' | 'power' | 'smash' | 'hit';
 
 export function initBursts(scene: THREE.Scene): void {
@@ -57,6 +180,7 @@ export function initBursts(scene: THREE.Scene): void {
   points.frustumCulled = false;
   points.renderOrder = 3;
   scene.add(points);
+  initDebris(scene);
 
   for (let i = 0; i < FLASHES; i++) {
     const sm = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -135,6 +259,7 @@ export function burst(x: number, y: number, z: number, color: number, kind: Burs
 /** @param speed Welt-Tempo in m/s, @param amount 0..1 Stärke der Tempo-Streifen */
 export function updateBursts(dt: number, speed: number, amount: number): void {
   if (!points) return;
+  updateDebris(dt, speed);
   if (live > 0) {
     let any = false;
     for (let i = 0; i < N; i++) {
@@ -197,6 +322,14 @@ export function resetBursts(): void {
   points.geometry.attributes.color.needsUpdate = true;
   live = 0;
   fLife.fill(0);
+  dLife.fill(0);
+  dLive = false;
+  for (const m of [dRound, dFlat]) {
+    if (!m) continue;
+    for (let i = 0; i < D; i++) m.setMatrixAt(i, _zero);
+    m.instanceMatrix.needsUpdate = true;
+    m.visible = false;
+  }
   for (const s of flashes) s.visible = false;
   sAmt = 0;
   if (streaks) streaks.visible = false;

@@ -50,7 +50,7 @@ import { initTextures } from './visuals/textures';
 import { createPost } from './visuals/post';
 import { createGroundShadow } from './visuals/groundShadow';
 import { GROUND_SHADOW } from './visuals/comicMaterial';
-import { burst, initBursts, resetBursts, updateBursts } from './visuals/burst';
+import { burst, debris, initBursts, resetBursts, updateBursts } from './visuals/burst';
 import { createPlayer, updatePlayer, resetPlayer, stumblePlayer } from './player';
 import {
   checkCollision,
@@ -226,7 +226,15 @@ initChaser(chaser);
 toonify(scene);
 const groundShadow = GFX_SHADOW ? createGroundShadow(renderer, scene, sun) : null; // nach dem Aufbau: sammelt alle Werfer
 initBursts(scene); // Funken/Tempo-Streifen (nah an der Kamera, ohne Krümmung)
-const FX_COL = { coin: 0xffd23c, smash: 0xffb020, shield: 0x5ad1ff, hit: 0xff5a3c, power: 0x8cf5ff };
+const FX_COL = { coin: 0xffd23c, smash: 0xffb020, shield: 0x5ad1ff, power: 0x8cf5ff };
+// Treffer-Funken je Stadtabschnitt: Orangen (Markt), Papier/Creme (Boulevard), Blütenblätter (Garten)
+const HIT_ZONE = [0xf08a2a, 0xf3e6cc, 0xe59aa8];
+/** Obst, Papier oder Blütenblätter fliegen vom getroffenen Stadt-Hindernis weg (nicht bei der Stadtbahn). */
+function flyDebris(): void {
+  const o = smashedObstacle();
+  if (!o || o.type === 'train') return;
+  debris(o.lane * CFG.LANE_W, o.type === 'gate' ? 1.2 : 0.5, -0.8, zoneAt(o.s));
+}
 
 // ---- State-Machine (SPEC §6) ----
 let state: GameState = 'MENU';
@@ -354,6 +362,7 @@ if (import.meta.env.DEV) {
     /** Spiel einfrieren/fortsetzen (für Standbilder) */
     boost: () => startBoost(CFG.BOOST_T),
     burst,
+    debris,
     gs: GROUND_SHADOW,
     post,
     freeze: (on = true) => {
@@ -921,11 +930,12 @@ function loop(now: number): void {
         if (hit !== 'none') godHits++;
         hit = 'none';
       }
+      if (hit === 'smash' || hit === 'stumble' || hit === 'crash') flyDebris();
       if (hit === 'smash') {
         const o = smashedObstacle();
         if (o) smashObstacle(o);
         sfx('smash');
-        burst(player.x, player.y + 0.7, -0.9, FX_COL.smash, 'smash');
+        burst(player.x, player.y + 0.7, -0.9, HIT_ZONE[zoneAt(dist) % 3], 'smash');
         shake(CFG.SHAKE_SMASH);
         popup('ZAP!');
         // Bonus nur für echtes Boost-Sprengen (inkl. Nachlauf), nicht für Schild-/Turbo-Schutz
@@ -945,7 +955,7 @@ function loop(now: number): void {
         popup('SHIELD!');
       } else if (hit === 'stumble') {
         stumblePlayer(player);
-        burst(player.x, player.y + 0.6, -0.6, FX_COL.hit, 'hit');
+        burst(player.x, player.y + 0.6, -0.6, HIT_ZONE[zoneAt(dist) % 3], 'hit');
         sfx('stumble');
         triggerDanger(suitFx.dangerT);
         hitstop(CFG.HITSTOP_T);
@@ -953,7 +963,7 @@ function loop(now: number): void {
         popup('CRASH!');
       } else if (hit === 'crash') {
         player.state = 'stumble';
-        burst(player.x, player.y + 0.6, -0.6, FX_COL.hit, 'hit');
+        burst(player.x, player.y + 0.6, -0.6, HIT_ZONE[zoneAt(dist) % 3], 'hit');
         gameOver();
       }
 

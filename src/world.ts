@@ -26,7 +26,7 @@ interface ChunkSet {
   toon: THREE.BufferGeometry | null;
   glow: THREE.BufferGeometry | null;
   glass: THREE.BufferGeometry | null;
-  facade: THREE.BufferGeometry | null;
+  leaf: THREE.BufferGeometry | null;
   neon: THREE.BufferGeometry | null;
 }
 interface Chunk {
@@ -35,7 +35,7 @@ interface Chunk {
   toon: THREE.Mesh;
   glow: THREE.Mesh;
   glass: THREE.Mesh;
-  facade: THREE.Mesh; // Gebäude mit Fenster-Textur
+  leaf: THREE.Mesh; // Laub (weiche Licht-Rampe)
   neon: THREE.Mesh; // additiver Lichtschein (Spurleisten, Laternen)
 }
 
@@ -64,16 +64,17 @@ function makeTrunk(): THREE.BufferGeometry {
     new THREE.Vector3(0.03, 1, 0.03),
   ]);
   const SEG = 6;
-  const RAD = 6;
+  const RAD = 7;
   const g = new THREE.TubeGeometry(curve, SEG, 0.075, RAD, false);
   const p = g.getAttribute('position') as THREE.BufferAttribute;
   const c = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     const t = Math.floor(i / (RAD + 1)) / SEG;
     curve.getPointAt(t, c);
-    const k = 1.25 - 0.7 * t;
+    const k = 1.35 - 0.8 * t + 0.5 * Math.max(0, 0.12 - t) * 8; // Stammfuß läuft breit in den Boden
     p.setXYZ(i, c.x + (p.getX(i) - c.x) * k, c.y + (p.getY(i) - c.y) * k, c.z + (p.getZ(i) - c.z) * k);
   }
+  g.computeVertexNormals();
   return g;
 }
 function makeVine(): THREE.BufferGeometry {
@@ -87,44 +88,102 @@ function makeVine(): THREE.BufferGeometry {
   return new THREE.TubeGeometry(curve, 5, 0.03, 4, false);
 }
 /**
- * Weiche Blattmasse: Kugel mit sanften Beulen und glatten Normalen (statt kantiger Kristalle).
- * Zwei Detailstufen: `detail` 2 für Baumkronen, 1 für kleine Büsche.
+ * Blattmasse: EINE zusammenhängende Form aus `lobes` weichen Blattgruppen mit kleinen Blattzungen am Rand
+ * (statt kantiger Kugel). Attribut `h` (0 = Tal zwischen den Gruppen, 1 = Kuppe) -> der Builder färbt
+ * Täler dunkler/kühler und Kuppen oben wärmer. Unterseite etwas flacher.
  */
-function makeBlob(v: number, detail: number): THREE.BufferGeometry {
+function makeLeafMass(v: number, detail: number, lobes: number, amp: number): THREE.BufferGeometry {
   const raw = new THREE.IcosahedronGeometry(1, detail);
   raw.deleteAttribute('normal');
   raw.deleteAttribute('uv');
   const g = mergeVertices(raw, 1e-4);
   const p = g.getAttribute('position') as THREE.BufferAttribute;
+  const hr = (n: number): number => {
+    const h = Math.sin(n * 127.1 + v * 311.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const cs: number[] = [];
+  for (let i = 0; i < lobes; i++) {
+    const yy = 1 - (2 * (i + 0.5)) / lobes;
+    const r = Math.sqrt(1 - yy * yy);
+    const th = i * 2.399963 + (hr(i) - 0.5) * 0.9;
+    cs.push(Math.cos(th) * r, yy, Math.sin(th) * r, (2.5 / Math.sqrt(lobes)) * (0.8 + 0.45 * hr(i * 3.1 + 1)));
+  }
+  const hs = new Float32Array(p.count);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
     const y = p.getY(i);
     const z = p.getZ(i);
-    const k = 1 + 0.13 * Math.sin(x * 3.1 + v * 1.7) * Math.cos(z * 2.7 + v) + 0.1 * Math.sin(y * 3.7 + x * 1.9 + v * 2.3) + 0.06 * Math.sin(z * 5.3 + y * 4.1 + v);
-    p.setXYZ(i, x * k, y * k * (y < 0 ? 0.82 : 1), z * k); // Unterseite etwas flacher
+    let s = 0;
+    for (let k = 0; k < lobes; k++) {
+      const dx = x - cs[k * 4];
+      const dy = y - cs[k * 4 + 1];
+      const dz = z - cs[k * 4 + 2];
+      const w = cs[k * 4 + 3];
+      const gk = Math.max(0, 1 - (dx * dx + dy * dy + dz * dz) / (w * w));
+      s += gk * gk * gk;
+    }
+    const h = Math.min(1, Math.pow(s, 1 / 3));
+    const tongue = detail >= 2 ? 0.055 * Math.sin(x * 9.1 + v) * Math.sin(y * 8.3 + v * 2) * Math.sin(z * 7.7 + v * 3) : 0;
+    const k = 1 + amp * (Math.sqrt(h) - 0.72) + tongue;
+    hs[i] = h;
+    p.setXYZ(i, x * k, y * k * (y < 0 ? 0.78 : 1), z * k);
   }
+  g.setAttribute('h', new THREE.BufferAttribute(hs, 1));
   g.computeVertexNormals();
   return g;
 }
-const BLOBS = [makeBlob(0, 2), makeBlob(1, 2), makeBlob(2, 2)]; // Baumkronen
-const PUFFS = [makeBlob(3, 1), makeBlob(4, 1)]; // Büsche
+/** Dach-Prisma: Dreieck in XY (Basis 1 bei y = 0, First bei y = 1), Länge 1 entlang z. */
+function makePrism(): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-0.5, 0);
+  s.lineTo(0.5, 0);
+  s.lineTo(0, 1);
+  s.closePath();
+  return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5);
+}
+/** Arkaden-Bogen: Wandstück 1 × 1 (z × y), Tiefe 1 (x), mit Rundbogen-Öffnung vom Boden aus. */
+function makeArch(): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-0.5, 0);
+  s.lineTo(-0.36, 0);
+  s.lineTo(-0.36, 0.56);
+  for (let i = 1; i <= 10; i++) {
+    const a = Math.PI - (i / 10) * Math.PI;
+    s.lineTo(Math.cos(a) * 0.36, 0.56 + Math.sin(a) * 0.34);
+  }
+  s.lineTo(0.36, 0);
+  s.lineTo(0.5, 0);
+  s.lineTo(0.5, 1);
+  s.lineTo(-0.5, 1);
+  s.closePath();
+  return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(Math.PI / 2);
+}
+const BLOBS = [makeLeafMass(0, 3, 11, 0.5), makeLeafMass(1, 2, 6, 0.46), makeLeafMass(2, 2, 7, 0.46), makeLeafMass(5, 2, 5, 0.42)]; // Baumkronen
+const PUFFS = [makeLeafMass(3, 2, 4, 0.34), makeLeafMass(4, 2, 5, 0.34)]; // Büsche, Blüten
 const U = {
   box: new THREE.BoxGeometry(1, 1, 1),
   cyl: new THREE.CylinderGeometry(1, 1, 1, 7, 1, true),
   cyl6: new THREE.CylinderGeometry(1, 1, 1, 6),
-  col: new THREE.CylinderGeometry(1, 1, 1, 10), // runde Fassaden-Säule
-  cylZ: new THREE.CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2), // Rohr entlang z (Leitplanke)
+  col: new THREE.CylinderGeometry(1, 1, 1, 10), // runde Säule
+  round: new THREE.CylinderGeometry(1, 1, 1, 20), // runder Baukörper (Eckhaus)
+  cylZ: new THREE.CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2), // Rohr entlang z
   taper: new THREE.CylinderGeometry(0.45, 1, 1, 6), // Ast
+  pot: new THREE.CylinderGeometry(1, 0.7, 1, 10), // Pflanzkübel (oben weiter)
+  frustum: new THREE.CylinderGeometry(0.5 * Math.SQRT2 * 0.66, 0.5 * Math.SQRT2, 1, 4).rotateY(Math.PI / 4), // Mansarddach, Basis 1 × 1
+  cone: new THREE.ConeGeometry(1, 1, 16),
+  cone4: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4), // Pyramide, Basis 1 × 1
   sphere: new THREE.SphereGeometry(1, 8, 5),
-  dome: new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2),
+  dome: new THREE.SphereGeometry(1, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2),
   dodeca: new THREE.DodecahedronGeometry(1, 0),
-  ico: new THREE.IcosahedronGeometry(1, 0),
   leaf: new THREE.OctahedronGeometry(1, 0),
   plane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
   vplane: new THREE.PlaneGeometry(1, 1),
   strip: stripGeometry(),
   trunk: makeTrunk(),
   vine: makeVine(),
+  prism: makePrism(),
+  arch: makeArch(),
 };
 
 type PB = PartBuilder;
@@ -132,12 +191,28 @@ const _mc = new THREE.Color();
 const _mw = new THREE.Color();
 /** Farbe a zu b mischen (nur Init). */
 const mix = (a: number, b2: number, t: number): number => _mc.set(a).lerp(_mw.set(b2), t).getHex();
+const pick = <T>(arr: readonly T[]): T => arr[Math.floor(rnd() * arr.length) % arr.length];
 
-// Natur-Palette: Sonnengrün oben, Blattgrün Mitte, Schattengrün unten
-const G_SUN = 0x9cb86a; // gedämpftes Salbei-Sonnengrün
-const G_LEAF = 0x6a9a55;
-const G_SHADE = 0x3f6a48; // tiefes Blattgrün
-const BARK = 0x6e4730;
+// ---- Gemeinsame Palette der Stadt (Art Direction): wenige Töne, überall dieselben ----
+const G_SUN = 0x8fae58; // sonnige Blattgruppen
+const G_LEAF = 0x6b9148; // Blattgrün (große Flächen)
+const G_SHADE = 0x3f654c; // kühles Grün (Kronenschatten, Hecken)
+const BARK = 0x6e4e38;
+const SAND = 0xe8d3ad;
+const CREAM = 0xf0e4c8;
+const OCHRE = 0xdcb986;
+const TERRA = 0xc47d57;
+const ROSE = 0xdcb39a;
+const SAGE = 0xc9cfae;
+const STONE = 0xbdae94; // Sockel, Mauern
+const TRIM = 0xf5ecd9; // Gesimse, Rahmen
+const PETROL = 0x397f7a;
+const ROOF_T = 0xb5643f; // Ziegeldach
+const IRON = 0x3c4448; // Geländer, Laternen
+const WOOD = 0x8a5f3c;
+const GLASS = [0x34515b, 0x3e5e68, 0x4b5a56, 0x5a5447, 0x2e454e] as const; // Innenräume: kühl und warm, dunkel
+const CURTAIN = 0xe9dfc9;
+const LAMP = 0xfff0c4;
 
 /** Herabhängende Ranke mit kleinen Blättern. */
 function vine(b: PB, x: number, y: number, z: number, len: number): void {
@@ -149,431 +224,739 @@ function vine(b: PB, x: number, y: number, z: number, len: number): void {
   }
 }
 
-/** Organischer Baum: geschwungener Stamm, Äste, asymmetrische Krone aus 5–7 überlappenden Clustern. */
-function tree(b: PB, x: number, z: number, s: number): void {
-  const H = 2.7 * s;
-  const ry = rnd() * 6.28;
-  b.add('toon', BARK, U.trunk, x, 0, z, H, H, H, 0, ry, 0);
-  b.add('toon', mix(BARK, 0x000000, 0.25), U.cyl6, x, 0.08, z, 0.3 * s, 0.16, 0.3 * s); // Wurzelansatz
-  // sichtbare Äste
-  for (let i = 0; i < 2; i++) {
-    const a = ry + i * 2.6 + 0.8;
-    const len = rr(0.8, 1.1) * s;
-    const tilt = 0.85;
-    const bx = x + Math.cos(a) * Math.sin(tilt) * len * 0.5;
-    const bz = z - Math.sin(a) * Math.sin(tilt) * len * 0.5;
-    b.add('toon', BARK, U.taper, bx, H * (0.68 + i * 0.12) + Math.cos(tilt) * len * 0.5, bz, 0.07 * s, len, 0.07 * s, 0, a, -tilt);
-  }
-  // Krone
-  const top = H + 0.25 * s;
-  const n = 5 + Math.floor(rnd() * 3);
-  for (let i = 0; i < n; i++) {
-    const low = i >= n - 2;
-    const first = i === 0;
-    const a = ry + i * 2.3;
-    const ring = first ? 0.15 : low ? 0.95 : 0.7;
-    const r = (first ? 1.1 : low ? 0.8 : 0.92) * s * rr(0.9, 1.12); // überlappen stärker -> eine zusammenhängende Krone
-    const cy = top + (first ? 0.55 : low ? -0.45 : 0.05 + rr(-0.15, 0.2)) * s;
-    b.add(
-      'toon',
-      first || (!low && rnd() < 0.3) ? G_SUN : low ? G_SHADE : G_LEAF,
-      first ? BLOBS[i % 3] : PUFFS[i % 2], // große Kuppe fein, die Massen darunter sparsamer
-      x + Math.cos(a) * ring * s,
-      cy,
-      z + Math.sin(a) * ring * s,
-      r,
-      r * 0.72,
-      r,
-      rnd() * 3,
-      rnd() * 3,
-      0,
-    );
-  }
+const _sq = new THREE.Quaternion();
+const _se = new THREE.Euler();
+const _sv = new THREE.Vector3();
+const _UPV = new THREE.Vector3(0, 1, 0);
+/** Stab von a (dick) nach b (dünn): Äste, Streben. */
+function stick(b: PB, color: number, geo: THREE.BufferGeometry, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number): void {
+  _sv.set(bx - ax, by - ay, bz - az);
+  const d = _sv.length();
+  _sq.setFromUnitVectors(_UPV, _sv.divideScalar(d));
+  _se.setFromQuaternion(_sq);
+  b.add('toon', color, geo, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, r, d, r, _se.x, _se.y, _se.z);
 }
-
-/** Busch aus weichen Clustern (Pflanzkästen, Dachgärten). */
-function bush(b: PB, x: number, y: number, z: number, r: number, k: number): void {
-  b.add('toon', [G_LEAF, G_SHADE, G_SUN][k % 3], PUFFS[k % 2], x, y, z, r * 1.08, r * 0.8, r * 1.08, 0, rnd() * 6, 0);
-}
-
-/** Fahrbahn-Ausstattung: Gehweg, Energie-Spurleisten, geschwungene Leitplanke mit Blumenkästen, Bogen-Laternen. */
-function buildRoad(b: PB, zi: number): void {
-  const Z = ZONES[zi];
-  const walk = [0xe2d3b4, 0xcfd8bf, 0x9484b4][zi];
-  const ground = [0x9db265, 0x6f9a56, 0x55487c][zi];
-  const zc = -L / 2;
-  for (const s of [-1, 1]) {
-    b.add('toon', walk, U.box, s * (HALF_ROAD + 1.9), 0.06, zc, 3.8, 0.12, L); // Gehweg
-    b.add('toon', 0xbfb6a6, U.box, s * (HALF_ROAD + 0.05), 0.08, zc, 0.12, 0.16, L); // Bordstein
-    b.add('toon', ground, U.plane, s * (HALF_ROAD + 3.8 + 30), -0.02, zc, 60, 1, L); // Gelände
-    // Leitstreifen auf dem Gehweg (Zonen-Akzente)
-    b.add('glow', Z.accent[0], U.box, s * (HALF_ROAD + 2.6), 0.125, zc, 0.12, 0.01, L);
-    b.add('glow', Z.accent[1], U.box, s * (HALF_ROAD + 2.85), 0.125, zc, 0.07, 0.01, L);
-  }
-  // Energie-Spurleisten: scharfer heller Kern + weicher Neon-Schein; links Akzent 0, rechts Akzent 1
-  const period = L / 5;
-  for (const s of [-1, 1]) {
-    const col = Z.accent[s < 0 ? 0 : 1];
-    const core = mix(col, 0xffffff, 0.3);
-    const x = (s * CFG.LANE_W) / 2;
-    for (let i = 0; i < 5; i++) {
-      const z = -(i + 0.5) * period;
-      b.add('glow', core, U.box, x, 0.014, z, 0.1, 0.024, 3.6); // heller Puls auf der Leiste
-      b.add('neon', col, U.plane, x, 0.022, z, 0.5, 1, 4.6);
-    }
-    b.add('glow', mix(col, 0xffffff, 0.12), U.box, x, 0.011, zc, 0.075, 0.02, L); // durchgehende Leuchtspur (Vorlage)
-    b.add('neon', col, U.strip, x, 0.02, zc, 0.34, 1, L); // schmaler Schein: die Spur bleibt lesbar, die Fahrbahn ruhig
-    b.add('glow', core, U.box, s * EDGE_X, 0.013, zc, 0.1, 0.025, L);
-    b.add('neon', col, U.strip, s * EDGE_X, 0.024, zc, 0.6, 1, L);
-  }
-
-  // Leitplanke: zwei runde Metall-Holme mit Glanzlinie, nach außen geschwungene Pfosten
-  const postGap = L / 6;
-  for (const s of [-1, 1]) {
-    const x = s * (HALF_ROAD - 0.08);
-    b.add('toon', CFG.COLORS.rail, U.cylZ, x, 0.66, zc, 0.075, 0.075, L);
-    b.add('toon', 0xaab6c2, U.cylZ, x + s * 0.03, 0.4, zc, 0.05, 0.05, L);
-    b.add('glow', 0xffffff, U.box, x - s * 0.03, 0.728, zc, 0.022, 0.012, L); // metallischer Schimmer
-    for (let i = 0; i < 6; i++) {
-      const z = -(i + 0.5) * postGap;
-      b.add('toon', 0x8794a3, U.box, x + s * 0.09, 0.22, z, 0.08, 0.46, 0.1, 0, 0, -s * 0.22);
-      b.add('toon', 0x8794a3, U.box, x + s * 0.07, 0.55, z, 0.07, 0.3, 0.1, 0, 0, s * 0.28);
-    }
-    // integrierte Blumenkästen: abgerundeter Trog, Büsche, Blüten, überhängende Ranken
-    for (let i = 0; i < 3; i++) {
-      const z = -(i + 0.5) * (L / 3);
-      const px = s * (HALF_ROAD + 0.55);
-      const boxC = [0xc08457, 0xe8f1ec, 0x5b4b8a][zi];
-      b.add('toon', boxC, U.box, px, 0.3, z, 0.66, 0.46, 3.6);
-      b.add('toon', mix(boxC, 0xffffff, 0.35), U.box, px, 0.55, z, 0.76, 0.07, 3.7);
-      for (let k = 0; k < 5; k++) bush(b, px + rr(-0.12, 0.12), 0.72 + rr(0, 0.14), z - 1.4 + k * 0.7, rr(0.3, 0.42), k);
-      const fl = [0xf472b6, 0xfde047, 0xfb923c][(i + (s > 0 ? 1 : 0)) % 3];
-      for (let k = 0; k < 3; k++) b.add('glow', fl, U.sphere, px + rr(-0.2, 0.2), 1.02, z - 1.1 + k * 1.1, 0.08);
-      vine(b, px - s * 0.36, 0.56, z + rr(-1.4, 1.4), rr(0.3, 0.45));
-    }
-  }
-  // Moderne Bogen-Laternen (je Seite 1, versetzt): Mast, Bogen zur Fahrbahn, Lampe mit Lichtschein, Solar-Panel
-  for (const s of [-1, 1]) {
-    const z = s < 0 ? -L * 0.25 : -L * 0.75;
-    const x0 = s * (HALF_ROAD + 0.9);
-    const metal = [0x64748b, 0x5f7f6f, 0x4a3f6b][zi];
-    const lamp = [0xfff3b0, 0xeaffc2, 0xf9a8d4][zi];
-    b.add('toon', metal, U.cyl, x0, 2.4, z, 0.07, 4.8, 0.07);
-    b.add('toon', metal, U.cyl, x0, 0.15, z, 0.18, 0.3, 0.18);
-    let px = x0;
-    let py = 4.8;
-    for (let k = 0; k < 6; k++) {
-      const a = 0.22 + k * 0.27; // Winkel gegen die Senkrechte
-      const len = 0.46;
-      const dx = -s * Math.sin(a) * len;
-      const dy = Math.cos(a) * len;
-      b.add('toon', metal, U.cyl, px + dx / 2, py + dy / 2, z, 0.06 - k * 0.004, len + 0.04, 0.06 - k * 0.004, 0, 0, s * a);
-      px += dx;
-      py += dy;
-    }
-    b.add('toon', metal, U.sphere, px, py - 0.06, z, 0.3, 0.1, 0.22);
-    b.add('glow', lamp, U.sphere, px, py - 0.16, z, 0.22, 0.1, 0.16);
-    b.add('neon', lamp, U.vplane, px, py - 0.16, z + 0.05, 2.0, 2.0, 1); // Lichtschein der Lampe
-    b.add('neon', lamp, U.plane, px, 0.03, z, 4.2, 1, 5.5); // Lichtpfütze auf der Fahrbahn
-    b.add('toon', 0x1e3a8a, U.box, x0, 5.0, z, 0.6, 0.04, 0.45, 0, 0, s * 0.3); // Solar-Panel
-  }
-}
-
-/** Höhe der ersten Gebäudestufe (bis zum ersten Rücksprung). */
-const tier1 = (h: number): number => (h > 24 ? h * 0.5 : h * 0.62);
 
 /**
- * Hochhaus mit Silhouette: Sockel, runde Ecksäulen, 2–3 gestufte Rücksprünge mit Gesims,
- * schräges Solar-Dach, Antenne oder Solar-Finnen. Fassade trägt die Fenster-Textur.
+ * Baum: verjüngter, leicht gebogener Stamm in einer Baumscheibe, sichtbare Hauptäste, Krone aus 5–8
+ * unterschiedlich großen Blattmassen mit Lücken. `type`: 0 breiter Straßenbaum, 1 schlank und luftig, 2 Zierbaum mit Blüten.
  */
-function tower(b: PB, x: number, z: number, w: number, d: number, h: number, c: number, glowWin = -1): void {
-  const s = Math.sign(x); // Straße liegt bei -s
-  const trim = mix(c, 0xffffff, 0.55);
-  const base = mix(c, 0x3a3f55, 0.35);
-  b.add('toon', base, U.box, x, 1.5, z, w + 0.5, 3.0, d + 0.5); // Sockel
-  b.add('toon', trim, U.box, x, 3.1, z, w + 0.8, 0.22, d + 0.8);
-  const h1 = tier1(h);
-  for (const k of [-1, 1]) b.add('toon', trim, U.col, x - s * (w / 2), h1 / 2, z + k * (d / 2), 0.5, h1, 0.5); // Ecksäulen
-  const n = h > 24 ? 3 : 2;
-  let y = 0;
-  let tw = w;
-  let td = d;
-  let tx = x;
-  for (let i = 0; i < n; i++) {
-    const th = i === n - 1 ? h - y : i === 0 ? h1 : h * 0.28;
-    b.add('facade', c, U.box, tx, y + th / 2, z, tw, th, td);
-    b.add('toon', trim, U.box, tx, y + th + 0.13, z, tw + 0.5, 0.26, td + 0.5); // Gesims
-    if (glowWin >= 0) b.add('glow', glowWin, U.box, tx - s * (tw / 2 + 0.27), y + th + 0.13, z, 0.05, 0.14, td + 0.5);
-    y += th + 0.26;
-    if (i < n - 1) {
-      // Rücksprung: nächste Stufe schmaler und von der Straße weg versetzt, Terrasse begrünt
-      const nw = tw * 0.72;
-      for (let k = 0; k < 3; k++) bush(b, tx - s * (tw / 2 - 0.7), y + 0.4, z + (k - 1) * td * 0.3, rr(0.6, 0.9), k);
-      if (rnd() < 0.7) vine(b, tx - s * (tw / 2 + 0.28), y - 0.05, z + rr(-td / 3, td / 3), rr(1.4, 3.2));
-      tx += (s * (tw - nw)) / 2;
-      tw = nw;
-      td *= 0.8;
+function tree(b: PB, x: number, z: number, s: number, type = 0, grate = true): void {
+  const H = (type === 1 ? 4.3 : type === 2 ? 2.5 : 3.4) * s;
+  const ry = rnd() * 6.28;
+  const lean = rr(-0.06, 0.06);
+  const tr = (type === 1 ? 2.1 : type === 2 ? 1.7 : 2.7) * s; // Stammdicke hängt vom Typ ab, nicht von der Höhe
+  b.add('toon', BARK, U.trunk, x, 0.05, z, tr, H, tr, lean, ry, lean * 0.6);
+  if (grate) {
+    // Baumscheibe: dunkle Erde in einem Steinrahmen, bündig im Gehweg
+    b.add('toon', 0x5c4a3a, U.box, x, 0.122, z, 1.3, 0.02, 1.3);
+    for (const k of [-1, 1]) {
+      b.add('toon', STONE, U.box, x + k * 0.7, 0.128, z, 0.1, 0.03, 1.5);
+      b.add('toon', STONE, U.box, x, 0.128, z + k * 0.7, 1.3, 0.03, 0.1);
     }
   }
-  // Schräges Dach mit Solarfläche
-  const tilt = s * 0.2;
-  b.add('toon', trim, U.box, tx, y + 0.45, z, tw * 0.92, 0.16, td * 0.92, 0, 0, tilt);
-  b.add('toon', 0x1e3a8a, U.box, tx, y + 0.56, z, tw * 0.74, 0.05, td * 0.74, 0, 0, tilt);
-  b.add('toon', base, U.box, tx + s * tw * 0.25, y + 0.3, z, tw * 0.3, 0.6, td * 0.6);
-  if (rnd() < 0.5) {
-    // Antenne mit Leuchtspitze
-    const ah = rr(3, 6.5);
-    b.add('toon', 0x94a3b8, U.cyl, tx + s * tw * 0.25, y + 0.6 + ah / 2, z, 0.07, ah, 0.07);
-    b.add('toon', 0x94a3b8, U.cyl, tx + s * tw * 0.25, y + 0.6 + ah * 0.45, z, 0.3, 0.05, 0.3);
-    b.add('glow', glowWin >= 0 ? glowWin : 0xff6b6b, U.sphere, tx + s * tw * 0.25, y + 0.7 + ah, z, 0.16);
-  } else {
-    // Solar-Finnen
-    for (let k = -1; k <= 1; k++) b.add('toon', 0x1e3a8a, U.box, tx + s * tw * 0.2, y + 1.3, z + k * td * 0.22, 0.08, 1.6, td * 0.14, 0, 0, tilt * 2);
-  }
-}
-
-/** Überhängende Garten-Balkone an der Straßenfassade der ersten Stufe (Glasbrüstung, Büsche, Ranken). */
-/** Organischer Rundturm (Vorlage): gestapelte, sich verjüngende Glas-Ringe mit weißen Bändern, begrünte Absätze, Kuppel. */
-function roundTower(b: PB, x: number, z: number, r: number, h: number, c: number): void {
-  const s = Math.sign(x);
-  const white = mix(c, 0xffffff, 0.7);
-  const glassC = 0x7fb9b2;
-  b.add('toon', mix(c, 0x3a3f55, 0.3), U.col, x, 1.4, z, r + 0.35, 2.8, r + 0.35); // Sockel
-  const n = h > 26 ? 3 : 2;
-  let y = 2.8;
-  let tr = r;
-  let tx = x;
+  const top = H * 0.98;
+  const wide = type === 1 ? 0.62 : type === 2 ? 0.8 : 1.12;
+  const n = type === 1 ? 5 : type === 2 ? 5 : 6 + Math.floor(rnd() * 3);
+  const tone = rr(0, 0.12); // Blattton je Baum leicht verschieden
+  const leaf = mix(G_LEAF, type === 2 ? 0x86a55a : G_SHADE, tone);
   for (let i = 0; i < n; i++) {
-    const th = i === n - 1 ? h - y : (h - 2.8) * (n === 3 ? 0.4 : 0.6);
-    b.add('toon', glassC, U.col, tx, y + th / 2, z, tr, th, tr); // Glaskörper
-    for (let yy = y; yy < y + th - 0.5; yy += 3.1) b.add('toon', white, U.col, tx, yy + 0.3, z, tr + 0.22, 0.6, tr + 0.22); // Geschoss-Bänder
-    b.add('glow', 0xdff6ff, U.box, tx - s * tr * 0.72, y + th / 2, z - tr * 0.72, 0.12, th * 0.9, 0.12, 0, 0.78, 0); // Glanzkante
-    y += th;
-    b.add('toon', white, U.col, tx, y + 0.18, z, tr + 0.5, 0.36, tr + 0.5); // auskragender Ring
-    if (i < n - 1) {
-      // begrünter Absatz rundum zur Straße hin
-      for (let k = 0; k < 5; k++) {
-        const a = (k - 2) * 0.6;
-        bush(b, tx - s * Math.cos(a) * (tr - 0.2), y + 0.75, z + Math.sin(a) * (tr - 0.2), rr(0.6, 0.95), k + i);
+    const first = i === 0;
+    const a = ry + i * 2.4 + rr(-0.3, 0.3);
+    const lvl = first ? 1 : type === 1 ? 1 - i / n : i % 3 === 0 ? 0.55 : i % 3 === 1 ? 0.15 : -0.2; // Höhenstaffel
+    const ring = first ? 0.1 : (type === 1 ? 0.45 : 1.0) * (lvl < 0 ? 1.15 : 0.9) * rr(0.85, 1.1);
+    const r = (first ? 1.25 : lvl < 0 ? 0.82 : 0.98) * wide * s * rr(0.9, 1.1);
+    const cx = x + Math.cos(a) * ring * wide * s;
+    const cz = z + Math.sin(a) * ring * wide * s;
+    const cy = top + (type === 1 ? (lvl - 0.2) * 2.3 * s : (0.45 + lvl * 0.75) * s);
+    if (!first && i <= 4) stick(b, BARK, U.taper, x, H * (0.62 + 0.06 * i), z, cx, cy - r * 0.25, cz, 0.09 * s); // Hauptast trägt die Masse
+    b.add('leaf', first ? mix(leaf, G_SUN, 0.45) : lvl < 0 ? mix(leaf, G_SHADE, 0.5) : rnd() < 0.35 ? mix(leaf, G_SUN, 0.3) : leaf, first ? BLOBS[0] : BLOBS[1 + (i % 3)], cx, cy, cz, r, r * (type === 1 ? 0.95 : 0.74), r, 0, rnd() * 6, 0);
+    if (type === 2 && !first) {
+      // Blüten: kleine helle Tupfen auf den Kuppen
+      const bl = (i + Math.round(x)) % 2 ? 0xf3ccd4 : 0xf6ead0;
+      for (let k = 0; k < 3; k++) {
+        const ba = a + k * 2.1;
+        b.add('leaf', bl, PUFFS[k % 2], cx + Math.cos(ba) * r * 0.62, cy + r * 0.42, cz + Math.sin(ba) * r * 0.62, 0.2 * s, 0.14 * s, 0.2 * s, 0, ba, 0);
       }
-      vine(b, tx - s * (tr + 0.5), y + 0.2, z + rr(-1, 1), rr(1.6, 3.4));
-      vine(b, tx - s * (tr + 0.3), y + 0.2, z + rr(1.2, 2) * (rnd() < 0.5 ? -1 : 1), rr(1.2, 2.6));
-      const nr = tr * 0.76;
-      tx += s * (tr - nr) * 0.6;
-      tr = nr;
-      y += 0.36;
     }
   }
-  // Kuppel mit Dachgarten
-  b.add('toon', white, U.dome, tx, y + 0.3, z, tr * 0.96, tr * 0.5, tr * 0.96);
-  for (let k = 0; k < 3; k++) bush(b, tx + rr(-0.4, 0.4) * tr, y + tr * 0.42 + rr(0, 0.3), z + rr(-0.4, 0.4) * tr, rr(0.7, 1.1), k);
 }
 
-function gardenTerrace(b: PB, x: number, z: number, w: number, d: number, h: number): void {
-  const s = Math.sign(x);
-  const fx = x - s * (w / 2 + 0.75);
-  let i = 0;
-  for (let y = 4.6; y < tier1(h) - 1.5; y += 4.8, i++) {
-    const len = d * 0.46;
-    const bz = z + (i % 2 ? 1 : -1) * d * 0.2;
-    b.add('toon', 0xf3e7cc, U.box, fx, y, bz, 1.6, 0.24, len); // Balkonplatte
-    b.add('toon', 0xd9c5a0, U.box, fx + s * 0.3, y - 0.3, bz, 0.9, 0.4, len * 0.8, 0, 0, -s * 0.5); // Konsole
-    b.add('glass', 0x9fe6ff, U.box, fx - s * 0.76, y + 0.6, bz, 0.06, 1.0, len); // Glasbrüstung
-    for (let k = 0; k < 3; k++) bush(b, fx - s * 0.3, y + 0.5, bz + (k - 1) * len * 0.3, rr(0.5, 0.7), k + i);
-    vine(b, fx - s * 0.8, y - 0.1, bz + rr(-len / 3, len / 3), rr(1.2, 2.6));
-    if (rnd() < 0.6) vine(b, fx - s * 0.8, y - 0.1, bz + rr(-len / 3, len / 3), rr(0.8, 1.8));
+/** Busch aus einer weichen Blattmasse. `k` wählt Form und Ton. */
+function bush(b: PB, x: number, y: number, z: number, r: number, k: number): void {
+  b.add('leaf', [G_LEAF, G_SHADE, mix(G_LEAF, G_SUN, 0.5)][k % 3], PUFFS[k % 2], x, y, z, r * 1.08, r * 0.8, r * 1.08, 0, rnd() * 6, 0);
+}
+/** Schlanke Säulen-Zypresse (mediterraner Akzent in Gärten). */
+function cypress(b: PB, x: number, z: number, h: number): void {
+  b.add('toon', BARK, U.cyl6, x, 0.3, z, 0.09, 0.6, 0.09);
+  b.add('leaf', mix(G_SHADE, 0x2f4f3c, 0.4), BLOBS[3], x, 0.5 + h * 0.5, z, h * 0.17, h * 0.56, h * 0.17, 0, rnd() * 6, 0);
+}
+/** Pflanzkübel mit Randstärke, Erde und Pflanze; steht auf dem Gehweg (y = 0.12). */
+function planter(b: PB, x: number, z: number, r: number, c: number, k: number): void {
+  const h = r * 1.5;
+  b.add('toon', c, U.pot, x, 0.12 + h / 2, z, r, h, r);
+  b.add('toon', mix(c, 0xffffff, 0.25), U.col, x, 0.12 + h, z, r * 1.08, 0.07, r * 1.08); // Rand
+  b.add('toon', 0x4f3f32, U.col, x, 0.12 + h + 0.03, z, r * 0.88, 0.03, r * 0.88); // Erde
+  bush(b, x, 0.12 + h + r * 0.7, z, r * 1.05, k);
+  if (k % 3 === 0) for (let i = 0; i < 3; i++) b.add('toon', [0xe8a0b4, 0xf2d98a, 0xf4f0e2][k % 2 ? 0 : 1 + (i % 2)], U.sphere, x + Math.cos(i * 2.1 + k) * r * 0.7, 0.12 + h + r * 1.25, z + Math.sin(i * 2.1 + k) * r * 0.7, 0.09);
+}
+/** Bank: Sitz- und Lehnenbohlen auf zwei Eisenfüßen, steht längs zur Straße. `face` = Blickrichtung in x. */
+function bench(b: PB, x: number, z: number, face: number): void {
+  b.add('toon', WOOD, U.box, x, 0.57, z, 0.46, 0.07, 1.7);
+  b.add('toon', WOOD, U.box, x - face * 0.24, 0.9, z, 0.06, 0.34, 1.7, 0, 0, face * 0.18);
+  for (const k of [-1, 1]) {
+    b.add('toon', IRON, U.box, x, 0.33, z + k * 0.7, 0.44, 0.42, 0.06);
+    b.add('toon', IRON, U.box, x - face * 0.25, 0.72, z + k * 0.7, 0.05, 0.75, 0.06, 0, 0, face * 0.18);
+  }
+}
+/** Laterne (eine Produktfamilie): Sockel, Mast, Ausleger mit Strebe, Leuchtenkörper mit Dach. `arms` 1 oder 2. */
+function lantern(b: PB, x: number, z: number, s: number, arms: number): void {
+  const h = arms === 2 ? 4.6 : 4.1;
+  b.add('toon', IRON, U.col, x, 0.32, z, 0.17, 0.4, 0.17);
+  b.add('toon', IRON, U.col, x, 0.56, z, 0.11, 0.1, 0.11);
+  b.add('toon', IRON, U.cyl, x, h / 2 + 0.3, z, 0.055, h - 0.3, 0.055);
+  b.add('toon', IRON, U.sphere, x, h + 0.2, z, 0.09);
+  for (let k = 0; k < arms; k++) {
+    const d = k === 0 ? -s : s; // erster Arm zur Fahrbahn
+    const len = k === 0 ? 0.95 : 0.7;
+    const y = h - (k === 0 ? 0.1 : 0.9);
+    b.add('toon', IRON, U.box, x + (d * len) / 2, y, z, len, 0.06, 0.06);
+    stick(b, IRON, U.cyl6, x, y - 0.5, z, x + d * len * 0.7, y - 0.03, z, 0.025);
+    const lx = x + d * len;
+    b.add('toon', IRON, U.cone4, lx, y - 0.02, z, 0.42, 0.2, 0.42); // Dach
+    b.add('glow', LAMP, U.box, lx, y - 0.3, z, 0.24, 0.34, 0.24); // Leuchtenkörper
+    b.add('toon', IRON, U.box, lx, y - 0.49, z, 0.3, 0.04, 0.3);
+    for (const cx of [-1, 1]) for (const cz of [-1, 1]) b.add('toon', IRON, U.box, lx + cx * 0.13, y - 0.3, z + cz * 0.13, 0.025, 0.36, 0.025);
+  }
+}
+/** Café-Gruppe vor einem Laden: Tisch, zwei Stühle, Tafel, Sonnenschirm. */
+function cafe(b: PB, x: number, z: number, s: number, c: number): void {
+  b.add('toon', IRON, U.cyl, x, 0.48, z, 0.04, 0.7, 0.04);
+  b.add('toon', TRIM, U.col, x, 0.85, z, 0.42, 0.05, 0.42);
+  for (const k of [-1, 1]) {
+    b.add('toon', WOOD, U.box, x, 0.56, z + k * 0.75, 0.4, 0.05, 0.4);
+    b.add('toon', WOOD, U.box, x, 0.86, z + k * 0.94, 0.4, 0.55, 0.05);
+    b.add('toon', IRON, U.box, x, 0.33, z + k * 0.75, 0.34, 0.42, 0.34);
+  }
+  b.add('toon', IRON, U.cyl, x + s * 0.05, 1.5, z, 0.03, 2.8, 0.03);
+  b.add('toon', c, U.cone, x + s * 0.05, 2.75, z, 1.25, 0.5, 1.25); // Schirm
+  b.add('toon', mix(c, 0x000000, 0.2), U.col, x + s * 0.05, 2.5, z, 1.25, 0.05, 1.25);
+  // Tafel (A-Aufsteller)
+  for (const k of [-1, 1]) b.add('toon', 0x2f3a3a, U.box, x - s * 0.9, 0.52, z + 1.5 + k * 0.12, 0.5, 0.82, 0.04, k * 0.22, 0, 0);
+}
+
+/** Fahrbahn-Ausstattung: Spurführung, Rinne, Bordstein, Gehweg mit Fugen, Laternen. */
+function buildRoad(b: PB, zi: number): void {
+  const Z = ZONES[zi];
+  const walk = [0xe2d3b4, 0xdad2bd, 0xd9cfb4][zi];
+  const ground = [0xd3c4a2, 0xcdc6b0, 0x86a35c][zi];
+  const zc = -L / 2;
+  const CURB_X = HALF_ROAD + 0.24;
+  for (const s of [-1, 1]) {
+    // Rinne: dunkler, glatter Streifen zwischen Asphalt und Bordstein, darin bündige Abläufe
+    b.add('toon', 0x2b3339, U.box, s * (HALF_ROAD + 0.04), 0.006, zc, 0.2, 0.012, L);
+    for (const dz of [-6.5, -21.5]) {
+      b.add('toon', 0x1d2428, U.box, s * (HALF_ROAD + 0.03), 0.014, dz, 0.17, 0.01, 0.62);
+      for (let k = -2; k <= 2; k++) b.add('toon', 0x59636a, U.box, s * (HALF_ROAD + 0.03), 0.02, dz + k * 0.12, 0.15, 0.006, 0.035);
+    }
+    // Bordstein: helle Steinblöcke mit Fugen und abgesetzter Oberkante
+    b.add('toon', 0xcfc5b2, U.box, s * CURB_X, 0.075, zc, 0.24, 0.15, L);
+    b.add('toon', 0xe3dac8, U.box, s * (CURB_X + 0.03), 0.158, zc, 0.18, 0.016, L);
+    for (let k = 0; k < 15; k++) b.add('toon', 0xa89e8a, U.box, s * CURB_X, 0.0755, -(k + 0.5) * (L / 15), 0.243, 0.1515, 0.018); // Fugen, bündig
+    // Gehweg: Platten mit Querfugen, dunkleres Band für Bäume und Möbel
+    b.add('toon', walk, U.box, s * (CURB_X + 0.12 + 2.3), 0.06, zc, 4.6, 0.12, L);
+    b.add('toon', mix(walk, 0x8c7f6a, 0.22), U.box, s * (CURB_X + 0.12 + 0.95), 0.123, zc, 1.5, 0.006, L);
+    for (let k = 0; k < 15; k++) b.add('toon', mix(walk, 0x6f6454, 0.3), U.box, s * (CURB_X + 0.12 + 2.3), 0.124, -(k + 0.5) * (L / 15), 4.6, 0.006, 0.03);
+    b.add('toon', mix(walk, 0x6f6454, 0.3), U.box, s * (CURB_X + 0.12 + 1.72), 0.124, zc, 0.03, 0.006, L);
+    b.add('toon', ground, U.plane, s * (HALF_ROAD + 4.9 + 30), -0.02, zc, 60, 1, L); // Gelände dahinter
+  }
+  // Spurführung: zwei schmale Energie-Einlagen als innere Trenner (in dunkler Nut), kleine Bernstein-Einsätze
+  // im Takt; die Außenkanten sind matte helle Randlinien -> klar von den Trennern unterscheidbar.
+  const cyan = Z.accent[0];
+  const amber = Z.accent[1];
+  for (const s of [-1, 1]) {
+    const x = (s * CFG.LANE_W) / 2;
+    b.add('toon', 0x1e262c, U.box, x, 0.004, zc, 0.17, 0.008, L); // Nut / Einfassung
+    b.add('glow', mix(cyan, 0x2a3a40, 0.3), U.box, x, 0.01, zc, 0.055, 0.008, L);
+    b.add('neon', mix(cyan, 0x000000, 0.45), U.strip, x, 0.016, zc, 0.2, 1, L); // kleiner lokaler Schein
+    for (let i = 0; i < 5; i++) b.add('glow', amber, U.box, x, 0.013, -(i + 0.5) * (L / 5), 0.09, 0.008, 0.55);
+    b.add('toon', 0xd9d4c4, U.box, s * EDGE_X, 0.006, zc, 0.09, 0.008, L);
+  }
+  // Laternen: je Seite eine, versetzt; Variante wechselt mit der Zone
+  for (const s of [-1, 1]) lantern(b, s * (HALF_ROAD + 0.95), s < 0 ? -L * 0.25 : -L * 0.75, s, zi === 1 ? 2 : 1);
+}
+
+// ---- Häuser: Baukasten aus Erdgeschoss, Obergeschossen, Dachabschluss ----
+// Haus-Koordinaten: u = entlang der Straße (0 = vordere Hauskante, Richtung -z), y = Höhe,
+// o = Abstand VOR der Fassadenebene (negativ = im Haus). Fenster sind echte Öffnungen in einer
+// 26 cm starken Wand; das Glas sitzt hinten in der Laibung.
+type Ground = 'shop' | 'arcade' | 'door' | 'public';
+type Roof = 'flat' | 'hip' | 'mansard' | 'terrace';
+interface HouseSpec {
+  w: number;
+  floors: number;
+  wall: number;
+  trim: number;
+  base: number;
+  roof: Roof;
+  roofC: number;
+  ground: Ground;
+  /** Farbe der Fensterläden, -1 = keine */
+  shutter: number;
+  /** Anteil der Fenster mit Balkon (0..1) */
+  balcony: number;
+  awning: number;
+  /** Fensterbreite */
+  ww: number;
+}
+const GF = 3.7; // Höhe Erdgeschoss
+const FH = 3.1; // Geschosshöhe
+const WD = 0.26; // Wandstärke / Laibungstiefe
+const HD = 8; // Haustiefe
+let hS = 1; // Straßenseite des aktuellen Hauses (+1 rechts)
+let hF = 0; // Abstand der Fassadenebene von der Straßenmitte
+let hZ = 0; // z der vorderen Hauskante
+
+/** Quader in Haus-Koordinaten. */
+function fb(b: PB, c: number, u0: number, u1: number, y0: number, y1: number, o0: number, o1: number, kind: 'toon' | 'glow' = 'toon'): void {
+  b.add(kind, c, U.box, hS * (hF - (o0 + o1) / 2), (y0 + y1) / 2, hZ - (u0 + u1) / 2, Math.abs(o1 - o0), y1 - y0, u1 - u0);
+}
+
+/** Balkon: Bodenplatte auf zwei Konsolen, durchgehendes Geländer mit Stäben, gelegentlich ein Blumenkasten. */
+function balcony(b: PB, sp: HouseSpec, c: number, hw: number, y: number): void {
+  const u0 = c - hw - 0.28;
+  const u1 = c + hw + 0.28;
+  fb(b, sp.trim, u0, u1, y + 0.18, y + 0.3, 0, 0.62);
+  for (const k of [-1, 1]) fb(b, sp.trim, c + k * (hw + 0.05) - 0.06, c + k * (hw + 0.05) + 0.06, y - 0.08, y + 0.18, 0, 0.4); // Konsole
+  fb(b, IRON, u0, u1, y + 1.22, y + 1.28, 0.56, 0.62); // Handlauf
+  for (const k of [u0, u1 - 0.05]) fb(b, IRON, k, k + 0.05, y + 1.22, y + 1.28, 0, 0.62);
+  const n = Math.round((u1 - u0) / 0.24);
+  for (let i = 0; i <= n; i++) {
+    const uu = u0 + ((u1 - u0 - 0.03) * i) / n;
+    fb(b, IRON, uu, uu + 0.03, y + 0.3, y + 1.22, 0.57, 0.6);
+  }
+  if (rnd() < 0.45) {
+    fb(b, TERRA, u0 + 0.15, u1 - 0.15, y + 0.95, y + 1.2, 0.62, 0.86); // Blumenkasten außen am Geländer
+    const fl = pick([0xe8a0b4, 0xf2d98a, 0xd6583f]);
+    for (let i = 0; i < 3; i++) {
+      const uu = u0 + 0.4 + i * ((u1 - u0 - 0.8) / 2);
+      bush(b, hS * (hF - 0.74), y + 1.3, hZ - uu, 0.24, i);
+      b.add('toon', fl, U.sphere, hS * (hF - 0.8), y + 1.46, hZ - uu - 0.12, 0.08);
+    }
   }
 }
 
-/** Geschwungene Sci-Fi-Skybridge hoch über der Strecke: Bogen-Deck, Glas-Geländer, Lichtband, Ranken (unten ≥ 6.5 m). */
-function skybridge(b: PB, z: number, y0: number, deck: number, accent: number): void {
-  const half = 13.5;
-  const rise = 1.6;
-  const n = 12;
+/**
+ * Eine Geschoss-Reihe mit echten Fensteröffnungen. `sill`/`head` = Unter- und Oberkante der Fenster über y0,
+ * `door` = Index der Achse mit Haustür (-1 = keine).
+ */
+function floorRow(b: PB, sp: HouseSpec, y0: number, fh: number, sill: number, head: number, balc: number, door = -1): void {
+  const w = sp.w;
+  const n = Math.max(2, Math.round(w / 2.5));
+  const pitch = w / n;
+  const ww = Math.min(sp.ww, pitch - 0.9);
+  fb(b, sp.wall, 0, w, y0 + head, y0 + fh, -WD, 0); // Sturzband
+  let prev = 0;
+  for (let k = 0; k < n; k++) {
+    const c = (k + 0.5) * pitch;
+    const isDoor = k === door;
+    const hasB = !isDoor && balc > 0 && rnd() < balc;
+    const low = isDoor ? 0 : hasB ? 0.3 : sill;
+    const hw = isDoor ? 0.6 : ww / 2;
+    fb(b, sp.wall, prev, c - hw, y0, y0 + head, -WD, 0); // Pfeiler
+    if (low > 0) fb(b, sp.wall, c - hw, c + hw, y0, y0 + low, -WD, 0); // Brüstung
+    prev = c + hw;
+    if (isDoor) {
+      const dc = pick([0x5a3a2a, PETROL, 0x7a3b30, 0x44584a]);
+      fb(b, dc, c - 0.52, c + 0.52, y0 + 0.14, y0 + 2.45, -WD + 0.04, -WD + 0.1); // Türblatt
+      fb(b, mix(dc, 0x000000, 0.25), c - 0.02, c + 0.02, y0 + 0.14, y0 + 2.45, -WD + 0.1, -WD + 0.12);
+      fb(b, 0xd9aa52, c + 0.12, c + 0.17, y0 + 1.1, y0 + 1.3, -WD + 0.1, -WD + 0.15); // Griff
+      fb(b, GLASS[0], c - 0.52, c + 0.52, y0 + 2.5, y0 + head, -WD + 0.04, -WD + 0.08); // Oberlicht
+      for (const k2 of [-1, 1]) fb(b, sp.trim, c + k2 * 0.66 - 0.07, c + k2 * 0.66 + 0.07, y0, y0 + head + 0.14, 0, 0.07); // Rahmen
+      fb(b, sp.trim, c - 0.8, c + 0.8, y0 + head, y0 + head + 0.16, 0, 0.1);
+      fb(b, sp.base, c - 0.85, c + 0.85, 0.1, 0.24, -WD, 0.36); // Stufe auf Gehweghöhe
+      if (rnd() < 0.6) {
+        // Vordach auf zwei Streben
+        fb(b, sp.trim, c - 0.9, c + 0.9, y0 + head + 0.3, y0 + head + 0.38, 0, 0.7);
+        for (const k2 of [-1, 1]) stick(b, IRON, U.cyl6, hS * hF, y0 + head - 0.1, hZ - (c + k2 * 0.8), hS * (hF - 0.6), y0 + head + 0.3, hZ - (c + k2 * 0.8), 0.025);
+      }
+      fb(b, IRON, c + 0.92, c + 1.02, y0 + 2.0, y0 + 2.1, 0, 0.16); // Wandleuchte
+      fb(b, LAMP, c + 0.9, c + 1.04, y0 + 1.78, y0 + 2.0, 0.08, 0.22, 'glow');
+      continue;
+    }
+    fb(b, pick(GLASS), c - hw, c + hw, y0 + low, y0 + head, -WD - 0.04, -WD + 0.03); // Glas hinten in der Laibung
+    fb(b, sp.trim, c - 0.03, c + 0.03, y0 + low, y0 + head, -WD + 0.03, -WD + 0.07); // Mittelsprosse
+    fb(b, sp.trim, c - hw, c + hw, y0 + head - 0.5, y0 + head - 0.45, -WD + 0.03, -WD + 0.07); // Kämpfer
+    if (rnd() < 0.3) fb(b, CURTAIN, c - hw, c - hw + (rnd() < 0.5 ? 0.3 : ww * 0.5 - 0.04), y0 + low, y0 + head, -WD + 0.03, -WD + 0.05); // Vorhang
+    if (hasB) balcony(b, sp, c, hw, y0);
+    else fb(b, sp.trim, c - hw - 0.1, c + hw + 0.1, y0 + low - 0.1, y0 + low, -0.06, 0.1); // Fensterbank
+    if (sp.shutter >= 0) {
+      // Fensterläden; einzelne stehen halb offen (Lebensspur)
+      for (const k2 of [-1, 1]) {
+        const ajar = rnd() < 0.18;
+        const su = c + k2 * (hw + 0.2);
+        if (ajar) b.add('toon', sp.shutter, U.box, hS * (hF - 0.16), y0 + (low + head) / 2, hZ - (c + k2 * (hw + 0.1)), 0.34, head - low, 0.04, 0, hS * k2 * 0.5, 0);
+        else fb(b, sp.shutter, su - 0.18, su + 0.18, y0 + low, y0 + head, 0, 0.045);
+      }
+    } else fb(b, sp.trim, c - hw - 0.06, c + hw + 0.06, y0 + head, y0 + head + 0.12, 0, 0.05); // Sturz-Profil
+  }
+  fb(b, sp.wall, prev, w, y0, y0 + head, -WD, 0);
+}
+
+/** Markise: geneigte, gestreifte Stoffbahn mit Volant auf zwei Armen. */
+function awning(b: PB, c: number, u0: number, u1: number, y: number): void {
+  const n = Math.max(3, Math.round((u1 - u0) / 0.6));
+  const sw = (u1 - u0) / n;
+  for (let i = 0; i < n; i++) {
+    const col = i % 2 ? 0xf3e8d2 : c;
+    b.add('toon', col, U.box, hS * (hF - 0.72), y - 0.26, hZ - (u0 + (i + 0.5) * sw), 1.5, 0.05, sw, 0, 0, hS * 0.36);
+    fb(b, col, u0 + i * sw, u0 + (i + 1) * sw, y - 0.72, y - 0.5, 1.4, 1.44); // Volant
+  }
+  for (const uu of [u0 + 0.1, u1 - 0.1]) stick(b, IRON, U.cyl6, hS * hF, y - 0.6, hZ - uu, hS * (hF - 1.38), y - 0.52, hZ - uu, 0.022);
+}
+
+/** Erdgeschoss je nach Typ. Liefert nichts; baut zwischen y = 0 und GF. */
+function groundFloor(b: PB, sp: HouseSpec): void {
+  const w = sp.w;
+  const top = GF - 0.2;
+  if (sp.ground === 'door') {
+    const n = Math.max(2, Math.round(w / 2.5));
+    const door = Math.floor(rnd() * n);
+    floorRow(b, sp, 0, GF, 1.25, 2.95, 0, door);
+    const pitch = w / n;
+    const dc = (door + 0.5) * pitch;
+    fb(b, sp.base, 0, dc - 0.86, 0, 0.62, 0, 0.06); // Sockel links/rechts der Tür
+    fb(b, sp.base, dc + 0.86, w, 0, 0.62, 0, 0.06);
+    return;
+  }
+  if (sp.ground === 'shop') {
+    // Laden: Pfeiler, zurückgesetzte Auslage auf niedrigem Sockel, Tür im Rahmen, Schildfläche, Markise
+    fb(b, sp.base, 0, 0.5, 0, top, -0.7, 0.05);
+    fb(b, sp.base, w - 0.5, w, 0, top, -0.7, 0.05);
+    const signC = pick([PETROL, 0x7a3b30, 0x4a5a48, 0x2f4750]);
+    fb(b, signC, 0, w, top - 0.75, top, -0.7, 0.04); // Schildband
+    fb(b, 0xf0e2c0, w * 0.5 - Math.min(1.1, w * 0.2), w * 0.5 + Math.min(1.1, w * 0.2), top - 0.5, top - 0.25, 0.04, 0.07); // Schriftfeld (Symbol statt Text)
+    for (const k of [-1, 1]) fb(b, 0xd9aa52, w * 0.5 + k * (Math.min(1.1, w * 0.2) + 0.2) - 0.06, w * 0.5 + k * (Math.min(1.1, w * 0.2) + 0.2) + 0.06, top - 0.44, top - 0.32, 0.04, 0.07);
+    const du = rnd() < 0.5 ? 0.5 : w - 1.7; // Tür links oder rechts
+    const g0 = du === 0.5 ? 1.8 : 0.5;
+    const g1 = du === 0.5 ? w - 0.5 : w - 1.8;
+    fb(b, sp.base, g0, g1, 0, 0.62, -0.62, -0.46); // Auslagen-Sockel
+    fb(b, 0x4d5a52, g0, g1, 0.62, top - 0.75, -0.64, -0.58); // Schaufenster
+    fb(b, 0x6a5a40, g0 + 0.15, g1 - 0.15, 0.62, 1.0, -0.58, -0.5); // Auslage: Podest
+    for (let i = 0; i < 3; i++) {
+      const uu = g0 + 0.5 + ((g1 - g0 - 1) * i) / 2;
+      fb(b, pick([0xd9aa52, TERRA, 0xe9dfc9, PETROL]), uu - 0.18, uu + 0.18, 1.0, 1.3 + rr(0, 0.35), -0.57, -0.5); // Ware
+    }
+    fb(b, sp.trim, g0 - 0.06, g0, 0.62, top - 0.75, -0.6, -0.5);
+    fb(b, sp.trim, g1, g1 + 0.06, 0.62, top - 0.75, -0.6, -0.5);
+    fb(b, sp.trim, (g0 + g1) / 2 - 0.03, (g0 + g1) / 2 + 0.03, 0.62, top - 0.75, -0.6, -0.54);
+    const dc = pick([0x5a3a2a, PETROL, 0x44584a]);
+    fb(b, dc, du, du + 1.2, 0.14, 2.5, -0.64, -0.56); // Ladentür
+    fb(b, 0x5e6e68, du + 0.16, du + 1.04, 1.1, 2.3, -0.56, -0.54); // Türglas
+    fb(b, GLASS[1], du, du + 1.2, 2.5, top - 0.75, -0.64, -0.6);
+    fb(b, sp.base, du - 0.1, du + 1.3, 0.1, 0.2, -0.7, 0.2); // Schwelle
+    awning(b, sp.awning, 0.4, w - 0.4, top - 0.7);
+    return;
+  }
+  if (sp.ground === 'arcade') {
+    // Arkade: tragende Pfeiler mit sichtbarer Bogenstärke, dunkler Durchgang, Rückwand mit Tür und Fenster
+    const n = Math.max(2, Math.round(w / 2.9));
+    const pitch = w / n;
+    for (let k = 0; k < n; k++) {
+      b.add('toon', sp.wall, U.arch, hS * (hF + 0.2), 0, hZ - (k + 0.5) * pitch, 0.5, top, pitch);
+      fb(b, sp.base, k * pitch, k * pitch + pitch * 0.14, 0, 0.5, -0.47, 0.08); // Pfeilerfuß links
+      fb(b, sp.base, (k + 1) * pitch - pitch * 0.14, (k + 1) * pitch, 0, 0.5, -0.47, 0.08); // Pfeilerfuß rechts
+      fb(b, sp.trim, k * pitch, k * pitch + pitch * 0.14, top * 0.54, top * 0.58, -0.47, 0.08); // Kämpfer
+      fb(b, sp.trim, (k + 1) * pitch - pitch * 0.14, (k + 1) * pitch, top * 0.54, top * 0.58, -0.47, 0.08);
+      const c = (k + 0.5) * pitch;
+      if (k % 2 === 0) {
+        fb(b, pick([0x5a3a2a, PETROL]), c - 0.5, c + 0.5, 0.12, 2.4, -2.2, -2.12); // Tür in der Rückwand
+        fb(b, TRIM, c - 0.62, c + 0.62, 2.4, 2.52, -2.2, -2.1);
+      } else {
+        fb(b, GLASS[3], c - 0.7, c + 0.7, 1.0, 2.5, -2.2, -2.14);
+        fb(b, TRIM, c - 0.8, c + 0.8, 0.9, 1.0, -2.2, -2.06);
+      }
+    }
+    fb(b, mix(sp.wall, 0x5a4a3a, 0.35), 0, w, 0, top, -2.3, -2.2); // Rückwand im Schatten
+    return;
+  }
+  // Öffentliches Haus: Freitreppe, Säulen, Gebälk mit Giebel, großes Portal
+  fb(b, sp.base, 0, w, 0, top, -1.0, -0.8);
+  for (let i = 0; i < 3; i++) fb(b, sp.base, w * 0.18 - i * 0.2, w * 0.82 + i * 0.2, 0.1, 0.5 - i * 0.13, -0.8, 0.3 + i * 0.3);
+  const nc = 4;
+  for (let i = 0; i < nc; i++) {
+    const uu = w * 0.22 + ((w * 0.56) * i) / (nc - 1);
+    b.add('toon', sp.trim, U.col, hS * (hF - 0.05), 0.5 + (top - 0.9) / 2, hZ - uu, 0.24, top - 0.9, 0.24);
+    fb(b, sp.trim, uu - 0.32, uu + 0.32, 0.5, 0.66, -0.28, 0.38);
+    fb(b, sp.trim, uu - 0.32, uu + 0.32, top - 0.52, top - 0.4, -0.28, 0.38);
+  }
+  fb(b, sp.trim, w * 0.14, w * 0.86, top - 0.4, top + 0.15, -0.8, 0.42); // Gebälk
+  b.add('toon', sp.trim, U.prism, hS * (hF - 0.1), top + 0.15, hZ - w * 0.5, 0.9, 1.25, w * 0.72, 0, Math.PI / 2, 0);
+  b.add('toon', sp.wall, U.prism, hS * (hF - 0.3), top + 0.24, hZ - w * 0.5, 0.6, 0.9, w * 0.56, 0, Math.PI / 2, 0);
+  fb(b, 0x4a3324, w * 0.5 - 0.9, w * 0.5 + 0.9, 0.5, 3.0, -0.8, -0.72); // Portal
+  fb(b, 0xd9aa52, w * 0.5 - 0.03, w * 0.5 + 0.03, 0.5, 3.0, -0.72, -0.7);
+  for (const k of [-1, 1]) fb(b, GLASS[2], w * 0.5 + k * w * 0.3 - 0.5, w * 0.5 + k * w * 0.3 + 0.5, 1.2, 2.9, -0.8, -0.74);
+  fb(b, sp.wall, 0, w * 0.14, 0, top, -0.8, 0);
+  fb(b, sp.wall, w * 0.86, w, 0, top, -0.8, 0);
+}
+
+/** Ganzes Haus an (Seite s, Fassadenabstand F, vordere Kante z0). */
+function house(b: PB, s: number, F: number, z0: number, sp: HouseSpec): void {
+  hS = s;
+  hF = F;
+  hZ = z0;
+  const w = sp.w;
+  const terr = sp.roof === 'terrace' && sp.floors > 2;
+  const nf = terr ? sp.floors - 1 : sp.floors;
+  const H = GF + nf * FH;
+  const gd = sp.ground === 'shop' ? 0.7 : sp.ground === 'arcade' ? 2.3 : sp.ground === 'public' ? 1.0 : WD;
+  fb(b, sp.wall, 0, w, 0, GF, -HD, -gd); // Baukörper Erdgeschoss
+  fb(b, sp.wall, 0, w, GF, H, -HD, -WD); // Baukörper Obergeschosse
+  groundFloor(b, sp);
+  fb(b, sp.trim, -0.04, w + 0.04, GF - 0.2, GF + 0.04, -WD, 0.14); // Gurtgesims über dem Erdgeschoss
+  for (let i = 0; i < nf; i++) floorRow(b, sp, GF + i * FH, FH, i === 0 ? 0.9 : 0.95, 2.55, i === 0 ? sp.balcony : sp.balcony * 0.5);
+  // Fallrohr an der Hauskante: folgt der Fassade bis zum Boden
+  b.add('toon', 0x7d8a88, U.cyl, s * (F - 0.07), H / 2 + 0.1, z0 - 0.12, 0.055, H, 0.055);
+  // Dachabschluss
+  fb(b, sp.trim, -0.08, w + 0.08, H - 0.12, H + 0.22, -WD - 0.1, 0.3); // Hauptgesims
+  const xm = s * (F + HD / 2);
+  const zm = z0 - w / 2;
+  if (sp.roof === 'hip') {
+    const rh = rr(2.0, 2.7);
+    b.add('toon', sp.roofC, U.prism, xm, H + 0.22, zm, HD + 0.7, rh, w + 0.24);
+    b.add('toon', mix(sp.roofC, 0x000000, 0.25), U.box, xm, H + 0.22 + rh, zm, 0.22, 0.12, w + 0.3); // First
+    if (rnd() < 0.7) {
+      const cu = rr(0.2, 0.8) * w;
+      fb(b, mix(sp.wall, STONE, 0.4), cu - 0.3, cu + 0.3, H + 0.6, H + rh + 0.5, -HD * 0.5 - 0.4, -HD * 0.5 + 0.3); // Schornstein
+      fb(b, sp.trim, cu - 0.36, cu + 0.36, H + rh + 0.5, H + rh + 0.6, -HD * 0.5 - 0.46, -HD * 0.5 + 0.36);
+    }
+  } else if (sp.roof === 'mansard') {
+    b.add('toon', sp.roofC, U.frustum, xm, H + 0.22 + 1.15, zm, HD + 0.3, 2.3, w + 0.16);
+    b.add('toon', mix(sp.roofC, 0xffffff, 0.3), U.box, xm, H + 2.56, zm, (HD + 0.3) * 0.67, 0.1, (w + 0.16) * 0.67); // Dachkante oben
+    const n = Math.max(1, Math.round(w / 3.2));
+    for (let k = 0; k < n; k++) {
+      const c = ((k + 0.5) * w) / n;
+      fb(b, sp.trim, c - 0.55, c + 0.55, H + 0.4, H + 1.75, -1.5, -0.3); // Gaube
+      fb(b, GLASS[k % 5], c - 0.38, c + 0.38, H + 0.62, H + 1.5, -0.3, -0.27);
+      b.add('toon', sp.roofC, U.prism, s * (F + 0.9), H + 1.75, z0 - c, 1.5, 0.42, 1.3, 0, Math.PI / 2, 0);
+    }
+  } else {
+    // Flachdach mit Attika; Terrassenhaus: oberstes Geschoss springt zurück
+    fb(b, sp.wall, 0, w, H + 0.22, H + 0.75, -0.5, -0.1);
+    fb(b, sp.trim, -0.04, w + 0.04, H + 0.75, H + 0.85, -0.56, -0.04);
+    if (terr) {
+      fb(b, sp.wall, 0.4, w - 0.4, H, H + FH, -HD, -2.2);
+      fb(b, sp.trim, 0.3, w - 0.3, H + FH, H + FH + 0.22, -HD - 0.1, -1.9); // Dachkante
+      const n = Math.max(2, Math.round(w / 2.6));
+      for (let k = 0; k < n; k++) {
+        const c = 0.4 + ((k + 0.5) * (w - 0.8)) / n;
+        fb(b, GLASS[k % 5], c - 0.6, c + 0.6, H + 0.35, H + 2.5, -2.2, -2.16);
+        fb(b, sp.trim, c - 0.68, c + 0.68, H + 2.5, H + 2.62, -2.2, -2.12);
+      }
+      fb(b, IRON, 0.1, w - 0.1, H + 1.6, H + 1.66, -0.34, -0.28); // Geländer über der Attika
+      for (let k = 0; k <= 4; k++) fb(b, IRON, 0.1 + ((w - 0.25) * k) / 4, 0.15 + ((w - 0.25) * k) / 4, H + 0.85, H + 1.6, -0.34, -0.28);
+      for (let k = 0; k < 2; k++) {
+        const uu = rr(0.8, w - 0.8);
+        fb(b, TERRA, uu - 0.4, uu + 0.4, H + 0.05, H + 0.55, -1.5, -0.8); // Pflanzkübel auf der Terrasse
+        bush(b, s * (F + 1.15), H + 0.95, z0 - uu, 0.6, k);
+      }
+    } else if (rnd() < 0.6) {
+      for (let k = 0; k < 3; k++) bush(b, s * (F + rr(1.2, 3)), H + 0.7, z0 - rr(0.8, w - 0.8), rr(0.6, 1.0), k); // Dachgarten
+    }
+  }
+}
+
+/** Runder Eckbau an der vorderen Hauskante: gerundete Fensterbänder, Metallabschluss mit Kuppel, Eingang über Eck. */
+function turret(b: PB, s: number, F: number, z0: number, floors: number, wall: number, roofC: number): void {
+  const R = 2.5;
+  const cx = s * (F + R - 0.75);
+  const cz = z0 - R + 0.7;
+  const H = GF + floors * FH;
+  b.add('toon', mix(wall, STONE, 0.5), U.round, cx, GF / 2, cz, R, GF, R); // Sockelgeschoss
+  b.add('toon', GLASS[1], U.round, cx, GF + (H - GF) / 2, cz, R - 0.24, H - GF, R - 0.24); // Glas hinter den Pfeilern
+  b.add('toon', TRIM, U.round, cx, GF - 0.08, cz, R + 0.12, 0.24, R + 0.12);
+  const M = 9;
+  for (let i = 0; i < floors; i++) {
+    const y0 = GF + i * FH;
+    b.add('toon', wall, U.round, cx, y0 + 0.45, cz, R, 0.9, R); // Brüstungsband
+    b.add('toon', wall, U.round, cx, y0 + 2.55 + (FH - 2.55) / 2, cz, R, FH - 2.55, R); // Sturzband
+    b.add('toon', TRIM, U.round, cx, y0 + 0.93, cz, R + 0.07, 0.08, R + 0.07); // umlaufende Fensterbank
+    for (let k = 0; k < M; k++) {
+      const th = -0.62 * Math.PI + (k / (M - 1)) * 1.6 * Math.PI;
+      const dx = -s * Math.cos(th);
+      const dz = Math.sin(th);
+      b.add('toon', wall, U.box, cx + dx * (R - 0.13), y0 + 1.72, cz + dz * (R - 0.13), 0.27, 1.66, 0.5, 0, Math.atan2(-dz, dx), 0);
+    }
+  }
+  // Eingang über Eck: zurückgesetzte Tür im Rahmen, kleines rundes Vordach
+  const th = Math.PI * 0.27;
+  const dx = -s * Math.cos(th);
+  const dz = Math.sin(th);
+  const ry = Math.atan2(-dz, dx);
+  b.add('toon', 0x33291f, U.box, cx + dx * (R - 0.1), 1.4, cz + dz * (R - 0.1), 0.3, 2.6, 1.5, 0, ry, 0);
+  b.add('toon', PETROL, U.box, cx + dx * (R - 0.02), 1.3, cz + dz * (R - 0.02), 0.08, 2.4, 1.2, 0, ry, 0);
+  b.add('toon', TRIM, U.box, cx + dx * (R + 0.04), 2.78, cz + dz * (R + 0.04), 0.34, 0.16, 1.8, 0, ry, 0);
+  b.add('toon', roofC, U.box, cx + dx * (R + 0.45), 2.95, cz + dz * (R + 0.45), 1.1, 0.08, 2.0, 0, ry, 0);
+  // Metallabschluss: Gesimsring, Kuppel, Spitze
+  b.add('toon', TRIM, U.round, cx, H + 0.12, cz, R + 0.3, 0.34, R + 0.3);
+  b.add('toon', roofC, U.round, cx, H + 0.5, cz, R + 0.06, 0.5, R + 0.06);
+  b.add('toon', roofC, U.dome, cx, H + 0.75, cz, R + 0.06, R * 0.72, R + 0.06);
+  b.add('toon', mix(roofC, 0xffffff, 0.3), U.col, cx, H + 0.75 + R * 0.72, cz, 0.3, 0.25, 0.3);
+  b.add('toon', 0xc9a050, U.cyl6, cx, H + 0.75 + R * 0.72 + 0.7, cz, 0.05, 1.2, 0.05);
+  b.add('toon', 0xc9a050, U.sphere, cx, H + 0.75 + R * 0.72 + 0.35, cz, 0.16);
+}
+
+/** Kleiner Vorplatz zwischen zwei Häusern (offener Seitenraum): Pflaster, Baum, Bank, optional Brunnen. */
+function plaza(b: PB, s: number, F: number, z0: number, w: number, fountain: boolean): void {
+  hS = s;
+  hF = F;
+  hZ = z0;
+  fb(b, 0xdccfb2, 0, w, 0, 0.12, -HD - 4, 0.4);
+  fb(b, STONE, 0, w, 0.12, 0.9, -HD - 4.3, -HD - 4); // niedrige Mauer als Abschluss
+  fb(b, TRIM, -0.05, w + 0.05, 0.9, 1.0, -HD - 4.36, -HD - 3.94);
+  for (let k = 0; k < 3; k++) cypress(b, s * (F + HD + 3.3), z0 - (k + 0.5) * (w / 3), rr(4.5, 6.5));
+  if (fountain) {
+    const x = s * (F + 4.2);
+    const z = z0 - w / 2;
+    b.add('toon', STONE, U.round, x, 0.37, z, 1.7, 0.5, 1.7);
+    b.add('toon', TRIM, U.round, x, 0.64, z, 1.8, 0.08, 1.8);
+    b.add('toon', 0x6fbfc0, U.round, x, 0.66, z, 1.5, 0.06, 1.5); // Wasser
+    b.add('toon', STONE, U.col, x, 1.1, z, 0.22, 1.0, 0.22);
+    b.add('toon', TRIM, U.pot, x, 1.7, z, 0.7, 0.26, 0.7);
+    b.add('toon', 0x6fbfc0, U.col, x, 1.83, z, 0.6, 0.04, 0.6);
+    bench(b, s * (F + 1.2), z, -s);
+  } else {
+    tree(b, s * (F + 3.6), z0 - w / 2, rr(1.25, 1.5), 0, true);
+    bench(b, s * (F + 1.3), z0 - w / 2, -s);
+  }
+  planter(b, s * (F + 0.6), z0 - 0.7, 0.42, TERRA, 0);
+  planter(b, s * (F + 0.6), z0 - w + 0.7, 0.42, TERRA, 3);
+}
+
+/**
+ * Fußgängerbrücke zwischen zwei Treppentürmen: flacher Bogen mit sichtbarer Stärke und Randträgern,
+ * schlanke Doppelstützen hinter dem Bordstein (außerhalb der Laufspuren), durchgehender Handlauf, gefasstes Glas.
+ * `green`: Holzdeck mit Pflanztrögen statt Glas.
+ */
+function skybridge(b: PB, z: number, y0: number, deck: number, accent: number, green: boolean): void {
+  const half = 9.2;
+  const rise = 0.9;
+  const n = 10;
   const seg = (2 * half) / n;
-  const rib = mix(deck, 0x3a3f55, 0.3); // Tragstruktur etwas dunkler als das Deck
+  const rib = mix(deck, 0x3a3f55, 0.35);
   for (let i = 0; i < n; i++) {
     const xm = -half + (i + 0.5) * seg;
     const ym = y0 + rise * (1 - (xm / half) * (xm / half));
     const ang = Math.atan((-2 * rise * xm) / (half * half));
     const len = seg / Math.cos(ang) + 0.06;
-    b.add('toon', deck, U.box, xm, ym, z, len, 0.34, 3.2, 0, 0, ang);
-    b.add('glow', accent, U.box, xm, ym - 0.19, z, len, 0.04, 0.16, 0, 0, ang); // schmale Lichtfuge unten
+    b.add('toon', deck, U.box, xm, ym, z, len, 0.3, 2.6, 0, 0, ang);
+    b.add('toon', mix(deck, 0x000000, 0.3), U.box, xm, ym - 0.2, z, len, 0.12, 1.6, 0, 0, ang); // Unterseite mit Stärke
     for (const k of [-1, 1]) {
-      b.add('toon', rib, U.box, xm, ym - 0.26, z + k * 1.42, len, 0.3, 0.26, 0, 0, ang); // Randträger: trägt das Deck sichtbar
-      b.add('glass', 0x8fd9d4, U.box, xm, ym + 0.72, z + k * 1.52, len, 1.1, 0.05, 0, 0, ang);
-      b.add('toon', deck, U.box, xm, ym + 1.32, z + k * 1.52, len, 0.1, 0.14, 0, 0, ang); // Handlauf
-      b.add('toon', rib, U.box, xm - (seg / 2) * Math.cos(ang), ym + 0.72 - (seg / 2) * Math.sin(ang), z + k * 1.52, 0.07, 1.2, 0.09); // Geländerpfosten
+      b.add('toon', rib, U.box, xm, ym - 0.2, z + k * 1.2, len, 0.42, 0.22, 0, 0, ang); // Randträger
+      if (green) {
+        b.add('toon', WOOD, U.box, xm, ym + 0.55, z + k * 1.22, len, 0.8, 0.07, 0, 0, ang);
+        if (i % 2 === 0) bush(b, xm, ym + 1.0, z + k * 1.1, 0.5, i);
+      } else b.add('glass', 0x9fd6d2, U.box, xm, ym + 0.62, z + k * 1.24, len - 0.08, 0.86, 0.04, 0, 0, ang);
+      b.add('toon', rib, U.box, xm, ym + 1.1, z + k * 1.24, len, 0.08, 0.1, 0, 0, ang); // Handlauf
+      b.add('toon', rib, U.box, xm - (seg / 2) * Math.cos(ang), ym + 0.62 - (seg / 2) * Math.sin(ang), z + k * 1.24, 0.06, 1.0, 0.07); // Pfosten
     }
-    if (i % 2 === 0 && Math.abs(xm) > 1) vine(b, xm, ym - 0.2, z + rr(-1.3, 1.3), rr(1.0, 2.6));
-    if (i % 3 === 1) bush(b, xm, ym + 0.5, z - 1.2, 0.5, i);
+    if (green && i % 3 === 1) vine(b, xm, ym - 0.3, z + rr(-1, 1), rr(0.8, 1.8));
   }
+  b.add('glow', mix(accent, 0x2a3a40, 0.3), U.box, 0, y0 + rise - 0.27, z, half * 1.2, 0.03, 0.1); // schmale Lichtfuge in der Mitte
   for (const s of [-1, 1]) {
-    b.add('toon', deck, U.col, s * half, y0 / 2, z, 0.55, y0, 0.55); // Pylon
-    b.add('toon', rib, U.col, s * half, 0.5, z, 0.8, 1.0, 0.8); // Sockel
-    b.add('toon', rib, U.col, s * half, y0 - 0.25, z, 0.78, 0.5, 0.78); // Kapitell: klarer Anschluss ans Deck
-    b.add('glow', accent, U.box, s * (half - 0.58), y0 * 0.55, z, 0.05, y0 * 0.7, 0.12);
+    // Doppelstütze hinter dem Bordstein, mit Fuß und Kopfplatte
+    const px = s * (HALF_ROAD + 0.95);
+    const py = y0 + rise * (1 - (px / half) * (px / half)) - 0.4;
+    for (const k of [-1, 1]) {
+      b.add('toon', rib, U.col, px, py / 2, z + k * 0.85, 0.13, py, 0.13);
+      b.add('toon', rib, U.col, px, 0.3, z + k * 0.85, 0.24, 0.36, 0.24);
+    }
+    b.add('toon', rib, U.box, px, py - 0.1, z, 0.5, 0.2, 2.2);
+    // Treppenturm als Auflager: Petrol-Rahmen, Glasfeld, flaches Dach
+    const tx = s * (half + 1.3);
+    const th = y0 + 3.4;
+    b.add('toon', mix(deck, STONE, 0.5), U.box, tx, th / 2, z, 2.8, th, 3.6);
+    b.add('toon', GLASS[1], U.box, tx - s * 1.42, th / 2 + 0.6, z, 0.06, th - 2.4, 1.6);
+    for (const k of [-1, 0, 1]) b.add('toon', PETROL, U.box, tx - s * 1.46, th / 2 + 0.6, z + k * 0.8, 0.08, th - 2.4, 0.09);
+    for (let yy = 2.6; yy < th - 1; yy += 2.6) b.add('toon', PETROL, U.box, tx - s * 1.46, yy, z, 0.08, 0.09, 1.7);
+    b.add('toon', PETROL, U.box, tx, th + 0.12, z, 3.2, 0.24, 4.0);
+    b.add('toon', 0x4a3324, U.box, tx - s * 1.42, 1.15, z, 0.06, 2.1, 1.0); // Tür
   }
 }
 
-/** Ferne Skyline hinter den vorderen Gebäuden: große, zum Horizont-Dunst hin getönte Silhouetten. */
+/** Mittlere Stadtsilhouette hinter den Straßenhäusern: ruhige, zum Dunst hin getönte Baukörper mit einfachen Dächern. */
 function backRow(b: PB, zi: number): void {
   const Z = ZONES[zi];
   for (const s of [-1, 1]) {
     let z = -rr(0, 5);
     while (z > -L + 5) {
       const w = rr(10, 16);
-      const h = rr(40, 88);
-      const x = s * (HALF_ROAD + 46 + rr(0, 14));
-      const c = mix(Z.building[rnd() < 0.5 ? 0 : 1], Z.fog, rr(0.42, 0.6));
+      const h = rr(24, 46);
+      const x = s * (HALF_ROAD + 40 + rr(0, 14));
+      const c = mix(pick([SAND, CREAM, TERRA, SAGE]), Z.fog, rr(0.5, 0.66));
       b.add('glow', c, U.box, x, h / 2, z - w / 2, w, h, w);
-      b.add('glow', mix(c, Z.fog, 0.2), U.box, x + s * w * 0.12, h + h * 0.11, z - w / 2, w * 0.6, h * 0.22, w * 0.6); // Rücksprung
-      if (rnd() < 0.5) b.add('glow', mix(c, Z.fog, 0.3), U.cyl6, x + s * w * 0.12, h * 1.22 + 5, z - w / 2, 0.5, 10, 0.5); // Spitze
-      z -= w + rr(2, 9);
+      const roof = mix(rnd() < 0.5 ? ROOF_T : PETROL, Z.fog, 0.6);
+      if (rnd() < 0.5) b.add('glow', roof, U.cone4, x, h + 2.2, z - w / 2, w * 1.04, 4.4, w * 1.04);
+      else b.add('glow', mix(c, Z.fog, 0.2), U.box, x + s * w * 0.12, h + 2.5, z - w / 2, w * 0.6, 5, w * 0.6);
+      z -= w + rr(4, 12);
     }
   }
 }
 
-function zone1(b: PB, v: number): void {
-  const Z = ZONES[0];
-  for (const s of [-1, 1]) {
-    let z = -rr(0, 4);
-    while (z > -L + 2) {
-      const w = rr(6, 10);
-      const d = rr(6, 9);
-      const h = rr(12, v === 2 ? 44 : 32);
-      const x = s * (HALF_ROAD + 6 + w / 2 + rr(0, 6));
-      if (rnd() < 0.45) roundTower(b, x, z - d / 2, Math.min(w, d) / 2, h, Z.building[0]);
-      else {
-        tower(b, x, z - d / 2, w, d, h, Z.building[rnd() < 0.6 ? 0 : 1]);
-        if (rnd() < 0.75) gardenTerrace(b, x, z - d / 2, w, d, h);
-        if (rnd() < 0.5) b.add('glow', Z.accent[rnd() < 0.5 ? 0 : 1], U.box, x - s * (w / 2 + 0.3), tier1(h) - 0.5, z - d / 2, 0.06, 0.25, d);
-      }
-      z -= d + rr(1.5, 4);
+/** Zufällige, aber abgestimmte Haus-Beschreibung für einen Abschnittstyp. */
+function specFor(zi: number, w: number): HouseSpec {
+  const wall = zi === 0 ? pick([SAND, CREAM, OCHRE, TERRA, ROSE, CREAM]) : zi === 1 ? pick([CREAM, SAND, 0xdfd8c8, SAGE, OCHRE]) : pick([CREAM, SAND, SAGE, ROSE]);
+  const dark = wall === TERRA;
+  const r = rnd();
+  const ground: Ground = zi === 0 ? (r < 0.5 ? 'shop' : r < 0.72 ? 'arcade' : 'door') : zi === 1 ? (r < 0.35 ? 'shop' : r < 0.65 ? 'arcade' : 'door') : 'door';
+  const r2 = rnd();
+  const roof: Roof = zi === 0 ? (r2 < 0.5 ? 'hip' : r2 < 0.75 ? 'flat' : 'terrace') : zi === 1 ? (r2 < 0.55 ? 'mansard' : r2 < 0.8 ? 'flat' : 'terrace') : r2 < 0.6 ? 'hip' : 'terrace';
+  return {
+    w,
+    floors: zi === 0 ? 2 + Math.floor(rnd() * 2.4) : zi === 1 ? 4 + Math.floor(rnd() * 2.6) : 2 + Math.floor(rnd() * 1.6),
+    wall,
+    trim: dark ? CREAM : TRIM,
+    base: mix(STONE, wall, 0.25),
+    roof,
+    roofC: roof === 'mansard' ? PETROL : rnd() < 0.8 ? ROOF_T : mix(ROOF_T, 0x8a4a34, 0.5),
+    ground,
+    shutter: zi === 1 ? -1 : rnd() < 0.7 ? pick([PETROL, 0x6f7f4f, 0x8a4a3c, 0x4f6a78]) : -1,
+    balcony: zi === 1 ? (rnd() < 0.5 ? 0.5 : 0) : rnd() < 0.5 ? 0.4 : 0,
+    awning: pick([0xb94336, PETROL, 0xc98645, 0x6f7f4f]),
+    ww: zi === 1 ? 1.5 : 1.15,
+  };
+}
+
+/**
+ * Hausreihe einer Straßenseite: Häuser schließen lückenlos an (auch über die Chunk-Grenze), Breite, Höhe,
+ * Farbe und Rücksprung wechseln. `gapAt` >= 0: an dieser Stelle (m ab Chunk-Anfang) bleibt ein Vorplatz /
+ * die Lücke für einen Brückenturm frei.
+ */
+function houseRow(b: PB, zi: number, s: number, F: number, gapAt: number, gapW: number, gapKind: 0 | 1 | 2 | 3, corner: boolean): void {
+  let u = 0;
+  let first = true;
+  let lastWall = -1;
+  while (u < L - 0.01) {
+    if (gapAt >= 0 && u >= gapAt - 0.01) {
+      if (gapKind === 3) {
+        // Öffentliches Haus als seltener Orientierungspunkt: breit, symmetrisch, ruhige Flächen
+        const sp = specFor(1, gapW);
+        sp.ground = 'public';
+        sp.floors = 3;
+        sp.wall = CREAM;
+        sp.trim = TRIM;
+        sp.roof = 'flat';
+        sp.balcony = 0;
+        sp.shutter = -1;
+        house(b, s, F - 0.5, -u, sp);
+      } else if (gapKind > 0) plaza(b, s, F, -u, gapW, gapKind === 2);
+      u += gapW;
+      gapAt = -1;
+      continue;
     }
-    for (let i = 0; i < 3; i++) tree(b, s * (HALF_ROAD + 2.9), -(i + 0.2 + rnd() * 0.5) * (L / 3), rr(0.85, 1.15));
-    // Baumriese: Krone ragt über die Leitplanke (Vorlage)
-    if ((v + (s > 0 ? 1 : 0)) % 2 === 0) tree(b, s * (HALF_ROAD + 4.4), -rr(0.15, 0.85) * L, rr(1.9, 2.3));
+    const lim = gapAt >= 0 ? gapAt : L;
+    const w = lim - u < 11.2 ? lim - u : Math.min(rr(5.6, 8.6), lim - u - 5.6); // Rest auffüllen, nie ein Splitterhaus
+    const sp = specFor(zi, w);
+    if (sp.wall === lastWall) sp.wall = sp.wall === CREAM ? SAND : CREAM; // nie zweimal dieselbe Wandfarbe nebeneinander
+    lastWall = sp.wall;
+    const setback = rnd() < 0.3 ? rr(0.25, 0.6) : 0;
+    if (first && corner) {
+      sp.ground = 'door';
+      sp.roof = 'mansard';
+      sp.roofC = PETROL;
+      turret(b, s, F + setback, -u, sp.floors + 1, sp.wall, PETROL);
+    }
+    house(b, s, F + setback, -u, sp);
+    if (sp.ground === 'shop' && rnd() < 0.55) cafe(b, s * (F - 1.6), -u - w * 0.5, s, sp.awning);
+    else if (sp.ground !== 'arcade' && rnd() < 0.6) planter(b, s * (F + setback - 0.5), -u - rr(0.6, w - 0.6), rr(0.32, 0.42), pick([TERRA, STONE, 0x9c6a4a]), Math.floor(rnd() * 6));
+    u += w;
+    first = false;
   }
-  if (v === 1) skybridge(b, -rr(10, 20), 10.5, 0xf4efe6, Z.accent[0]);
-  if (v === 2) skybridge(b, -rr(8, 22), 14, 0xf4efe6, Z.accent[1]);
+}
+
+/** Promenade: helle Putzfassaden, kleine Läden mit Markisen, Balkone, niedrige Pflanzkübel, breite Baumkronen. */
+function zone1(b: PB, v: number): void {
+  const F = HALF_ROAD + 4.6;
+  for (const s of [-1, 1]) {
+    const open = v === 2 && s < 0; // ein Vorplatz mit Brunnen als offener Seitenraum
+    const open2 = v === 0 && s > 0;
+    houseRow(b, 0, s, F, open ? 10 : open2 ? 17 : -1, open ? 9 : 7, open ? 2 : 1, false);
+    const tx = s * (HALF_ROAD + 1.45);
+    tree(b, tx, -(s < 0 ? 5.5 : 12.5) - rr(0, 2), rr(1.0, 1.2), 0);
+    tree(b, tx, -(s < 0 ? 20.5 : 27) - rr(0, 1.5), rr(0.95, 1.15), (v + (s > 0 ? 1 : 0)) % 3 === 0 ? 2 : 0);
+    bench(b, s * (HALF_ROAD + 1.3), s < 0 ? -13 : -19.5, -s);
+    for (let k = 0; k < 2; k++) planter(b, s * (HALF_ROAD + 1.05), -(s < 0 ? 26 : 3.5) - k * 1.3, 0.36, TERRA, k + v);
+  }
   backRow(b, 0);
 }
 
+/** Stadtboulevard: höhere Häuser, rundes Eckhaus, Petrolmetall, größere Eingänge, sparsame Fußgängerbrücke. */
 function zone2(b: PB, v: number): void {
-  const Z = ZONES[1];
+  const F = HALF_ROAD + 4.9;
+  const bridgeZ = -17;
   for (const s of [-1, 1]) {
-    let z = -rr(0, 3);
-    while (z > -L + 2) {
-      const w = rr(6, 9);
-      const d = rr(6, 10);
-      const h = rr(14, 34);
-      const x = s * (HALF_ROAD + 6.5 + w / 2 + rr(0, 5));
-      if (rnd() < 0.35) roundTower(b, x, z - d / 2, Math.min(w, d) / 2, h, Z.building[0]);
-      else {
-        tower(b, x, z - d / 2, w, d, h, Z.building[0]);
-        b.add('glass', 0x7fd4e8, U.box, x - s * (w / 2 + 0.1), tier1(h) * 0.55, z - d / 2, 0.15, tier1(h) * 0.7, d * 0.5);
-        if (rnd() < 0.5) gardenTerrace(b, x, z - d / 2, w, d, h);
-      }
-      z -= d + rr(2, 4);
-    }
-    for (let i = 0; i < 2; i++) tree(b, s * (HALF_ROAD + 2.9), -(i + 0.25 + rnd() * 0.4) * (L / 2), rr(0.9, 1.25));
-    // Reklametafel (Comic-Anzeige)
-    const bz = -rr(5, 25);
-    const bx = s * (HALF_ROAD + 4.2);
-    b.add('toon', 0x334155, U.cyl, bx, 3.5, bz, 0.12, 7, 0.12);
-    b.add('toon', 0x111111, U.box, bx, 7.4, bz, 0.25, 3.0, 4.6, 0, s * 0.35, 0);
-    const ad = [0xf472b6, 0xfde047, 0x22c55e][(v + (s > 0 ? 1 : 0)) % 3];
-    b.add('glow', ad, U.box, bx - s * 0.1, 7.4, bz, 0.08, 2.6, 4.2, 0, s * 0.35, 0);
-    b.add('glow', 0xffffff, U.box, bx - s * 0.16, 7.7, bz, 0.06, 0.5, 2.8, 0, s * 0.35, 0.2);
-    b.add('glow', 0x111111, U.box, bx - s * 0.16, 6.9, bz, 0.06, 0.3, 2.0, 0, s * 0.35, -0.15);
-    // Drohnen
-    for (let k = 0; k < 2; k++) {
-      const dx = s * rr(5, 9);
-      const dy = rr(7, 11);
-      const dz = -rr(2, 28);
-      b.add('toon', 0xe8f1ec, U.box, dx, dy, dz, 0.7, 0.22, 0.7);
-      for (const ox of [-0.45, 0.45]) for (const oz of [-0.45, 0.45]) b.add('glow', 0x7fd4e8, U.cyl6, dx + ox, dy + 0.14, dz + oz, 0.28, 0.02, 0.28);
-      b.add('glow', 0x22c55e, U.sphere, dx, dy - 0.12, dz, 0.12);
+    // v = 1: Lücke für die Brückentürme auf beiden Seiten; sonst ein Eckhaus bzw. ein öffentliches Haus
+    const pub = v === 2 && s > 0;
+    houseRow(b, 1, s, F, v === 1 ? -bridgeZ - 2.2 : pub ? 9 : -1, pub ? 11 : 4.4, pub ? 3 : 0, v !== 1 && (v === 0) === s > 0);
+    const tx = s * (HALF_ROAD + 1.45);
+    tree(b, tx, -(s < 0 ? 4 : 10.5) - rr(0, 1.5), rr(1.0, 1.15), 1);
+    if (v !== 1) tree(b, tx, -(s < 0 ? 19 : 25.5) - rr(0, 1.5), rr(1.0, 1.2), 1);
+    else tree(b, tx, -(s < 0 ? 26 : 27.5), rr(0.95, 1.1), 0);
+    for (let k = 0; k < 4; k++) {
+      // Poller in ruhiger Reihe vor dem Bordstein-Band
+      const pz = -(s < 0 ? 12 : 2.5) - k * 1.4;
+      b.add('toon', IRON, U.col, s * (HALF_ROAD + 0.62), 0.47, pz, 0.075, 0.7, 0.075);
+      b.add('toon', 0xc9a050, U.col, s * (HALF_ROAD + 0.62), 0.74, pz, 0.08, 0.05, 0.08);
     }
   }
-  // Geschwungene Skybridge über der Strecke oder Solar-Torbogen
-  const z = -rr(8, 22);
-  if (v !== 1) skybridge(b, z, 10.2, 0xe8f1ec, Z.accent[0]);
-  if (v !== 0) {
-    // Solar-Torbogen: Bogen aus Segmenten, Panels obenauf, grüne Leuchtkante, Ranken
-    const za = v === 1 ? z : -rr(2, 6);
-    const R = 7.6;
-    const n = 12;
-    for (let i = 0; i < n; i++) {
-      const a0 = (i / n) * Math.PI;
-      const a1 = ((i + 1) / n) * Math.PI;
-      const am = (a0 + a1) / 2;
-      const x = Math.cos(am) * R;
-      const y = Math.sin(am) * R * 0.95;
-      const len = R * (a1 - a0) * 1.05;
-      b.add('toon', 0xe8f1ec, U.box, x, y, za, 0.5, len, 0.6, 0, 0, am);
-      b.add('glow', 0x22c55e, U.box, x * 0.95, y * 0.95, za + 0.32, 0.12, len, 0.05, 0, 0, am);
-      if (i > 1 && i < n - 2) b.add('toon', 0x1e3a8a, U.box, x * 1.06, y * 1.06, za, 0.08, len * 0.9, 1.6, 0, 0, am);
-      if (i > 2 && i < n - 3 && i % 2) vine(b, x * 0.93, y * 0.93, za + rr(-0.2, 0.2), rr(0.6, 1.2));
-    }
-  }
+  if (v === 1) skybridge(b, bridgeZ, 9.6, 0xece6d8, ZONES[1].accent[0], false);
   backRow(b, 1);
 }
 
+/** Gartenquartier: Häuser weiter hinten, niedrige Mauern, Hecken, Pflanzflächen und Gartenbäume dazwischen. */
 function zone3(b: PB, v: number): void {
-  const Z = ZONES[2];
+  const F = HALF_ROAD + 9.2;
+  const WALL = HALF_ROAD + 4.85;
   for (const s of [-1, 1]) {
-    let z = -rr(0, 3);
-    while (z > -L + 2) {
-      const w = rr(6, 9);
-      const d = rr(6, 9);
-      const x = s * (HALF_ROAD + 7 + w / 2 + rr(0, 5));
-      const pick = rnd();
-      if (pick < 0.4) {
-        // Gewächshaus-Kuppel
-        const r = rr(4, 6);
-        b.add('toon', Z.building[1], U.cyl6, x, 0.4, z - r, r + 0.3, 0.8, r + 0.3);
-        for (let k = 0; k < 5; k++) bush(b, x + rr(-r / 2, r / 2), rr(1, r * 0.6), z - r + rr(-r / 2, r / 2), rr(0.9, 1.6), k);
-        b.add('glass', 0x99f6e4, U.dome, x, 0.8, z - r, r, r * 0.9, r);
-        b.add('glow', Z.accent[0], U.cyl, x, 0.85, z - r, r + 0.05, 0.08, r + 0.05);
-        z -= 2 * r + rr(1, 3);
-      } else if (pick < 0.7) {
-        // Energieturm mit Licht-Fall
-        const h = rr(18, 32);
-        b.add('toon', Z.building[1], U.cyl6, x, h / 2, z - 2, 1.4, h, 1.4);
-        for (let y = 4; y < h; y += 4) b.add('glow', Z.accent[(y / 4) % 2 ? 0 : 1], U.cyl6, x, y, z - 2, 1.5, 0.25, 1.5);
-        b.add('glow', Z.accent[1], U.sphere, x, h + 1.2, z - 2, 1.3);
-        b.add('neon', Z.accent[1], U.vplane, x, h + 1.2, z - 1.9, 9, 9, 1);
-        b.add('glass', Z.accent[0], U.box, x - s * 1.6, h / 2, z - 2, 0.4, h, 1.6);
-        b.add('glass', 0xf9a8d4, U.box, x - s * 2.2, h * 0.4, z - 2, 0.25, h * 0.8, 1.1);
-        z -= 5 + rr(1, 3);
-      } else {
-        const h = rr(12, 30);
-        tower(b, x, z - d / 2, w, d, h, Z.building[rnd() < 0.6 ? 0 : 1], Z.accent[rnd() < 0.5 ? 0 : 1]);
-        z -= d + rr(1.5, 3);
-      }
+    houseRow(b, 2, s, F, (v + (s > 0 ? 1 : 0)) % 2 === 0 ? 11 : -1, 8, 1, false);
+    // Vorgarten: Rasen, niedrige Mauer mit Abdeckstein und Pfeilern, Hecke, Beete
+    hS = s;
+    hF = WALL;
+    hZ = 0;
+    fb(b, 0x7f9f56, 0, L, 0.02, 0.1, -(F - WALL) + 0.2, -0.3);
+    const gate = s < 0 ? 8 + v * 5 : 19 - v * 4; // Gartentor
+    for (const [a, c] of [
+      [0, gate - 0.8],
+      [gate + 0.8, L],
+    ] as const) {
+      fb(b, STONE, a, c, 0.1, 0.85, -0.32, 0);
+      fb(b, TRIM, a, c, 0.85, 0.95, -0.38, 0.06);
+      fb(b, mix(G_SHADE, G_LEAF, 0.4), a + 0.2, c - 0.2, 0.1, 1.45, -1.15, -0.4); // geschnittene Hecke
     }
-    // Neon-Pflanzen am Gehweg
-    for (let i = 0; i < 2; i++) {
-      const z2 = -(i + 0.3 + rnd() * 0.4) * (L / 2);
-      const x2 = s * (HALF_ROAD + 2.9);
-      b.add('toon', 0x15803d, U.trunk, x2, 0, z2, 2.4, 2.4, 2.4, 0, rnd() * 6, 0);
-      b.add('glow', Z.accent[i % 2], U.dodeca, x2, 2.6, z2, 0.55, 0.4, 0.55);
-      b.add('glow', Z.accent[(i + 1) % 2], U.ico, x2 + 0.35, 2.25, z2 + 0.2, 0.3, 0.24, 0.3);
-      b.add('neon', Z.accent[i % 2], U.vplane, x2, 2.6, z2 + 0.1, 3, 3, 1);
+    for (const gu of [gate - 0.8, gate + 0.8, 0.2, L - 0.2, L / 2 + (gate > L / 2 ? -6 : 6)]) {
+      fb(b, STONE, gu - 0.24, gu + 0.24, 0.1, 1.3, -0.42, 0.1);
+      fb(b, TRIM, gu - 0.3, gu + 0.3, 1.3, 1.42, -0.48, 0.16);
     }
-    // Ferne Hochbahn (Träger durchgehend, Pfeiler alle 15 m)
-    const hx = s * 34;
-    b.add('toon', 0x4c3d7a, U.box, hx, 12, -L / 2, 2.2, 0.8, L);
-    b.add('glow', Z.accent[s > 0 ? 1 : 0], U.box, hx - s * 1.15, 12.1, -L / 2, 0.08, 0.15, L);
-    for (const pz of [-7.5, -22.5]) b.add('toon', 0x4c3d7a, U.box, hx, 6, pz, 1.0, 12, 1.0);
-    if ((v + (s > 0 ? 1 : 0)) % 2 === 0) {
-      b.add('toon', 0xf4f6f8, U.box, hx, 13.4, -L / 2, 1.8, 2.0, 14);
-      b.add('glow', 0x22d3ee, U.box, hx - s * 0.91, 13.6, -L / 2, 0.05, 0.6, 12);
+    for (let k = 0; k < 5; k++) fb(b, IRON, gate - 0.5 + k * 0.25, gate - 0.47 + k * 0.25, 0.14, 1.1, -0.2, -0.16); // Tor
+    fb(b, IRON, gate - 0.56, gate + 0.56, 1.06, 1.12, -0.2, -0.16);
+    fb(b, 0xd8cdb4, gate - 0.6, gate + 0.6, 0.02, 0.12, -(F - WALL) + 0.2, -0.3); // Weg zum Haus
+    // Gartenpflanzen: gestaffelt, mit Lücken
+    const gx = s * (WALL + 2.4);
+    tree(b, gx, -(s < 0 ? 3.5 : 24) - rr(0, 2), rr(1.0, 1.2), 2, false);
+    tree(b, s * (WALL + 2.9), -(s < 0 ? 22 : 13.5) - rr(0, 2), rr(1.2, 1.45), 0, false);
+    cypress(b, s * (WALL + 3.4), -(s < 0 ? 14 : 5), rr(4.5, 6));
+    cypress(b, s * (WALL + 3.5), -(s < 0 ? 15.3 : 6.2), rr(3.6, 4.6));
+    for (let k = 0; k < 4; k++) {
+      const z = -rr(1.5, L - 1.5);
+      const x = s * (WALL + rr(1.6, 3.4));
+      bush(b, x, 0.45, z, rr(0.5, 0.8), k);
+      if (k % 2 === 0) for (let i = 0; i < 4; i++) b.add('toon', [0xe8a0b4, 0xf2d98a, 0xf4f0e2][(k / 2 + i) % 3], U.sphere, x + rr(-0.9, 0.9), 0.2, z + rr(-0.9, 0.9), 0.1); // Blumen in wenigen Farben
     }
+    // Straßenbaum am Gehweg: luftiger, damit der Garten sichtbar bleibt
+    tree(b, s * (HALF_ROAD + 1.45), -(s < 0 ? 9.5 : 28) + rr(0, 1), rr(0.95, 1.1), (v + (s > 0 ? 1 : 0)) % 2 ? 1 : 0);
+    bench(b, s * (HALF_ROAD + 3.9), s < 0 ? -26 : -10, -s);
   }
-  if (v === 0) skybridge(b, -rr(8, 20), 10.4, 0x6a5aa8, Z.accent[0]);
+  if (v === 2) skybridge(b, -14, 9.8, 0xd9c7a2, ZONES[2].accent[0], true);
   backRow(b, 2);
 }
 
@@ -586,12 +969,12 @@ function buildSet(zi: number, v: number): ChunkSet {
   else zone3(b, v);
   buildRoad(b, zi);
   const pm = partMats();
-  const set: ChunkSet = { toon: null, glow: null, glass: null, facade: null, neon: null };
+  const set: ChunkSet = { toon: null, glow: null, glass: null, leaf: null, neon: null };
   for (const part of b.build()) {
     if (part.mat === pm.toon) set.toon = part.geo;
     else if (part.mat === pm.glow) set.glow = part.geo;
     else if (part.mat === pm.glass) set.glass = part.geo;
-    else if (part.mat === pm.facade) set.facade = part.geo;
+    else if (part.mat === pm.leaf) set.leaf = part.geo;
     else if (part.mat === pm.neon) set.neon = part.geo;
   }
   return set;
@@ -600,7 +983,7 @@ function buildSet(zi: number, v: number): ChunkSet {
 const EMPTY = new THREE.BufferGeometry();
 
 // Asphalt: eine Fläche je Chunk (u = Breite, v = 4 Kacheln je Chunk), Material je Zone leicht getönt
-const ROAD_TINT = [0xffffff, 0xeaf5e6, 0xe6d8f2];
+const ROAD_TINT = [0xffffff, 0xf4f6f8, 0xfaf4ea];
 const roadMats: THREE.MeshToonMaterial[] = [];
 let roadGeo: THREE.BufferGeometry = EMPTY;
 
@@ -612,7 +995,7 @@ function buildRoadMats(): void {
   for (let zi = 0; zi < ROAD_TINT.length; zi++) {
     const tint = ROAD_TINT[zi];
     // Glanz zum Horizont hin: flach gesehener Asphalt spiegelt das Himmelslicht
-    const m = applyComic(new THREE.MeshToonMaterial({ color: tint, map }), { halftone: 0.22, rim: ZONES[zi].fog, rimStrength: 0.16, rimEdge: 0.88 });
+    const m = applyComic(new THREE.MeshToonMaterial({ color: tint, map }), { halftone: 0.05, rim: ZONES[zi].fog, rimStrength: 0.12, rimEdge: 0.88 });
     applyCurve(m);
     applyGroundShadow(m);
     roadMats.push(m);
@@ -626,7 +1009,7 @@ function setChunkZone(c: Chunk, zi: number, v: number): void {
   c.glow.geometry = set.glow ?? EMPTY;
   c.glass.geometry = set.glass ?? EMPTY;
   c.glass.visible = set.glass !== null;
-  c.facade.geometry = set.facade ?? EMPTY;
+  c.leaf.geometry = set.leaf ?? EMPTY;
   c.neon.geometry = set.neon ?? EMPTY;
 }
 
@@ -650,29 +1033,87 @@ let cloudMat: THREE.MeshBasicMaterial | null = null;
 const SKY_Z = -235;
 const SKY_CLAMP = 150;
 
+/**
+ * Hintergrund in drei Ebenen (alles 1 Mesh, ohne Nebel, Farben von Hand zum Dunst verblasst):
+ * 1. ferne Hügel, 2. Stadtsilhouette mit Dächern, Türmen und Zypressen, 3. ein Wahrzeichen je Abschnitt in der Fluchtachse.
+ */
 function buildSkyline(zi: number): THREE.BufferGeometry {
   seed = 900 + zi * 13;
   const Z = ZONES[zi];
-  const col = new THREE.Color();
-  const fog = new THREE.Color(Z.fog);
+  const fog = Z.fog;
   const b = new PartBuilder();
-  for (let x = -190; x < 190; ) {
-    const w = rr(8, 20);
-    const h = rr(18, 70) * (Math.abs(x) < 25 ? 0.6 : 1);
-    // Farbe stark zum Horizont hin verblasst (Luftperspektive)
-    col.set(Z.building[rnd() < 0.5 ? 0 : 1]).lerp(fog, rr(0.45, 0.65));
-    const c = col.getHex();
-    if (zi === 2 && rnd() < 0.35) {
-      b.add('glow', c, U.cyl6, x, h / 2 - 30, SKY_Z + rr(-20, 20), w / 3, h, w / 3);
-      col.set(Z.accent[rnd() < 0.5 ? 0 : 1]).lerp(fog, 0.35);
-      b.add('glow', col.getHex(), U.sphere, x, h - 30 + 2, SKY_Z, w / 3);
-    } else if (zi === 1 && rnd() < 0.3) {
-      b.add('glow', c, U.dome, x, -30, SKY_Z + rr(-20, 20), w, h * 0.5, w);
+  const Y0 = -24; // Fußpunkt unter dem Horizont (Krümmung zieht die Ferne nach unten)
+  // 1. Hügelkette
+  for (let i = 0; i < 9; i++) {
+    const x = -200 + i * 50 + rr(-12, 12);
+    const h = rr(34, 62) * (Math.abs(x) < 40 ? 0.75 : 1);
+    b.add('glow', mix(i % 2 ? 0x5c8a6a : 0x4f7d70, fog, rr(0.62, 0.72)), U.sphere, x, Y0, SKY_Z - 55, rr(58, 84), h, 20);
+  }
+  // 2. Stadtsilhouette
+  const far = (c: number, t: number): number => mix(c, fog, t);
+  for (let x = -180; x < 180; ) {
+    const w = rr(7, 13);
+    const near = Math.abs(x) < 22;
+    const h = rr(16, 30) * (near ? 0.7 : 1);
+    const z = SKY_Z + rr(-14, 14);
+    const wall = far(pick(Z.building), rr(0.42, 0.55));
+    const k = rnd();
+    if (k < 0.12) {
+      // Zypressen-Gruppe
+      for (let c = 0; c < 3; c++) b.add('glow', far(0x3f654c, 0.5), U.cone, x + c * 2.6, Y0 + h * 0.5 + 8, z, 1.6, h + 16, 1.6);
+    } else if (k < 0.24 && !near) {
+      // Campanile
+      const th = h + rr(14, 24);
+      b.add('glow', wall, U.box, x, Y0 + th / 2, z, 4.2, th, 4.2);
+      b.add('glow', far(TERRA, 0.45), U.cone4, x, Y0 + th + 3, z, 5.4, 6, 5.4);
+    } else if (k < 0.34 && !near) {
+      // Kuppelbau
+      b.add('glow', wall, U.box, x, Y0 + h / 2, z, w, h, 9);
+      b.add('glow', far(zi === 1 ? PETROL : TERRA, 0.45), U.dome, x, Y0 + h, z, w * 0.42, w * 0.42, w * 0.42);
     } else {
-      b.add('glow', c, U.box, x, h / 2 - 30, SKY_Z + rr(-25, 25), w, h, rr(8, 14));
-      if (rnd() < 0.4) b.add('glow', c, U.box, x, h - 30 + 4, SKY_Z, w * 0.4, 8, 4);
+      b.add('glow', wall, U.box, x, Y0 + h / 2, z, w, h, 9);
+      b.add('glow', far(TERRA, 0.45), U.cone4, x, Y0 + h + 1.6, z, w * 1.06, 3.2, 10);
+      // Fensterreihen als dunklere Bänder
+      for (let f = 0; f < 2; f++) b.add('glow', far(0x6b7f86, 0.55), U.box, x, Y0 + h - 4 - f * 6, z + 4.6, w * 0.7, 1.4, 0.2);
     }
-    x += w + rr(-2, 6);
+    x += w + rr(-1, 4);
+  }
+  // 3. Wahrzeichen in der Fluchtachse (leicht neben der Mitte, damit die Fahrspur frei bleibt)
+  const LZ = SKY_Z + 24;
+  const lm = (c: number): number => mix(c, fog, 0.34);
+  if (zi === 0) {
+    // Promenade: Leuchtturm am Hafen
+    const x = 13;
+    b.add('glow', lm(CREAM), U.round, x, Y0 + 27, LZ, 3.6, 54, 3.6);
+    b.add('glow', lm(TERRA), U.round, x, Y0 + 30, LZ, 3.7, 5, 3.7);
+    b.add('glow', lm(TERRA), U.round, x, Y0 + 44, LZ, 3.7, 5, 3.7);
+    b.add('glow', lm(STONE), U.round, x, Y0 + 54.6, LZ, 5, 1.2, 5);
+    b.add('glow', 0xfff0c2, U.round, x, Y0 + 57.6, LZ, 2.6, 4.8, 2.6);
+    b.add('glow', lm(PETROL), U.cone, x, Y0 + 62.4, LZ, 3.6, 4.8, 3.6);
+  } else if (zi === 1) {
+    // Boulevard: Kuppeldom
+    const x = -14;
+    b.add('glow', lm(SAND), U.box, x, Y0 + 20, LZ, 30, 40, 14);
+    b.add('glow', lm(TERRA), U.cone4, x, Y0 + 42, LZ, 32, 4, 15);
+    b.add('glow', lm(CREAM), U.round, x, Y0 + 47, LZ, 8.5, 9, 8.5);
+    b.add('glow', lm(PETROL), U.dome, x, Y0 + 51.5, LZ, 9.4, 10.5, 9.4);
+    b.add('glow', lm(CREAM), U.round, x, Y0 + 63.5, LZ, 1.5, 4, 1.5);
+    b.add('glow', lm(PETROL), U.cone, x, Y0 + 67, LZ, 1.9, 3.4, 1.9);
+    for (const sx of [-1, 1]) {
+      b.add('glow', lm(CREAM), U.box, x + sx * 13, Y0 + 26, LZ + 1, 4.6, 52, 4.6);
+      b.add('glow', lm(PETROL), U.cone4, x + sx * 13, Y0 + 55, LZ + 1, 5.6, 6, 5.6);
+    }
+  } else {
+    // Gartenquartier: Aquädukt vor dem Hügel, Pavillon obenauf
+    const x = 12;
+    b.add('glow', lm(0x5c8a6a), U.sphere, x, Y0, LZ - 6, 50, 44, 12);
+    for (let i = -3; i <= 3; i++) {
+      b.add('glow', lm(SAND), U.box, x + i * 11, Y0 + 15, LZ, 2.6, 30, 3);
+      if (i < 3) b.add('glow', lm(SAND), U.arch, x + i * 11 + 5.5, Y0 + 25.6, LZ, 8.4, 4.4, 3);
+    }
+    b.add('glow', lm(SAND), U.box, x, Y0 + 31.5, LZ, 72, 3, 3.2);
+    b.add('glow', lm(CREAM), U.round, x, Y0 + 47, LZ - 6, 4.4, 6, 4.4);
+    b.add('glow', lm(TERRA), U.cone, x, Y0 + 52, LZ - 6, 5.6, 4, 5.6);
   }
   const parts = b.build();
   return parts[0].geo;
@@ -681,20 +1122,19 @@ function buildSkyline(zi: number): THREE.BufferGeometry {
 function buildClouds(): THREE.BufferGeometry {
   seed = 4242;
   const b = new PartBuilder();
-  // Flache Comic-Wolken: breite, gestauchte Bäusche auf gerader, leicht bläulicher Unterkante
-  for (let i = 0; i < 18; i++) {
+  // Weiche Haufenwolken: runde Bäusche, unten flach gedrückt und leicht bläulich schattiert
+  for (let i = 0; i < 14; i++) {
     const x = rr(-210, 210);
-    const y = rr(30, 78);
-    const z = rr(-270, -150);
-    const s = rr(7, 14);
-    const n = 4 + Math.floor(rnd() * 3);
+    const y = rr(34, 80);
+    const z = rr(-270, -160);
+    const s = rr(8, 15);
+    const n = 5 + Math.floor(rnd() * 3);
+    b.add('glow', 0xdfeaf0, U.sphere, x, y - s * 0.12, z + 1, s * 1.9, s * 0.3, s * 0.6); // Schattenboden
     for (let k = 0; k < n; k++) {
-      const u = n > 1 ? k / (n - 1) - 0.5 : 0;
-      const r = s * (0.75 - Math.abs(u) * 0.7) * rr(0.85, 1.1);
-      b.add('glow', 0xffffff, U.dome, x + u * s * 2.6, y, z, r * 1.25, r * 0.62, r * 0.5);
+      const u = k / (n - 1) - 0.5;
+      const r = s * (0.8 - Math.abs(u) * 0.75) * rr(0.85, 1.1);
+      b.add('glow', 0xffffff, U.sphere, x + u * s * 3.0, y + r * 0.28, z, r * 1.2, r * 0.72, r * 0.6);
     }
-    b.add('glow', 0xffffff, U.box, x, y - s * 0.06, z, s * 3.0, s * 0.14, s * 0.5);
-    b.add('glow', 0xcfe6f7, U.box, x, y - s * 0.17, z + 0.5, s * 2.7, s * 0.1, s * 0.45);
   }
   return b.build()[0].geo;
 }
@@ -800,11 +1240,11 @@ export function initWorld(scene: THREE.Scene, f: AssetFactory, e?: Env): void {
     const glow = new THREE.Mesh(EMPTY, pm.glow);
     const glass = new THREE.Mesh(EMPTY, pm.glass);
     glass.renderOrder = 1;
-    const facade = new THREE.Mesh(EMPTY, pm.facade);
+    const leaf = new THREE.Mesh(EMPTY, pm.leaf);
     const neon = new THREE.Mesh(EMPTY, pm.neon);
     neon.renderOrder = 2;
-    g.add(facade, toon, glow, glass, road, neon); // Boden nach den Gebäuden (Early-Z spart Füllrate)
-    chunks.push({ group: g, road, toon, glow, glass, facade, neon });
+    g.add(leaf, toon, glow, glass, road, neon); // Boden nach den Gebäuden (Early-Z spart Füllrate)
+    chunks.push({ group: g, road, toon, glow, glass, leaf, neon });
     scene.add(g);
   }
   for (let zi = 0; zi < ZONES.length; zi++) skyGeos.push(buildSkyline(zi));
@@ -1247,12 +1687,13 @@ interface InstGroup {
   meshes: THREE.InstancedMesh[];
   n: number;
 }
-const instBarrier: InstGroup = { meshes: [], n: 0 };
-const instGate: InstGroup = { meshes: [], n: 0 };
+// Barriere und Tor: eine Variante je Stadtabschnitt
+const instBarrier: InstGroup[] = [0, 1, 2].map(() => ({ meshes: [], n: 0 }));
+const instGate: InstGroup[] = [0, 1, 2].map(() => ({ meshes: [], n: 0 }));
 const instTrain: InstGroup = { meshes: [], n: 0 };
 const instOnc: InstGroup = { meshes: [], n: 0 };
 const instRamp: InstGroup = { meshes: [], n: 0 };
-const ALL_INST = [instBarrier, instGate, instTrain, instOnc, instRamp];
+const ALL_INST = [...instBarrier, ...instGate, instTrain, instOnc, instRamp];
 
 function collectInst(scene: THREE.Scene, src: THREE.Object3D | undefined, g: InstGroup, cap: number): void {
   if (!src) return;
@@ -1291,8 +1732,10 @@ function initObstacles(scene: THREE.Scene, f: AssetFactory): void {
       });
     }
   }
-  collectInst(scene, f.barrier(), instBarrier, POOL_SIZE.barrier);
-  collectInst(scene, f.gate(), instGate, POOL_SIZE.gate);
+  for (let zi = 0; zi < 3; zi++) {
+    collectInst(scene, f.barrier(zi), instBarrier[zi], POOL_SIZE.barrier);
+    collectInst(scene, f.gate(zi), instGate[zi], POOL_SIZE.gate);
+  }
   const tr = f.train();
   const body = tr.getObjectByName('body') ?? tr;
   collectInst(scene, body, instTrain, POOL_SIZE.train);
@@ -1507,12 +1950,12 @@ function updateObstacles(dt: number, dist: number): void {
       const H = CFG.BARRIER.hit;
       o.box.min.set(x - H.w / 2, 0, z - H.d / 2);
       o.box.max.set(x + H.w / 2, H.h, z + H.d / 2);
-      pushInst(instBarrier, x, 0, z);
+      pushInst(instBarrier[zoneAt(o.s) % 3], x, 0, z);
     } else if (o.type === 'gate') {
       const G = CFG.GATE;
       o.box.min.set(x - G.w / 2, G.hitMinY, z - G.d / 2);
       o.box.max.set(x + G.w / 2, G.top, z + G.d / 2);
-      pushInst(instGate, x, 0, z);
+      pushInst(instGate[zoneAt(o.s) % 3], x, 0, z);
     } else {
       const H = CFG.TRAIN.hit;
       o.box.min.set(x - H.w / 2, 0, z - H.d / 2);

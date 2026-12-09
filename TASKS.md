@@ -138,3 +138,10 @@ Regeln: immer nur ein Task. Werte aus `SPEC.md` (Tasks 1–5) und `SPEC_V2.md` (
 - Auto-Pause bei `visibilitychange`; Audio pausiert mit.
 - Performance: keine Allocations im Update, Draw-Calls < 150, DPR ≤ 2, Pools geprüft.
 **10-Sekunden-Test:** Kompletter Run mit Ton; Mute bleibt nach Neuladen; Tab wechseln pausiert Spiel und Ton; ein normaler Run bringt rund 100 Blitze; am Handy flüssig.
+
+## Visual-Upgrade (nach Task 11)
+- Bali: neuer Zwergpudel-Körperbau (ruhige Fellvolumen, Hängeohren, Schnauze, Pompon-Rute), Anzug in mattem Rot mit Leder und Satin-Gold. Das Cape entfällt, Rücken trägt ein Blitz-Emblem.
+- Stadt: drei Abschnitte Promenade, Stadtboulevard, Gartenquartier. Hausbaukasten (Eckhaus rund, Stadthaus, Ladenhaus, Arkadenhaus, Terrassenhaus, öffentliches Gebäude), Fenster mit Tiefe, drei Baumtypen, Bordstein, Rinne, Gehweg.
+- Fahrbahn: Asphalt `#343F49`, zwei dünne Cyan-Einlagen mit Bernstein-Stücken, matte Randlinien.
+- Sammelobjekt: Blitz mit Dicke statt Scheibe. Verfolger: Graphit, Rot nur an Augen und Kern.
+- HUD: keine Tasten-Hinweise auf Touch-Geräten, Menü-Ton-Knopf mindestens 44 px.

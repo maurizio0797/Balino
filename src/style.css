@@ -362,7 +362,8 @@ body {
 .scr-menu .chip,
 .scr-menu .btn-ico {
   height: 2.5em;
-  min-height: 38px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0 0.85em;
   border: 1.5px solid rgba(243, 231, 208, 0.2);
   border-radius: 2em;
