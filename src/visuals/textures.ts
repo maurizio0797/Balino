@@ -215,6 +215,80 @@ function ringlets(g: CanvasRenderingContext2D, w: number, h: number, groove: str
   }
 }
 
+/** Haarsträhnen entlang einer Locke: feine helle und dunkle Linien in x-Richtung (u läuft die Locke entlang). */
+function strands(g: CanvasRenderingContext2D, w: number, h: number, dark: string, light: string): void {
+  seed = 9191;
+  for (let i = 0; i < 26; i++) {
+    const y = rnd() * h;
+    const th = rr(1, 3.2);
+    g.fillStyle = i % 3 === 0 ? light : dark;
+    for (const oy of [0, -h, h]) {
+      g.beginPath();
+      g.moveTo(0, y + oy);
+      for (let x = 0; x <= w; x += 8) g.lineTo(x, y + oy + Math.sin((x / w) * Math.PI * 2 * 2 + i) * 1.5);
+      for (let x = w; x >= 0; x -= 8) g.lineTo(x, y + oy + th + Math.sin((x / w) * Math.PI * 2 * 2 + i) * 1.5);
+      g.fill();
+    }
+  }
+}
+
+/** Locken-Strähnen (Farbkarte zum Multiplizieren) für die geformten Spiral-Locken. */
+export function strandTexture(): THREE.CanvasTexture {
+  return make('strand', 128, 64, true, (g, w, h) => {
+    g.fillStyle = '#EFE0CE';
+    g.fillRect(0, 0, w, h);
+    strands(g, w, h, 'rgba(140,92,60,0.55)', 'rgba(255,250,240,0.95)');
+  });
+}
+
+/** Höhenkarte zu `strandTexture`. */
+export function strandBumpTexture(): THREE.CanvasTexture {
+  return make('strandBump', 128, 64, false, (g, w, h) => {
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, w, h);
+    strands(g, w, h, 'rgba(20,20,20,0.85)', 'rgba(250,250,250,0.9)');
+  });
+}
+
+/** Kurzes Gesichtsfell: viele feine, kurze Striche (meist nach unten gekämmt). */
+function shortHair(g: CanvasRenderingContext2D, w: number, h: number, dark: string, light: string): void {
+  seed = 5151;
+  g.lineCap = 'round';
+  for (let i = 0; i < 2600; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const a = Math.PI / 2 + rr(-0.55, 0.55);
+    const l = rr(5, 11);
+    g.strokeStyle = i % 3 === 0 ? light : dark;
+    g.lineWidth = rr(0.8, 1.6);
+    for (const ox of [0, -w, w]) {
+      for (const oy of [0, -h, h]) {
+        if ((ox && (x + ox < -12 || x + ox > w + 12)) || (oy && (y + oy < -12 || y + oy > h + 12))) continue;
+        g.beginPath();
+        g.moveTo(x + ox, y + oy);
+        g.lineTo(x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l);
+        g.stroke();
+      }
+    }
+  }
+}
+
+export function shortFurTexture(): THREE.CanvasTexture {
+  return make('shortFur', 256, 256, true, (g, w, h) => {
+    g.fillStyle = '#F3E8DA';
+    g.fillRect(0, 0, w, h);
+    shortHair(g, w, h, 'rgba(150,104,74,0.34)', 'rgba(255,252,244,0.8)');
+  });
+}
+
+export function shortFurBumpTexture(): THREE.CanvasTexture {
+  return make('shortFurBump', 256, 256, false, (g, w, h) => {
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, w, h);
+    shortHair(g, w, h, 'rgba(30,30,30,0.7)', 'rgba(240,240,240,0.8)');
+  });
+}
+
 /**
  * Fell: Locken-Karte zum Multiplizieren. Die Apricot-, Karamell- und Goldtöne kommen je Büschel
  * aus den Vertex-Farben; die Karte legt nur Furchen und helle Grate darüber.
@@ -452,6 +526,10 @@ export function initTextures(maxAnisotropy: number): void {
   facadeTexture();
   furTexture();
   furBumpTexture();
+  strandTexture();
+  strandBumpTexture();
+  shortFurTexture();
+  shortFurBumpTexture();
   plateTexture();
   armorTexture();
   suitTexture();

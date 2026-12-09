@@ -6,7 +6,7 @@ import type { SuitId } from './save';
 import { SUITS } from './economy';
 import type { PowerId } from './powerups';
 import { CURVE, RIM, applyComic, applyCurve, comicGradient, pushBack } from './visuals/comicMaterial';
-import { armorTexture, facadeTexture, plateTexture, furBumpTexture, furTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
+import { armorTexture, facadeTexture, plateTexture, furBumpTexture, furTexture, shortFurBumpTexture, shortFurTexture, strandBumpTexture, strandTexture, glowTexture, shadowTexture, suitTexture } from './visuals/textures';
 
 export { CURVE, applyCurve };
 
@@ -717,6 +717,29 @@ function buildBali(): VisualRig {
     fuzzStrength: 0.3,
     shade: 0xdc9c7c,
   });
+  // geformte Spiral-Locken: Strähnen laufen die Locke entlang
+  const strandMap = strandTexture();
+  const strandBump = strandBumpTexture();
+  strandMap.repeat.set(2, 1);
+  strandBump.repeat.set(2, 1);
+  const hair = applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: strandMap, bumpMap: strandBump, bumpScale: 0.6 }), {
+    ...rim,
+    rimStrength: 0.26,
+    spec: 0xffe6c0,
+    specStrength: 0.22,
+    gloss: 18,
+    fuzz: 0xffd29a,
+    fuzzStrength: 0.34,
+    shade: 0xd08a66,
+  });
+  // kurzes Gesichtsfell: feine Striche statt Locken -> das Gesicht hebt sich klar vom Lockenkopf ab
+  const faceFur = applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: shortFurTexture(), bumpMap: shortFurBumpTexture(), bumpScale: 0.35 }), {
+    ...rim,
+    rimStrength: 0.2,
+    fuzz: 0xffd8a8,
+    fuzzStrength: 0.3,
+    shade: 0xdc9c7c,
+  });
   const arcMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const haloMat = new THREE.SpriteMaterial({ color: 0xffc93c, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   // Rüstung: lackiertes Metall mit klarem Glanzlicht
@@ -754,6 +777,9 @@ function buildBali(): VisualRig {
   const eyeMat = new THREE.MeshPhongMaterial({ color: 0x5a3010, specular: 0x8a6a50, shininess: 90 }); // dunkelbraun, feucht glänzend
   const black = new THREE.MeshPhongMaterial({ color: C.nose, specular: 0xffffff, shininess: 80 });
   const glint = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const irisMat = new THREE.MeshPhongMaterial({ color: 0x9a5a1e, specular: 0xffd9a0, shininess: 60 }); // bernsteinfarbener Irisrand
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0x3a1c0c }); // Mund, Lidrand, Schnurrhaar-Punkte
+  const noseDark = new THREE.MeshBasicMaterial({ color: 0x000000 });
   const glowOpts = { transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false };
   const trailMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const coneMat = new THREE.MeshBasicMaterial({ color: 0xffc93c, side: THREE.DoubleSide, ...glowOpts });
@@ -858,6 +884,60 @@ function buildBali(): VisualRig {
     }
   }
   const ringletGeos = [1.6, 2.1].map((tn) => new THREE.TubeGeometry(new Helix(tn), 12, 0.3, 4, false));
+  /** Röhre an beiden Enden zuspitzen (keine offenen Löcher). */
+  const taperTube = (g: THREE.TubeGeometry, c: THREE.Curve<THREE.Vector3>, seg: number, rad: number): THREE.BufferGeometry => {
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    const cp = new THREE.Vector3();
+    for (let i = 0; i <= seg; i++) {
+      const f = Math.sqrt(clamp(Math.min(i, seg - i) / 2.5, 0, 1));
+      if (f >= 1) continue;
+      c.getPointAt(i / seg, cp);
+      for (let j = 0; j <= rad; j++) {
+        const k = i * (rad + 1) + j;
+        p.setXYZ(k, cp.x + (p.getX(k) - cp.x) * f, cp.y + (p.getY(k) - cp.y) * f, cp.z + (p.getZ(k) - cp.z) * f);
+      }
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  // Schnecken-Locke: flach aufgerollte Strähne, Mitte leicht erhöht, liegt mit +y nach außen auf dem Fell
+  class Snail extends THREE.Curve<THREE.Vector3> {
+    constructor(
+      private readonly turns: number,
+      private readonly dir: number,
+    ) {
+      super();
+    }
+    override getPoint(u: number, target = new THREE.Vector3()): THREE.Vector3 {
+      const a = u * this.turns * TAU * this.dir;
+      const r = 0.1 + 0.8 * u;
+      return target.set(Math.cos(a) * r, 0.42 * Math.pow(1 - u, 1.4) - 0.3 * u * u * u, Math.sin(a) * r);
+    }
+  }
+  const snailGeos = [
+    [1.9, 1],
+    [2.3, -1],
+    [2.1, 1],
+    [1.8, -1],
+  ].map(([tn, dr]) => {
+    const c = new Snail(tn, dr);
+    return taperTube(new THREE.TubeGeometry(c, 22, 0.8 / tn / 2 + 0.03, 4, false), c, 22, 4);
+  });
+  // lange Korkenzieher-Strähne (hängt an den Ohren herab): Radius 1, y von +4.5 (Ansatz) bis -4.5 (Spitze)
+  class Cork extends THREE.Curve<THREE.Vector3> {
+    constructor(private readonly turns: number) {
+      super();
+    }
+    override getPoint(u: number, target = new THREE.Vector3()): THREE.Vector3 {
+      const a = u * this.turns * TAU;
+      const r = 0.6 + 0.4 * Math.sin(u * Math.PI);
+      return target.set(Math.cos(a) * r, (0.5 - u) * 9, Math.sin(a) * r);
+    }
+  }
+  const corkGeos = [3.5, 4.5].map((tn) => {
+    const c = new Cork(tn);
+    return taperTube(new THREE.TubeGeometry(c, 34, 0.5, 4, false), c, 34, 4);
+  });
   const ball = new THREE.SphereGeometry(1, 14, 9); // sparsame Kugel für die vielen Rüstungsplatten
   const ring = new THREE.TorusGeometry(1, 0.16, 6, 20).rotateX(Math.PI / 2); // liegender Ring (Einfassungen)
 
@@ -892,6 +972,39 @@ function buildBali(): VisualRig {
     b.add(geo, fur, x, y, z, r, r * (0.9 + (n % 3) * 0.07), r, n * 1.3, n * 2.1 + x * 9, n * 0.7, false, tint);
   };
   const TONES = [F2, F1, F1, F3, F1, F3, F4];
+  const DEEP = 0x9c5622; // Tiefe zwischen den Locken
+  const _cq = new THREE.Quaternion();
+  const _cq2 = new THREE.Quaternion();
+  const _ce = new THREE.Euler();
+  const _cn = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
+  let snailN = 0;
+  /** Schnecken-Locke: liegt bei (x, y, z) mit der Oberseite in Richtung (nx, ny, nz). */
+  const snail = (x: number, y: number, z: number, r: number, nx: number, ny: number, nz: number, tint: number): void => {
+    const n = snailN++;
+    _cn.set(nx, ny, nz).normalize();
+    _cq.setFromUnitVectors(UP, _cn);
+    _cq2.setFromAxisAngle(UP, rnd01(n * 1.7 + 5) * TAU);
+    _ce.setFromQuaternion(_cq.multiply(_cq2));
+    const uvKeep = b.furUv;
+    b.furUv = 0; // eigene UVs der Röhre behalten (Strähnen laufen die Locke entlang)
+    b.add(snailGeos[n % 4], hair, x, y, z, r, r * 1.15, r, _ce.x, _ce.y, _ce.z, false, tint);
+    b.furUv = uvKeep;
+  };
+  /** Lange Korkenzieher-Strähne von (x, y, z) senkrecht nach unten. */
+  const cork = (x: number, y: number, z: number, len: number, r: number, tint: number): void => {
+    const n = snailN++;
+    const uvKeep = b.furUv;
+    b.furUv = 0;
+    b.add(corkGeos[n % 2], hair, x, y - len / 2, z, r, len / 9, r, 0, rnd01(n * 2.3) * TAU, 0, false, tint);
+    b.furUv = uvKeep;
+  };
+  /** Locke als Büschel: dunkler Kern + aufliegende Schnecken-Locke. */
+  const lock = (x: number, y: number, z: number, r: number, nx: number, ny: number, nz: number, tone: number): void => {
+    curl(x, y, z, r * 0.9, TONES[Math.max(0, tone - 2)]);
+    const l = Math.hypot(nx, ny, nz) || 1;
+    snail(x + (nx / l) * r * 0.5, y + (ny / l) * r * 0.5, z + (nz / l) * r * 0.5, r * 1.02, nx, ny, nz, TONES[Math.min(TONES.length - 1, tone + 1)]);
+  };
   /**
    * Lockenfell: viele kleine, unterschiedlich große Locken dicht auf einem Ellipsoid verteilt
    * (oben heller, unten dunkler). `skip` lässt Bereiche frei (Gesicht).
@@ -920,16 +1033,17 @@ function buildBali(): VisualRig {
       if (skip && skip(x, y, z)) continue;
       const tone = clamp(Math.floor(rnd01(s + 2) * 4.2 + (yy + 1) * 1.5), 0, TONES.length - 1);
       const r = r0 + (r1 - r0) * rnd01(s + 3);
-      curl(x, y, z, r, TONES[tone]);
-      if (rnd01(s + 4) < 0.62) {
-        // Korkenzieher-Locke nach außen: echte Lockenform an der Silhouette
-        const ox = (x - cx) / rx;
-        const oy = (y - cy) / ry;
-        const oz = (z - cz) / rz;
-        const ol = Math.hypot(ox, oy, oz) || 1;
-        const k = r * 0.8;
+      // Normale des Ellipsoids -> Locke liegt flach auf der Oberfläche
+      const ox = (x - cx) / (rx * rx);
+      const oy = (y - cy) / (ry * ry);
+      const oz = (z - cz) / (rz * rz);
+      const ol = Math.hypot(ox, oy, oz) || 1;
+      lock(x, y, z, r, ox, oy, oz, tone);
+      if (rnd01(s + 4) < 0.2) {
+        // Korkenzieher-Locke nach außen: lockert die Silhouette auf
+        const k = r * 1.2;
         const rs = r * (0.5 + 0.2 * rnd01(s + 5));
-        b.add(ringletGeos[k2++ % 2], fur, x + (ox / ol) * k, y + (oy / ol) * k, z + (oz / ol) * k, rs, rs, rs, rnd01(s + 6) * TAU, rnd01(s + 7) * TAU, rnd01(s + 8) * TAU, false, TONES[Math.min(TONES.length - 1, tone + 2)]);
+        b.add(ringletGeos[k2++ % 2], hair, x + (ox / ol) * k, y + (oy / ol) * k, z + (oz / ol) * k, rs, rs, rs, rnd01(s + 6) * TAU, rnd01(s + 7) * TAU, rnd01(s + 8) * TAU, false, TONES[Math.min(TONES.length - 1, tone + 2)]);
       }
     }
   };
@@ -1114,79 +1228,104 @@ function buildBali(): VisualRig {
     ankles.push(ankle);
   }
 
-  // ---- Kopf: runder Schädel, dicht mit kleinen Locken besetzt; Gesicht mit kurzem Fell ----
+  // ---- Kopf: runder Schädel mit Spiral-Locken; Gesicht frei, mit kurzem Fell ----
   const head = group(chest, 0, 0.42, -0.02);
   head.scale.setScalar(0.86);
-  const faceZone = (x: number, y: number, z: number): boolean => z < -0.055 && y < 0.085 && Math.abs(x) < 0.105 + (y + 0.1) * 0.12;
-  b.add(sh.sphere, fur, 0, 0, 0.005, 0.146, 0.146, 0.158, 0, 0, 0, false, F2);
-  fluff(0, 0.005, 0.012, 0.158, 0.158, 0.17, 120, 0.03, 0.046, faceZone);
-  // Wangen: lockeres Fell, läuft in die Ohren über
-  for (const sx of [-1, 1]) fluff(sx * 0.105, -0.07, -0.04, 0.04, 0.06, 0.05, 12, 0.026, 0.036, (x, y, z) => z < -0.085 && Math.abs(x) < 0.09 && y > -0.1);
-  // Gesicht: kurzes, helleres Fell mit feiner Struktur
-  b.furUv = 4.2;
-  b.add(sh.sphere, fur, 0, 0.0, -0.07, 0.118, 0.108, 0.098, 0, 0, 0, false, 0xe8a85e);
-  // Schnauze: kurz, rund, komplett behaart, heller Bart fällt seitlich
-  b.add(sh.sphere, fur, 0, -0.046, -0.158, 0.068, 0.052, 0.078, 0, 0, 0, false, MZ);
+  const faceZone = (x: number, y: number, z: number): boolean => z < -0.05 && y < 0.1 && Math.abs(x) < 0.112 + (y + 0.1) * 0.1;
+  b.add(sh.sphere, fur, 0, 0, 0.005, 0.146, 0.146, 0.158, 0, 0, 0, false, DEEP);
+  fluff(0, 0.005, 0.012, 0.158, 0.158, 0.17, 190, 0.024, 0.036, faceZone);
+  // Gesicht: kurzes, helleres Fell mit feinen Strichen
+  b.furUv = 9;
+  const FC = 0xeaa860; // Gesichtsfell
+  const PAD = 0xf6cfa0; // Schnurrhaar-Polster (hellste Stelle)
+  b.add(sh.sphere, faceFur, 0, 0.004, -0.068, 0.122, 0.112, 0.1, 0, 0, 0, false, FC);
   for (const sx of [-1, 1]) {
-    curl(sx * 0.034, -0.05, -0.198, 0.036, MZ); // Lefzen-Fell
-    curl(sx * 0.058, -0.066, -0.17, 0.028, MZ);
-    curl(sx * 0.066, -0.09, -0.148, 0.024, F4);
-    curl(sx * 0.04, -0.086, -0.178, 0.024, MZ);
-    curl(sx * 0.03, -0.012, -0.18, 0.022, MZ); // Nasenrücken
-    curl(sx * 0.064, 0.078, -0.122, 0.026, F1); // Brauen-Fell: weicher Wulst
-    curl(sx * 0.03, 0.09, -0.13, 0.024, F3);
+    b.add(sh.sphere, faceFur, sx * 0.07, -0.04, -0.1, 0.052, 0.05, 0.06, 0, 0, 0, false, FC); // Wange
+    b.add(sh.sphere, faceFur, sx * 0.058, 0.066, -0.118, 0.036, 0.018, 0.03, 0, 0, sx * -0.18, false, F3); // Brauenwulst
   }
-  curl(0, -0.092, -0.168, 0.03, F4); // Kinn
-  curl(0, -0.005, -0.192, 0.022, MZ);
+  // Schnauze: kurz und rund, klar gegliedert in Nasenrücken, zwei Polster und Kinn
+  b.add(sh.sphere, faceFur, 0, -0.012, -0.168, 0.03, 0.03, 0.066, 0.25, 0, 0, false, MZ); // Nasenrücken
+  b.add(sh.sphere, faceFur, 0, -0.05, -0.166, 0.066, 0.046, 0.076, 0, 0, 0, false, MZ);
+  for (const sx of [-1, 1]) {
+    b.add(sh.sphere, faceFur, sx * 0.03, -0.056, -0.212, 0.04, 0.036, 0.04, 0, 0, 0, false, PAD); // Polster
+    // Schnurrhaar-Punkte
+    for (let k = 0; k < 3; k++) b.add(sh.sphere, lineMat, sx * (0.03 + k * 0.012), -0.052 - (k % 2) * 0.012, -0.249 + k * 0.006, 0.0032, 0.0032, 0.002, 0, 0, 0, false);
+  }
+  b.add(sh.sphere, faceFur, 0, -0.1, -0.186, 0.032, 0.02, 0.04, 0, 0, 0, false, MZ); // Kinn
   b.furUv = 2.4;
-  // Nase und dezente Mundlinie
-  b.add(sh.sphere, black, 0, -0.024, -0.236, 0.031, 0.023, 0.02, 0, 0, 0, false);
-  b.add(sh.sphere, glint, 0.009, -0.014, -0.253, 0.008, 0.005, 0.004, 0, 0, 0, false);
-  limb(b, org.cap, black, 0, -0.045, -0.238, 0, -0.064, -0.233, 0.0035, false);
-  for (const sx of [-1, 1]) limb(b, org.cap, black, 0, -0.066, -0.232, sx * 0.022, -0.061, -0.226, 0.0035, false); // leichtes Lächeln
+  // Schnauzbart und Backenlocken: kleine Locken seitlich, lassen Nase und Mund frei
+  for (const sx of [-1, 1]) {
+    lock(sx * 0.07, -0.07, -0.168, 0.024, sx, -0.2, -0.6, 4);
+    lock(sx * 0.076, -0.094, -0.136, 0.026, sx, -0.5, -0.4, 3);
+    lock(sx * 0.05, -0.108, -0.158, 0.022, sx * 0.5, -1, -0.5, 4);
+    lock(sx * 0.108, -0.082, -0.07, 0.034, sx, -0.3, -0.5, 2);
+    lock(sx * 0.118, -0.03, -0.062, 0.034, sx, 0, -0.6, 3);
+    lock(sx * 0.116, 0.03, -0.07, 0.032, sx, 0.2, -0.7, 3);
+  }
+  lock(0, -0.118, -0.16, 0.024, 0, -1, -0.5, 4); // Kinnbart
+  // Nase: breit, feucht glänzend, unten schmaler
+  b.add(sh.sphere, black, 0, -0.022, -0.244, 0.032, 0.024, 0.021, 0, 0, 0, false);
+  b.add(sh.sphere, black, 0, -0.037, -0.243, 0.02, 0.018, 0.018, 0, 0, 0, false);
+  for (const sx of [-1, 1]) b.add(sh.sphere, noseDark, sx * 0.015, -0.03, -0.262, 0.008, 0.006, 0.004, 0, 0, sx * 0.5, false); // Nasenlöcher
+  b.add(sh.sphere, glint, 0.006, -0.011, -0.262, 0.012, 0.006, 0.004, 0, 0, 0, false);
+  b.add(sh.sphere, glint, -0.014, -0.014, -0.259, 0.004, 0.003, 0.002, 0, 0, 0, false);
+  // Mund: Rinne unter der Nase, dann je ein Bogen unter den Polstern, Mundwinkel nach oben (Lächeln)
+  limb(b, org.cap, lineMat, 0, -0.052, -0.256, 0, -0.08, -0.246, 0.004, false);
+  for (const sx of [-1, 1]) {
+    const M: [number, number, number][] = [
+      [0, -0.08, -0.246],
+      [0.016, -0.091, -0.24],
+      [0.034, -0.093, -0.228],
+      [0.05, -0.086, -0.21],
+      [0.062, -0.072, -0.192],
+    ];
+    for (let k = 0; k < 4; k++) limb(b, org.cap, lineMat, sx * M[k][0], M[k][1], M[k][2], sx * M[k + 1][0], M[k + 1][1], M[k + 1][2], 0.004 - k * 0.0003, false);
+  }
   b.build(head);
 
-  // Augen: dunkelbraun, fast schwarz, mit Lichtreflexen; eigene Gruppe fürs Blinzeln
-  const EYE_X = 0.057;
-  const EYE_Y = 0.027;
-  const EYE_Z = -0.147;
+  // Augen: groß, dunkelbraun mit heller Iris unten und zwei Lichtreflexen; eigene Gruppe fürs Blinzeln
+  const EYE_X = 0.06;
+  const EYE_Y = 0.024;
+  const EYE_Z = -0.146;
   const eyes = group(head, 0, EYE_Y, 0);
   for (const sx of [-1, 1]) {
     const ex = sx * EYE_X;
-    b.add(sh.sphere, fur, ex, 0, EYE_Z + 0.012, 0.038, 0.037, 0.02, 0, 0, 0, false, 0x8a4a1e); // dunkler Fellrand
-    b.add(sh.sphere, eyeMat, ex, 0, EYE_Z, 0.03, 0.031, 0.023, 0, 0, 0, false);
-    b.add(sh.sphere, black, ex - sx * 0.002, 0, EYE_Z - 0.008, 0.021, 0.022, 0.017, 0, 0, 0, false);
-    b.add(sh.sphere, glint, ex + 0.01, 0.012, EYE_Z - 0.021, 0.008, 0.008, 0.004, 0, 0, 0, false);
-    b.add(sh.sphere, glint, ex - 0.009, -0.009, EYE_Z - 0.022, 0.0038, 0.0038, 0.002, 0, 0, 0, false);
-    // Lidrand: feine dunkle Linie über dem Auge
-    limb(b, org.cap, black, ex - 0.03, 0.006, EYE_Z + 0.004, ex - 0.012, 0.028, EYE_Z - 0.006, 0.0032, false);
-    limb(b, org.cap, black, ex - 0.012, 0.028, EYE_Z - 0.006, ex + 0.014, 0.027, EYE_Z - 0.006, 0.0032, false);
-    limb(b, org.cap, black, ex + 0.014, 0.027, EYE_Z - 0.006, ex + 0.031, 0.006, EYE_Z + 0.004, 0.0032, false);
+    b.add(sh.sphere, lineMat, ex, 0, EYE_Z + 0.012, 0.043, 0.043, 0.02, 0, 0, 0, false); // dunkler Lidrand
+    b.add(sh.sphere, eyeMat, ex, 0, EYE_Z, 0.036, 0.038, 0.025, 0, 0, 0, false);
+    b.add(sh.sphere, irisMat, ex - sx * 0.002, -0.009, EYE_Z - 0.006, 0.027, 0.026, 0.021, 0, 0, 0, false); // helle Iris (unten sichtbar)
+    b.add(sh.sphere, black, ex - sx * 0.002, 0.002, EYE_Z - 0.01, 0.023, 0.025, 0.019, 0, 0, 0, false); // Pupille
+    b.add(sh.sphere, glint, ex + 0.012, 0.014, EYE_Z - 0.024, 0.0105, 0.0105, 0.005, 0, 0, 0, false);
+    b.add(sh.sphere, glint, ex - 0.011, -0.012, EYE_Z - 0.025, 0.005, 0.005, 0.0025, 0, 0, 0, false);
+    // Oberlid: kräftige dunkle Linie
+    limb(b, org.cap, black, ex - 0.037, 0.004, EYE_Z + 0.006, ex - 0.016, 0.033, EYE_Z - 0.006, 0.004, false);
+    limb(b, org.cap, black, ex - 0.016, 0.033, EYE_Z - 0.006, ex + 0.017, 0.033, EYE_Z - 0.006, 0.004, false);
+    limb(b, org.cap, black, ex + 0.017, 0.033, EYE_Z - 0.006, ex + 0.038, 0.004, EYE_Z + 0.006, 0.004, false);
   }
   b.build(eyes);
   // Lider: wachsen von oben über das Auge
-  const lids = group(head, 0, EYE_Y + 0.035, 0);
-  for (const sx of [-1, 1]) b.add(sh.sphere, fur, sx * EYE_X, -0.035, EYE_Z - 0.002, 0.034, 0.035, 0.027, 0, 0, 0, false, F1);
+  const lids = group(head, 0, EYE_Y + 0.04, 0);
+  for (const sx of [-1, 1]) b.add(sh.sphere, fur, sx * EYE_X, -0.04, EYE_Z - 0.002, 0.04, 0.041, 0.03, 0, 0, 0, false, F1);
   b.build(lids);
   lids.scale.y = 0.02;
 
-  // Schopf: rundes Lockenvolumen auf dem Kopf (eigene Gruppe, wippt sparsam nach)
+  // Schopf: rundes Lockenvolumen auf dem Kopf (eigene Gruppe, wippt sparsam nach); die Stirn bleibt frei
   const tuft = group(head, 0, 0.09, 0.02);
-  b.add(sh.sphere, fur, 0, 0.06, 0, 0.12, 0.085, 0.12, 0, 0, 0, false, F1);
-  fluff(0, 0.06, 0, 0.135, 0.1, 0.135, 70, 0.03, 0.046, (_x, y) => y < 0.0);
+  b.add(sh.sphere, fur, 0, 0.06, 0, 0.12, 0.085, 0.12, 0, 0, 0, false, DEEP);
+  fluff(0, 0.06, 0, 0.135, 0.1, 0.135, 110, 0.024, 0.036, (_x, y, z) => y < 0.0 || (z < -0.075 && y < 0.03));
   b.build(tuft);
 
-  // Ohren: lange, lockige Hängeohren, federnd aufgehängt; unten laufen sie in einzelne Locken aus
+  // Ohren: lange Hängeohren mit Spiral-Locken; außen und unten hängen lange Korkenzieher-Strähnen
   const ears: THREE.Group[] = [];
   for (const sx of [-1, 1]) {
     const ear = group(head, sx * 0.14, 0.05, 0.015);
-    b.add(org.ear, fur, sx * 0.025, 0, 0, 0.8, 1.0, 1.3, 0, 0, 0, false, F2);
-    fluff(sx * 0.03, -0.17, 0, 0.058, 0.165, 0.092, 64, 0.028, 0.042);
-    for (let k = 0; k < 5; k++) {
-      const z = (k - 2) * 0.04;
-      curl(sx * 0.03, -0.345 - (k % 2) * 0.022, z, 0.026, k % 2 ? F4 : F3);
-      curl(sx * 0.03, -0.375 - ((k + 1) % 2) * 0.02, z * 0.8, 0.018, F4);
+    b.add(org.ear, fur, sx * 0.025, 0, 0, 0.8, 1.0, 1.3, 0, 0, 0, false, DEEP);
+    fluff(sx * 0.03, -0.17, 0, 0.058, 0.165, 0.092, 76, 0.024, 0.034);
+    for (let k = 0; k < 9; k++) {
+      const th = -1.4 + k * 0.35;
+      const h = rnd01(k * 3.1 + (sx > 0 ? 7 : 0));
+      cork(sx * (0.03 + Math.cos(th) * 0.064), -0.19 - h * 0.05, Math.sin(th) * 0.098, 0.16 + (1 - h) * 0.05, 0.02, k % 3 === 0 ? F4 : k % 3 === 1 ? F3 : F1);
     }
+    for (let k = 0; k < 4; k++) cork(sx * 0.03, -0.27, (k - 1.5) * 0.045, 0.12 + (k % 2) * 0.025, 0.018, k % 2 ? F4 : F3);
     b.build(ear);
     ears.push(ear);
   }
