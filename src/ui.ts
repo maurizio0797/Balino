@@ -474,22 +474,25 @@ function buildMenu(): void {
 }
 
 function renderMenu(): void {
+  missions.ensureDailyMission();
   const d = getSave().data;
   menuMult.textContent = 'x' + d.missions.multiplier;
   menuBest.textContent = String(d.best);
-  const open = d.missions.slots.filter((s) => !s.done).length;
+  const open = d.missions.slots.filter((s) => !s.done).length + (d.dailyMission.day >= 0 && !d.dailyMission.done ? 1 : 0);
   menuDot.textContent = String(open);
   menuDot.style.display = open > 0 ? '' : 'none';
   // Vorschau der nächsten offenen Mission
   const list = missions.activeMissions();
-  const m = list.find((x) => !x.done) ?? list[0];
+  const dm = missions.dailyMission();
+  const isDaily = !!dm && !dm.done;
+  const m = isDaily ? dm : (list.find((x) => !x.done) ?? list[0]);
   if (m) {
     const pct = Math.round((100 * Math.min(m.progress, m.target)) / Math.max(1, m.target));
     menuMis.innerHTML =
-      '<span class="mm-main"><small>NÄCHSTE MISSION</small><b></b><span class="mm-track"><span style="width:' +
+      '<span class="mm-main"><small>' + (isDaily ? 'TAGES-MISSION' : 'NÄCHSTE MISSION') + '</small><b></b><span class="mm-track"><span style="width:' +
       pct +
       '%"></span></span></span><span class="mm-rew">+' +
-      missions.MISSION_REWARD +
+      (isDaily ? missions.DAILY_MISSION_REWARD : missions.MISSION_REWARD) +
       BOLT +
       '</span>';
     (menuMis.querySelector('b') as HTMLElement).textContent = m.text;
@@ -765,12 +768,15 @@ function buildMissions(): void {
 }
 
 function missionRows(box: HTMLElement, compact: boolean): void {
-  const list = missions.activeMissions();
+  const list: (missions.ActiveMission & { daily?: boolean })[] = missions.activeMissions();
+  const dm = missions.dailyMission();
+  if (dm) list.unshift({ ...dm, daily: true });
   for (const m of list) {
-    const row = el('div', 'mis' + (m.done ? ' done' : '') + (compact ? ' mis-c' : ''));
+    const row = el('div', 'mis' + (m.done ? ' done' : '') + (compact ? ' mis-c' : '') + (m.daily ? ' mis-daily' : ''));
     const chk = el('div', 'mis-chk');
     chk.innerHTML = m.done ? '&#10003;' : '';
     const body = el('div', 'mis-body');
+    if (m.daily) body.append(el('div', 'mis-tag', 'HEUTE'));
     body.append(el('div', 'mis-txt', m.text));
     const track = el('div', 'mis-track');
     const fill = el('div', 'mis-fill');
@@ -781,7 +787,7 @@ function missionRows(box: HTMLElement, compact: boolean): void {
     prog.append(track, num);
     body.append(prog);
     const rew = el('div', 'mis-rew');
-    rew.innerHTML = '+' + missions.MISSION_REWARD + BOLT;
+    rew.innerHTML = '+' + (m.daily ? missions.DAILY_MISSION_REWARD : missions.MISSION_REWARD) + BOLT;
     row.append(chk, body, rew);
     box.append(row);
   }

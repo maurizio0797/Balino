@@ -9,9 +9,11 @@ export const UPGRADE_IDS: readonly UpgradeId[] = ['boost', 'magnet', 'shield', '
 export const SUIT_IDS: readonly SuitId[] = ['classic', 'solar', 'shadow', 'nova'];
 export const GADGET_IDS: readonly GadgetId[] = ['emergencyShield', 'headstart'];
 
-// Reihenfolge = Missions-Pool #0..#8 (Details in missions.ts)
+// Reihenfolge = Missions-Pool #0..#12 (Details in missions.ts). 13 Einträge, je Set 3:
+// so mischen sich die Sets von selbst immer neu.
 export const MISSION_IDS = [
   'collect', 'dodge', 'powerups', 'danger', 'jumps', 'distance', 'rolls', 'smash', 'score',
+  'near', 'coinsRun', 'runs', 'zones',
 ] as const;
 export type MissionId = (typeof MISSION_IDS)[number];
 
@@ -34,6 +36,8 @@ export interface SaveV2 {
   settings: { mute: boolean; vibrate: boolean };
   /** Tägliche Belohnung: letzter abgeholter Kalendertag (-1 = nie), Zahl der Abholungen */
   daily: { last: number; count: number };
+  /** Tages-Mission: Kalendertag (-1 = keine), Missions-ID, Fortschritt */
+  dailyMission: { day: number; id: string; progress: number; done: boolean };
   /** Einführung im ersten Run abgeschlossen */
   tutorialDone: boolean;
   stats: { runs: number; totalDist: number; totalBlitz: number };
@@ -123,7 +127,7 @@ function browserStorage(): StorageLike | null {
   }
 }
 
-/** Slots für Set `n`: Pool-Einträge 3n, 3n+1, 3n+2 (modulo 9). */
+/** Slots für Set `n`: Pool-Einträge 3n, 3n+1, 3n+2 (modulo Pool-Größe). */
 export function makeSlots(setIndex: number): MissionSlot[] {
   const out: MissionSlot[] = [];
   for (let i = 0; i < 3; i++) {
@@ -144,6 +148,7 @@ export function defaultSave(): SaveV2 {
     missions: { setIndex: 0, slots: makeSlots(0), multiplier: 1 },
     settings: { mute: false, vibrate: true },
     daily: { last: -1, count: 0 },
+    dailyMission: { day: -1, id: MISSION_IDS[0], progress: 0, done: false },
     tutorialDone: false,
     stats: { runs: 0, totalDist: 0, totalBlitz: 0 },
   };
@@ -212,6 +217,11 @@ export function repairSave(raw: unknown): SaveV2 {
   const da = sub(o, 'daily');
   d.daily.last = int(da.last, -1, -1);
   d.daily.count = int(da.count, 0, 0);
+
+  const dm = sub(o, 'dailyMission');
+  if (MISSION_IDS.includes(dm.id as MissionId) && typeof dm.done === 'boolean') {
+    d.dailyMission = { day: int(dm.day, -1, -1), id: dm.id as string, progress: int(dm.progress, 0, 0), done: dm.done };
+  }
 
   const st = sub(o, 'stats');
   // alte Spielstände ohne das Feld: wer schon gelaufen ist, braucht keine Einführung

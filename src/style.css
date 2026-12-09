@@ -1525,3 +1525,8 @@ body {
 @keyframes hintLR { 0%, 100% { transform: translateX(-70px); } 50% { transform: translateX(70px); } }
 @keyframes hintUp { 0% { transform: translateY(40px); opacity: 0; } 25% { opacity: 1; } 80% { transform: translateY(-40px); opacity: 1; } 100% { transform: translateY(-40px); opacity: 0; } }
 @keyframes hintDown { 0% { transform: translateY(-40px); opacity: 0; } 25% { opacity: 1; } 80% { transform: translateY(40px); opacity: 1; } 100% { transform: translateY(40px); opacity: 0; } }
+
+/* ---- Tages-Mission ---- */
+.mis-daily { border-color: rgba(143, 211, 255, 0.55) !important; background: rgba(143, 211, 255, 0.1) !important; }
+.mis-tag { display: inline-block; margin-bottom: 2px; padding: 0 0.5em; border-radius: 2em; font-size: 0.56em; letter-spacing: 0.12em; background: #8fd3ff; color: #253139; }
+.mis-c .mis-tag { display: none; }

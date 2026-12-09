@@ -322,6 +322,7 @@ let lastPayout = 0;
 let evCoin = 0;
 let evPowerup = 0;
 let evSmash = 0;
+let evZone = 0;
 let evT = 0;
 let lastDistEv = 0;
 let lastScoreEv = 0;
@@ -613,8 +614,14 @@ function tryHeadstart(): void {
 
 /** Missions-Ereignisse melden (gebündelt), Abschlüsse als Toast; Set-Wechsel hebt den Multiplikator. */
 function reportMissions(force: boolean): void {
-  if (evCoin > 0) showDone(missions.missionEvent('coin', evCoin));
+  if (evCoin > 0) {
+    showDone(missions.missionEvent('coin', evCoin));
+    showDone(missions.missionEvent('coinRun', coins));
+  }
   evCoin = 0;
+  if (passes.near > 0) showDone(missions.missionEvent('near', passes.near));
+  if (evZone > 0) showDone(missions.missionEvent('zone', evZone));
+  evZone = 0;
   if (passes.dodge > 0) showDone(missions.missionEvent('dodge', passes.dodge));
   if (passes.barrierJump > 0) showDone(missions.missionEvent('barrierJump', passes.barrierJump));
   if (passes.gateRoll > 0) showDone(missions.missionEvent('gateRoll', passes.gateRoll));
@@ -642,7 +649,10 @@ function showDone(done: missions.CompletedMission[]): void {
   if (done.length === 0) return;
   sfx('mission');
   buzz('reward');
-  for (let i = 0; i < done.length; i++) toast('MISSION!', done[i].text, '+' + done[i].reward);
+  for (let i = 0; i < done.length; i++) {
+    if (done[i].daily) toast('TAGES-MISSION!', done[i].text, '+' + done[i].reward, '#8fd3ff');
+    else toast('MISSION!', done[i].text, '+' + done[i].reward);
+  }
   const m = missions.missionMultiplier();
   if (m !== missionMult) {
     missionMult = m;
@@ -750,6 +760,7 @@ function startRun(): void {
 
 /** Run-Zustände zurücksetzen (Szene steht bereits im Startbild, nichts neu erzeugen). */
 function resetRun(): void {
+  missions.ensureDailyMission(); // neuer Tag -> neue Tages-Mission
   // Anzug-Vorteile (SPEC_V2 §3.2) gelten ab Run-Start
   suitFx = economy.suitEffects(getSave().data.suits.active);
   player.laneTime = CFG.LANE_TIME * suitFx.laneTimeMult;
@@ -774,7 +785,7 @@ function resetRun(): void {
   hsUsed = false;
   hsEnv = 0;
   hsInvT = 0;
-  evCoin = evPowerup = evSmash = 0;
+  evCoin = evPowerup = evSmash = evZone = 0;
   evT = 0;
   lastDistEv = lastScoreEv = 0;
   zoneSnd = 0;
@@ -837,6 +848,7 @@ function gameOver(quiet = false): void {
   hum(false);
   // letzte Missions-Ereignisse, dann Münzen als Blitze gutschreiben (Solar ×1.2), run-Missionen zurücksetzen
   reportMissions(true);
+  showDone(missions.missionEvent('run', 1));
   const res = economy.creditRun(coins, score, dist);
   newBest = res.newBest;
   lastPayout = res.payout;
@@ -1153,7 +1165,10 @@ function loop(now: number): void {
         }
         const zn = zoneAt(dist);
         if (zn !== zoneSnd) {
-          if (dist > 1) sfx('zone');
+          if (dist > 1) {
+            sfx('zone');
+            evZone++;
+          }
           zoneSnd = zn;
         }
         evT += dt;
