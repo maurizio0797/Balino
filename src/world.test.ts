@@ -287,7 +287,7 @@ describe('Passieren: dodge / barrierJump / gateRoll', () => {
     };
   }
   /** Läuft, bis alles hinter Bali liegt; `act` gibt bei Front-Abstand die Aktion vor. */
-  function runPast(act?: (front: number) => Action | null): string[] {
+  function runPast(act?: (front: number) => Action | null, speed = 0): string[] {
     const hits: string[] = [];
     let done = false;
     for (let i = 0; i < 240; i++) {
@@ -301,7 +301,7 @@ describe('Passieren: dodge / barrierJump / gateRoll', () => {
       updatePlayer(p, dt);
       const h = checkCollision(p, false, false);
       if (h !== 'none') hits.push(h);
-      trackPasses(p);
+      trackPasses(p, speed);
     }
     return hits;
   }
@@ -310,20 +310,20 @@ describe('Passieren: dodge / barrierJump / gateRoll', () => {
     obstacles.length = 0;
     queue.length = 0;
     resetChaser();
-    passes.dodge = passes.barrierJump = passes.gateRoll = 0;
+    passes.dodge = passes.barrierJump = passes.gateRoll = passes.near = 0;
     p = createPlayer(rig);
   });
 
   it('Sprung über Barriere in der eigenen Spur: dodge + barrierJump', () => {
     obstacles.push(block('barrier', 0, -12));
     expect(runPast((f) => (f > -3.5 ? 'up' : null))).toEqual([]);
-    expect(passes).toEqual({ dodge: 1, barrierJump: 1, gateRoll: 0 });
+    expect(passes).toEqual({ dodge: 1, barrierJump: 1, gateRoll: 0, near: 0 });
   });
 
   it('Rolle unter Tor: dodge + gateRoll', () => {
     obstacles.push(block('gate', 0, -12));
     expect(runPast((f) => (f > -3 ? 'down' : null))).toEqual([]);
-    expect(passes).toEqual({ dodge: 1, barrierJump: 0, gateRoll: 1 });
+    expect(passes).toEqual({ dodge: 1, barrierJump: 0, gateRoll: 1, near: 0 });
   });
 
   it('Hindernis auf anderer Spur zählt nicht, getroffenes auch nicht', () => {
@@ -334,6 +334,18 @@ describe('Passieren: dodge / barrierJump / gateRoll', () => {
     obstacles.push(block('barrier', 0, -12));
     const hits = runPast();
     expect(hits[0]).toBe('crash');
-    expect(passes).toEqual({ dodge: 0, barrierJump: 0, gateRoll: 0 });
+    expect(passes).toEqual({ dodge: 0, barrierJump: 0, gateRoll: 0, near: 0 });
+  });
+
+  it('Knapp vorbei: später Spurwechsel zählt, früher nicht', () => {
+    obstacles.push(block('barrier', 0, -12));
+    expect(runPast((f) => (f > -3.5 ? 'left' : null), v)).toEqual([]);
+    expect(passes.near).toBe(1);
+    obstacles.length = 0;
+    passes.near = 0;
+    p = createPlayer(rig);
+    obstacles.push(block('barrier', 0, -12));
+    expect(runPast((f) => (f > -9 ? 'left' : null), v)).toEqual([]);
+    expect(passes.near).toBe(0);
   });
 });

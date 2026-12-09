@@ -73,6 +73,7 @@ import {
 import {
   initUI,
   setHud,
+  setRecord,
   loadBest,
   setPowers,
   setGadgets,
@@ -107,6 +108,7 @@ import {
 } from './powerups';
 import * as economy from './economy';
 import * as missions from './missions';
+import { buzz } from './haptics';
 import { initAudio, sfx, hum, suspendAudio, resumeAudio, devAudio, devRender, type SfxId } from './audio';
 
 const frame = document.getElementById('frame') as HTMLDivElement;
@@ -223,6 +225,52 @@ const chaser = proceduralFactory.chaser();
 scene.add(chaser.root);
 initChaser(chaser);
 
+// ---- Rekord-Marke: Zielband quer über die Straße an der weitesten Strecke ----
+const recordMark = ((): THREE.Group => {
+  const g = new THREE.Group();
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 96;
+  const c2 = cv.getContext('2d');
+  if (c2) {
+    c2.fillStyle = '#ffc93c';
+    c2.fillRect(0, 0, 512, 96);
+    c2.fillStyle = '#253139';
+    for (let i = 0; i < 16; i++) {
+      c2.fillRect(i * 32, i % 2 ? 0 : 84, 32, 12);
+      c2.fillRect(i * 32, i % 2 ? 84 : 0, 0, 0);
+    }
+    c2.font = '900 58px system-ui, sans-serif';
+    c2.textAlign = 'center';
+    c2.textBaseline = 'middle';
+    c2.fillText('DEIN REKORD', 256, 50);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const band = new THREE.Mesh(new THREE.PlaneGeometry(CFG.ROAD_W, 1.3), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+  band.position.y = 4.4;
+  const poleM = new THREE.MeshToonMaterial({ color: 0x253139 });
+  const poleG = new THREE.CylinderGeometry(0.09, 0.09, 5.05, 8);
+  for (const sx of [-1, 1]) {
+    const p = new THREE.Mesh(poleG, poleM);
+    p.position.set((sx * CFG.ROAD_W) / 2, 2.52, 0);
+    g.add(p);
+  }
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(CFG.ROAD_W, 0.5), new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.85 }));
+  line.rotation.x = -Math.PI / 2;
+  line.position.y = 0.02;
+  g.add(band, line);
+  g.visible = false;
+  scene.add(g);
+  return g;
+})();
+/** Marke an die Rekord-Strecke setzen (nur sichtbar, wenn sie voraus im Bild liegt). */
+function placeRecordMark(): void {
+  const z = dist - runBestDist; // < 0 = voraus
+  recordMark.visible = runBestDist >= 150 && z < 6 && z > -CFG.FOG_FAR;
+  if (recordMark.visible) recordMark.position.z = z;
+}
+
 // Gradient-Map + Horizont-Krümmung auf alles in der Szene (Partikel krümmen sich selbst)
 toonify(scene);
 const groundShadow = GFX_SHADOW ? createGroundShadow(renderer, scene, sun) : null; // nach dem Aufbau: sammelt alle Werfer
@@ -273,6 +321,12 @@ let evT = 0;
 let lastDistEv = 0;
 let lastScoreEv = 0;
 const EV_T = 0.25;
+const NEAR_BONUS = 40; // Score je Knapp-vorbei (× Multiplikator)
+let runBest = 0; // Highscore zu Run-Beginn (Rekord-Zeile, REKORD!-Moment)
+let runBestDist = 0; // Rekord-Marke auf der Straße
+let recordHit = false;
+let nearSeen = 0;
+let nearRun = 0; // Knapp-vorbei in diesem Run (Game-Over-Anzeige)
 // Task 11: Ton je Spieler-Aktion, Zonenwechsel
 const ACT_SFX: Record<Action, SfxId> = { left: 'swipe', right: 'swipe', up: 'jump', down: 'slide' };
 let zoneSnd = 0;
@@ -502,6 +556,7 @@ function startBoost(dur: number): void {
 function onPickup(k: PowerId): void {
   const dur = economy.upgradeValue(k, getSave().data.upgrades[k]);
   sfx('pickup');
+  buzz('pickup');
   if (k === 'boost') startBoost(dur); // Brummen folgt aus dem Boost-Timer
   else {
     activatePower(pw, k, dur);
@@ -543,7 +598,8 @@ function reportMissions(force: boolean): void {
   if (passes.dodge > 0) showDone(missions.missionEvent('dodge', passes.dodge));
   if (passes.barrierJump > 0) showDone(missions.missionEvent('barrierJump', passes.barrierJump));
   if (passes.gateRoll > 0) showDone(missions.missionEvent('gateRoll', passes.gateRoll));
-  passes.dodge = passes.barrierJump = passes.gateRoll = 0;
+  passes.dodge = passes.barrierJump = passes.gateRoll = passes.near = 0;
+  nearSeen = 0;
   const ds = takeDangerSurvived();
   if (ds > 0) showDone(missions.missionEvent('dangerSurvived', ds));
   if (evPowerup > 0) showDone(missions.missionEvent('powerup', evPowerup));
@@ -565,6 +621,7 @@ function reportMissions(force: boolean): void {
 function showDone(done: missions.CompletedMission[]): void {
   if (done.length === 0) return;
   sfx('mission');
+  buzz('reward');
   for (let i = 0; i < done.length; i++) toast('MISSION!', done[i].text, '+' + done[i].reward);
   const m = missions.missionMultiplier();
   if (m !== missionMult) {
@@ -595,6 +652,7 @@ function menuScene(menuFog: boolean): void {
   clearToasts();
   clearInput();
   updateSpeedlines(0, false);
+  recordMark.visible = false;
   baliYaw = yawTarget = CFG.MENU_YAW;
   bali.root.rotation.y = baliYaw;
   dist = 0;
@@ -700,16 +758,21 @@ function resetRun(): void {
   evT = 0;
   lastDistEv = lastScoreEv = 0;
   zoneSnd = 0;
-  passes.dodge = passes.barrierJump = passes.gateRoll = 0;
+  passes.dodge = passes.barrierJump = passes.gateRoll = passes.near = 0;
+  nearSeen = nearRun = 0;
   takeDangerSurvived();
   newBest = false;
   overT = 0;
+  runBest = getSave().data.best;
+  runBestDist = getSave().data.bestDist;
+  recordHit = false;
 }
 
 let lastGround = 0;
 
 function gameOver(): void {
   sfx('crash');
+  buzz('crash');
   hum(false);
   shake(CFG.SHAKE_CRASH);
   catchPlayer();
@@ -722,7 +785,7 @@ function gameOver(): void {
   best = loadBest();
   overT = 0;
   setCamMode('over', CFG.CAM_OVER_T);
-  showGameOver({ score, dist, coins, payout: lastPayout, newBest, best });
+  showGameOver({ score, dist, coins, payout: lastPayout, newBest, best, prevBest: res.prevBest, near: nearRun });
   setState('GAME_OVER');
 }
 
@@ -937,6 +1000,7 @@ function loop(now: number): void {
         const o = smashedObstacle();
         if (o) smashObstacle(o);
         sfx('smash');
+        buzz('smash');
         burst(player.x, player.y + 0.7, -0.9, HIT_ZONE[zoneAt(dist) % 3], 'smash');
         shake(CFG.SHAKE_SMASH);
         popup('ZAP!');
@@ -952,6 +1016,7 @@ function loop(now: number): void {
         powerFx.shock();
         burst(player.x, player.y + 0.7, -0.7, FX_COL.shield, 'smash');
         sfx('shieldBreak');
+        buzz('stumble');
         hitstop(CFG.HITSTOP_T);
         shake(CFG.SHAKE_STUMBLE);
         popup('SHIELD!');
@@ -959,6 +1024,7 @@ function loop(now: number): void {
         stumblePlayer(player);
         burst(player.x, player.y + 0.6, -0.6, HIT_ZONE[zoneAt(dist) % 3], 'hit');
         sfx('stumble');
+        buzz('stumble');
         triggerDanger(suitFx.dangerT);
         hitstop(CFG.HITSTOP_T);
         shake(CFG.SHAKE_STUMBLE);
@@ -970,11 +1036,22 @@ function loop(now: number): void {
       }
 
       if (state === 'PLAYING') {
-        trackPasses(player);
+        trackPasses(player, speed);
+        if (passes.near > nearSeen) {
+          // Knapp vorbei: Mut wird belohnt
+          const k = passes.near - nearSeen;
+          nearSeen = passes.near;
+          nearRun += k;
+          smashBonus += NEAR_BONUS * mult * k;
+          popup('KNAPP!');
+          sfx('near');
+          buzz('near');
+        }
         const n = collectCoins(player, dist, dz, pw.t.magnet > 0, dt);
         if (n > 0) {
           burst(player.x, player.y + 0.55, -0.35, FX_COL.coin, 'coin');
           sfx('coin'); // Combo-Tonhöhe + Drosselung in audio.ts
+          buzz('coin');
           const v = n * coinValue(pw); // 2x: doppelt (Blitze + Münz-Score)
           coins += v;
           evCoin += v;
@@ -985,6 +1062,13 @@ function loop(now: number): void {
           onPickup(k);
         }
         score = calcScore(dist, coins, mult, smashBonus);
+        if (!recordHit && runBest > 0 && score > runBest) {
+          // Rekord im Lauf gebrochen: der große Moment
+          recordHit = true;
+          popup('REKORD!');
+          sfx('record');
+          buzz('reward');
+        }
         const zn = zoneAt(dist);
         if (zn !== zoneSnd) {
           if (dist > 1) sfx('zone');
@@ -1005,6 +1089,7 @@ function loop(now: number): void {
       }
       lastGround = player.groundY;
 
+      placeRecordMark();
       updateChaser(dt, player);
       const fast = boosting || turbo;
       bali.update(dt, fast && player.state === 'run' ? 'boost' : player.state, turbo ? 1 : speed01);
@@ -1014,6 +1099,7 @@ function loop(now: number): void {
     const turbo = hs.active || hsEnv > 0;
     const he = hs.active ? 1 : hsEnv * hsEnv * (3 - 2 * hsEnv);
     setHud(score, dist, coins, mult);
+    setRecord(runBest <= 0 ? -1 : Math.max(0, runBest - score));
     setPowers(power01(pw, 'boost'), power01(pw, 'magnet'), power01(pw, 'shield'), power01(pw, 'double'), pw.emergency);
     const gd = getSave().data.gadgets;
     setGadgets(gd.emergencyShield, pw.t.shield > 0);

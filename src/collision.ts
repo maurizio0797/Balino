@@ -2,7 +2,7 @@
 import { CFG } from './config';
 import type { Player } from './player';
 import type { VisualRig } from './rigs';
-import { obstacles, OBS_TOUCHED, OBS_PASSED, OBS_INLANE, OBS_AIR, OBS_ROLL, type Obstacle } from './world';
+import { obstacles, OBS_TOUCHED, OBS_PASSED, OBS_INLANE, OBS_AIR, OBS_ROLL, OBS_LEFT, OBS_NEAR, OBS_NEARED, type Obstacle } from './world';
 
 export type Hit = 'none' | 'stumble' | 'crash' | 'smash';
 
@@ -75,14 +75,17 @@ export function checkCollision(p: Player, boosting: boolean, danger: boolean): H
 
 // ---- Passieren (Missions-Ereignisse dodge / barrierJump / gateRoll) ----
 /** Zähler seit dem letzten `takePasses` (vorbelegt, keine Allocations). */
-export const passes = { dodge: 0, barrierJump: 0, gateRoll: 0 };
+export const passes = { dodge: 0, barrierJump: 0, gateRoll: 0, near: 0 };
+/** Knapp vorbei: Spur erst verlassen, als das Hindernis weniger als so viele Sekunden entfernt war. */
+export const NEAR_T = 0.3;
 const WATCH_Z = 15; // ab hier zählt "war in Balis Spur" als Ausweichen
 
 /**
  * Nach `checkCollision` aufrufen: merkt sich je Hindernis, ob es in Balis Spur lag und ob Bali es
  * in der Luft / in der Rolle überquert hat; zählt beim Passieren (Hinterkante hinter Bali) unbeschadete.
+ * `speed` (m/s) > 0 schaltet den Knapp-vorbei-Bonus ein: Spur erst im letzten Moment verlassen.
  */
-export function trackPasses(p: Player): void {
+export function trackPasses(p: Player, speed = 0): void {
   const b = p.box;
   const air = p.state === 'jump';
   const roll = p.state === 'roll';
@@ -92,6 +95,16 @@ export function trackPasses(p: Player): void {
     const ob = o.box;
     if (ob.max.z < -WATCH_Z) continue;
     if (o.lane === p.lane) o.flags |= OBS_INLANE;
+    else if (o.flags & OBS_INLANE && !(o.flags & OBS_LEFT)) {
+      o.flags |= OBS_LEFT;
+      const gap = -ob.max.z; // Abstand der Vorderkante
+      if (speed > 0 && gap > 0 && gap < (speed + o.vz) * NEAR_T) o.flags |= OBS_NEAR;
+    }
+    // Knapp vorbei: zählt, sobald die Vorderkante Bali erreicht (Bali ist dann schon sicher daneben)
+    if ((o.flags & (OBS_NEAR | OBS_NEARED | OBS_TOUCHED)) === OBS_NEAR && ob.max.z > b.min.z) {
+      o.flags |= OBS_NEARED;
+      if (o.lane !== p.lane) passes.near++;
+    }
     // Überlappung in x und z: Luft/Rolle merken
     if (b.max.x > ob.min.x && b.min.x < ob.max.x && b.max.z > ob.min.z && b.min.z < ob.max.z) {
       if (air) o.flags |= OBS_AIR;

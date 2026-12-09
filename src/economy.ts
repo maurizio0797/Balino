@@ -146,6 +146,8 @@ export function useGadget(id: GadgetId): boolean {
 export interface RunResult {
   payout: number;
   newBest: boolean;
+  /** Highscore vor diesem Run */
+  prevBest: number;
 }
 
 /** Run-Ende: Blitze auszahlen (Solar-Bonus, aufgerundet), Highscore und Statistik. */
@@ -157,11 +159,40 @@ export function creditRun(runBlitz: number, score: number, dist: number): RunRes
   const payout = Math.max(0, Math.ceil(raw - 1e-9));
   d.blitz += payout;
   const sc = Math.max(0, Math.floor(score));
+  const prevBest = d.best;
   const newBest = sc > d.best;
   if (newBest) d.best = sc;
+  d.bestDist = Math.max(d.bestDist, Math.max(0, Math.floor(dist)));
   d.stats.runs++;
   d.stats.totalDist += Math.max(0, Math.floor(dist));
   d.stats.totalBlitz += payout;
   s.save();
-  return { payout, newBest };
+  return { payout, newBest, prevBest };
+}
+
+export interface Goal {
+  name: string;
+  price: number;
+  /** fehlende Blitze (0 = jetzt kaufbar) */
+  missing: number;
+}
+
+/**
+ * Nächstes Kaufziel für die Game-Over-Anzeige: das günstigste, was noch offen ist
+ * (nächste Upgrade-Stufe oder Anzug). null = alles gekauft.
+ */
+export function nextGoal(): Goal | null {
+  const d = getSave().data;
+  let best: Goal | null = null;
+  const take = (name: string, price: number): void => {
+    if (!best || price < best.price) best = { name, price, missing: Math.max(0, price - d.blitz) };
+  };
+  for (const id of Object.keys(UPGRADES) as UpgradeId[]) {
+    const lvl = d.upgrades[id];
+    if (lvl < MAX_LEVEL) take(UPGRADES[id].name + ' Stufe ' + (lvl + 1), upgradeCost(lvl));
+  }
+  for (const id of Object.keys(SUITS) as SuitId[]) {
+    if (!d.suits.owned.includes(id)) take(SUITS[id].name, SUITS[id].price);
+  }
+  return best;
 }

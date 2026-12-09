@@ -20,7 +20,11 @@ export type SfxId =
   | 'mission'
   | 'ui'
   | 'zone'
-  | 'start';
+  | 'start'
+  | 'near'
+  | 'record'
+  | 'reward'
+  | 'tick';
 
 // ---- Münz-Combo (reine Logik) ----
 /** Dur-Pentatonik in Halbtönen: steigt in Stufen, klingt nie schief. */
@@ -340,6 +344,20 @@ function play(c: BaseAudioContext, id: SfxId, t: number, arg: number): void {
     case 'zone':
       tone(c, 'sine', NOTE(0), NOTE(0), t, 0.6, 0.1, 0.02);
       tone(c, 'sine', NOTE(7), NOTE(7), t + 0.1, 0.6, 0.08, 0.02);
+      break;
+    case 'near':
+      noise(c, t, 0.14, 0.26, bp(1800, 5200, 1.6), 0.01);
+      tone(c, 'triangle', NOTE(12), NOTE(19), t, 0.11, 0.16, 0.004);
+      break;
+    case 'record':
+      notes(c, t, [NOTE(0), NOTE(4), NOTE(7), NOTE(12), NOTE(16)], 0.07, 0.08, 0.5, 0.18);
+      break;
+    case 'reward':
+      notes(c, t, [NOTE(7), NOTE(12), NOTE(14), NOTE(19), NOTE(24)], 0.08, 0.09, 0.55, 0.17);
+      noise(c, t + 0.3, 0.3, 0.08, bp(5000, 9000, 1.2), 0.02);
+      break;
+    case 'tick':
+      tone(c, 'square', 880, 880, t, 0.04, 0.07, 0.002, lp(2400, 1600));
       break;
     case 'start':
       noise(c, t, 0.42, 0.3, bp(300, 3200, 1.2), 0.06);

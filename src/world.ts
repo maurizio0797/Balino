@@ -1353,6 +1353,9 @@ export const OBS_PASSED = 2; // schon gezählt
 export const OBS_INLANE = 4; // lag kurz vor Bali in seiner Spur
 export const OBS_AIR = 8; // Bali war darüber in der Luft
 export const OBS_ROLL = 16; // Bali war darunter in der Rolle
+export const OBS_LEFT = 32; // Bali hat die Spur des Hindernisses verlassen
+export const OBS_NEARED = 128; // Knapp-vorbei schon belohnt
+export const OBS_NEAR = 64; // ... und zwar erst im letzten Moment (Knapp-vorbei-Bonus)
 
 /** Aktive Hindernisse (gepoolt). Kollision (Task 4) liest `type`, `lane`, `z`, `box`. */
 export const obstacles: Obstacle[] = [];

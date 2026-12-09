@@ -8,6 +8,7 @@ import type { GameState } from './config';
 import * as economy from './economy';
 import * as missions from './missions';
 import { sfx, setMuted } from './audio';
+import { buzz, canBuzz } from './haptics';
 
 export interface UiHandlers {
   play(): void;
@@ -27,6 +28,10 @@ export interface UiHandlers {
 }
 
 export interface OverInfo {
+  /** Highscore vor diesem Run */
+  prevBest: number;
+  /** Knapp-vorbei in diesem Run */
+  near: number;
   score: number;
   dist: number;
   coins: number;
@@ -88,6 +93,8 @@ const RESTART_ICO =
   '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 7.75 10h-2.6A5.5 5.5 0 1 1 12 6.5c1.5 0 2.87.6 3.87 1.6L13 11h8V3l-3.35 3.35A7.97 7.97 0 0 0 12 4z"/></svg>';
 const HOME_ICO =
   '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 11.2h2.7V20a1 1 0 0 0 1 1h4.3v-6h3v6h4.3a1 1 0 0 0 1-1v-8.8h2.7z"/></svg>';
+const VIB_ICO =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3z"/><path class="s" d="M3 9v6M21 9v6"/></svg>';
 const PAUSE_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 const SHIELD_ICO =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>';
@@ -130,6 +137,8 @@ let scoreEl: HTMLDivElement | null = null;
 let distEl: HTMLSpanElement | null = null;
 let coinEl: HTMLSpanElement | null = null;
 let multEl: HTMLSpanElement | null = null;
+let recEl: HTMLDivElement | null = null;
+let lastRec = -2;
 let gadgetEl: HTMLButtonElement | null = null;
 let gadgetNum: HTMLSpanElement | null = null;
 let hsBtn: HTMLButtonElement | null = null;
@@ -163,7 +172,8 @@ function buildHud(root: HTMLElement): void {
   coinEl = el('span');
   coinWrap.append(coinEl);
   row.append(distEl, coinWrap);
-  card.append(top, row);
+  recEl = el('div', 'hud-rec');
+  card.append(top, row, recEl);
 
   // Timer-Balken (nur aktive sichtbar)
   const barBox = el('div', 'hud-bars');
@@ -285,6 +295,17 @@ export function setHud(score: number, dist: number, coins: number, mult: number)
   }
 }
 
+/** Rekord-Zeile im HUD: `left` > 0 = Punkte bis zum Rekord, 0 = Rekord gebrochen, -1 = aus (noch kein Rekord). */
+export function setRecord(left: number): void {
+  if (!recEl) return;
+  const v = left > 0 ? Math.ceil(left / 10) * 10 : left; // 10er-Schritte: wenig DOM-Arbeit
+  if (v === lastRec) return;
+  lastRec = v;
+  recEl.style.display = v < 0 ? 'none' : '';
+  recEl.classList.toggle('on', v === 0);
+  recEl.textContent = v === 0 ? 'NEUER REKORD!' : 'Rekord in ' + v;
+}
+
 /** Highscore aus dem Save (alter Key wird dort migriert). */
 export function loadBest(): number {
   return getSave().data.best;
@@ -310,7 +331,26 @@ function muteBtn(hudStyle: boolean): HTMLButtonElement {
   return b;
 }
 
+const vibBtns: HTMLButtonElement[] = [];
+
+/** Vibration an/aus (nur auf Geräten, die vibrieren können). */
+function vibBtn(): HTMLButtonElement | null {
+  if (!canBuzz()) return null;
+  const b = btn('btn-ico btn-mute btn-vib', VIB_ICO, () => {
+    const s = getSave();
+    s.data.settings.vibrate = !s.data.settings.vibrate;
+    s.save();
+    syncMute();
+    buzz('pickup');
+  });
+  b.setAttribute('aria-label', 'Vibration an/aus');
+  vibBtns.push(b);
+  return b;
+}
+
 function syncMute(): void {
+  const vOff = !getSave().data.settings.vibrate;
+  for (const b of vibBtns) b.classList.toggle('muted', vOff);
   const m = getSave().data.settings.mute;
   for (const b of muteBtns) {
     b.innerHTML = m ? SND_OFF : SND_ON;
@@ -378,7 +418,10 @@ function buildMenu(): void {
   best.innerHTML = STAR;
   menuBest = el('span');
   best.append(menuBest);
-  bar.append(wallet(), mult, best, el('div', 'grow'), muteBtn(false));
+  bar.append(wallet(), mult, best, el('div', 'grow'));
+  const vb = vibBtn();
+  if (vb) bar.append(vb);
+  bar.append(muteBtn(false));
 
   const logo = el('div', 'logo');
   logo.innerHTML =
@@ -734,14 +777,46 @@ export function showGameOver(r: OverInfo): void {
   best.append(el('small', '', 'BEST'), el('b', '', String(r.best)));
   stats.append(dist, bl, best);
 
+  // Ansporn: wie knapp war der Rekord, was ist das nächste Ziel im Shop?
+  const hints = el('div', 'over-hints');
+  if (!r.newBest && r.prevBest > 0) {
+    const gap = r.prevBest - r.score;
+    const h = el('div', 'over-hint' + (gap <= r.prevBest * 0.15 ? ' hot' : ''));
+    h.innerHTML = gap <= r.prevBest * 0.15 ? 'So knapp! Nur <b>' + gap + '</b> Punkte bis zum Rekord' : 'Noch <b>' + gap + '</b> Punkte bis zum Rekord';
+    hints.append(h);
+  } else if (r.newBest && r.prevBest > 0) {
+    const h = el('div', 'over-hint hot');
+    h.innerHTML = 'Alter Rekord um <b>' + (r.score - r.prevBest) + '</b> Punkte geschlagen!';
+    hints.append(h);
+  }
+  if (r.near > 0) {
+    const h = el('div', 'over-hint');
+    h.innerHTML = '<b>' + r.near + 'x</b> knapp vorbei – stark!';
+    hints.append(h);
+  }
+  const goal = economy.nextGoal();
+  if (goal) {
+    const g = el('div', 'over-goal' + (goal.missing === 0 ? ' ready' : ''));
+    const t = el('div', 'over-goal-t');
+    t.innerHTML = goal.missing === 0 ? 'Jetzt im Shop: <b></b>' : 'Noch <i>' + goal.missing + '</i>' + BOLT + ' bis <b></b>';
+    (t.querySelector('b') as HTMLElement).textContent = goal.name;
+    const track = el('div', 'mis-track');
+    const fill = el('div', 'mis-fill');
+    fill.style.width = Math.round((100 * (goal.price - goal.missing)) / Math.max(1, goal.price)) + '%';
+    track.append(fill);
+    g.append(t, track);
+    hints.append(g);
+  }
+
   const mis = el('div', 'over-mis');
   mis.append(el('div', 'over-mis-h', 'MISSIONEN  x' + missions.missionMultiplier()));
   missionRows(mis, true);
 
   const again = btn('btn-wide btn-yellow btn-again', TOUCH ? 'NOCHMAL' : 'NOCHMAL <small>(R)</small>', () => H.restart());
   const row = el('div', 'over-row');
-  row.append(btn('btn-half btn-blue', 'SHOP', () => H.shop()), btn('btn-half btn-white', 'MENÜ', () => H.menu()));
-  overBox.append(title, score, stats, mis, again, row);
+  const shopB = btn('btn-half btn-blue' + (goal && goal.missing === 0 ? ' glow' : ''), 'SHOP', () => H.shop());
+  row.append(shopB, btn('btn-half btn-white', 'MENÜ', () => H.menu()));
+  overBox.append(title, score, stats, hints, mis, again, row);
 }
 
 // =====================================================================

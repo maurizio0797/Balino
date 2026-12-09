@@ -24,12 +24,14 @@ export interface MissionSlot {
 export interface SaveV2 {
   v: 2;
   best: number;
+  /** weiteste Strecke (m) – Rekord-Marke auf der Straße */
+  bestDist: number;
   blitz: number;
   upgrades: Record<UpgradeId, number>;
   suits: { owned: SuitId[]; active: SuitId };
   gadgets: Record<GadgetId, number>;
   missions: { setIndex: number; slots: MissionSlot[]; multiplier: number };
-  settings: { mute: boolean };
+  settings: { mute: boolean; vibrate: boolean };
   stats: { runs: number; totalDist: number; totalBlitz: number };
 }
 
@@ -130,12 +132,13 @@ export function defaultSave(): SaveV2 {
   return {
     v: 2,
     best: 0,
+    bestDist: 0,
     blitz: 0,
     upgrades: { boost: 1, magnet: 1, shield: 1, double: 1 },
     suits: { owned: ['classic'], active: 'classic' },
     gadgets: { emergencyShield: 0, headstart: 0 },
     missions: { setIndex: 0, slots: makeSlots(0), multiplier: 1 },
-    settings: { mute: false },
+    settings: { mute: false, vibrate: true },
     stats: { runs: 0, totalDist: 0, totalBlitz: 0 },
   };
 }
@@ -172,6 +175,7 @@ export function repairSave(raw: unknown): SaveV2 {
   const o = isObj(raw) ? raw : {};
 
   d.best = int(o.best, 0, 0);
+  d.bestDist = int(o.bestDist, 0, 0);
   d.blitz = int(o.blitz, 0, 0);
 
   const up = sub(o, 'upgrades');
@@ -197,6 +201,7 @@ export function repairSave(raw: unknown): SaveV2 {
 
   const se = sub(o, 'settings');
   d.settings.mute = typeof se.mute === 'boolean' ? se.mute : false;
+  d.settings.vibrate = typeof se.vibrate === 'boolean' ? se.vibrate : true;
 
   const st = sub(o, 'stats');
   d.stats.runs = int(st.runs, 0, 0);

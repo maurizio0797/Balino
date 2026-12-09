@@ -83,8 +83,8 @@ describe('Gadgets', () => {
 describe('creditRun', () => {
   it('zahlt aus, setzt Highscore und Statistik', () => {
     s.data.best = 100;
-    expect(creditRun(37, 90, 420.6)).toEqual({ payout: 37, newBest: false });
-    expect(creditRun(3, 250, 100)).toEqual({ payout: 3, newBest: true });
+    expect(creditRun(37, 90, 420.6)).toMatchObject({ payout: 37, newBest: false });
+    expect(creditRun(3, 250, 100)).toMatchObject({ payout: 3, newBest: true });
     expect(s.data.blitz).toBe(40);
     expect(s.data.best).toBe(250);
     expect(s.data.stats).toEqual({ runs: 2, totalDist: 520, totalBlitz: 40 });

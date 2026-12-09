@@ -131,6 +131,10 @@ body {
 .pop-magnet::before { background: #b8432b; }
 .pop-double { color: #e8b24a; }
 .pop-double::before { background: #a21caf; }
+.pop-near { color: #fff; font-style: italic; }
+.pop-near::before { background: #e0562b; }
+.pop-record { color: #2b2030; }
+.pop-record::before { background: #ffc93c; }
 
 /* ---- Zonen-Banner ---- */
 .zone-banner {
@@ -1457,3 +1461,20 @@ body {
   box-shadow: none;
   letter-spacing: 0.1em;
 }
+
+/* ---- Rekord-Zeile im HUD, Ansporn im Game Over ---- */
+.hud-rec { margin-top: 2px; font-size: 0.62em; letter-spacing: 0.06em; color: rgba(243, 231, 208, 0.78); white-space: nowrap; }
+.hud-rec.on { color: #ffc93c; animation: bestPulse 0.5s ease-in-out infinite alternate; }
+.over-hints { display: flex; flex-direction: column; gap: 5px; }
+.over-hints:empty { display: none; }
+.over-hint { text-align: center; font-size: 0.74em; color: rgba(243, 231, 208, 0.85); }
+.over-hint b { color: #fff; }
+.over-hint.hot { color: #ffc93c; font-size: 0.82em; }
+.over-hint.hot b { color: #ffe9a8; }
+.over-goal { padding: 6px 10px 8px; border-radius: 12px; background: rgba(243, 231, 208, 0.07); border: 1px solid rgba(243, 231, 208, 0.13); }
+.over-goal-t { font-size: 0.7em; color: rgba(243, 231, 208, 0.85); margin-bottom: 5px; }
+.over-goal-t b { color: #fff; }
+.over-goal-t i { font-style: normal; color: #ffc93c; font-weight: 900; }
+.over-goal-t .bolt { width: 0.85em; height: 0.85em; vertical-align: -0.08em; fill: #ffc93c; }
+.over-goal.ready { background: rgba(233, 184, 79, 0.2); border-color: rgba(233, 184, 79, 0.6); }
+.over-panel .btn-half.glow { border-color: #e9b84f; color: #ffe9a8; animation: bestPulse 0.6s ease-in-out infinite alternate; }

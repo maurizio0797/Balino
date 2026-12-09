@@ -210,7 +210,7 @@ export function resetFx(): void {
 }
 
 // ---- Comic-Popups (SPEC_V2 §6.6): gepoolte DOM-Elemente, Stil je Wort in style.css ----
-export type PopWord = 'ZAP!' | 'WHOOSH!' | 'BOOST!' | 'SHIELD!' | 'CRASH!' | 'MAGNET!' | '2X!';
+export type PopWord = 'ZAP!' | 'WHOOSH!' | 'BOOST!' | 'SHIELD!' | 'CRASH!' | 'MAGNET!' | '2X!' | 'KNAPP!' | 'REKORD!';
 const POP_POOL = 4;
 const pops: HTMLDivElement[] = [];
 const popAnims: (Animation | null)[] = [];
@@ -223,6 +223,8 @@ const POP_CLASS: Record<PopWord, string> = {
   'CRASH!': 'pop pop-crash',
   'MAGNET!': 'pop pop-magnet',
   '2X!': 'pop pop-double',
+  'KNAPP!': 'pop pop-near',
+  'REKORD!': 'pop pop-record',
 };
 // Keyframes einmalig (keine Allocations pro Popup); --r/--dx variieren über CSS-Variablen
 const POP_KF: Keyframe[] = [
