@@ -120,48 +120,59 @@ export function facadeTexture(): THREE.CanvasTexture {
       g.fillStyle = 'rgba(120,90,40,0.28)';
       g.fillRect(0, (r + 1) * ch - 3, w, 3);
       for (let c = 0; c < cols; c++) {
-        const x = c * cw + cw * 0.14;
-        const y = r * ch + ch * 0.12;
-        const ww = cw * 0.72;
-        const wh = ch * 0.58;
-        const warm = rnd() < 0.22;
-        // Rahmen
-        g.fillStyle = '#C9B48A';
-        g.fillRect(x - 4, y - 4, ww + 8, wh + 8);
+        // Fenster schmaler als das Feld: zwischen den Fenstern bleibt eine ruhige, zusammenhängende Wandfläche
+        const ww = cw * 0.6;
+        const wh = ch * 0.56;
+        const x = c * cw + (cw - ww) / 2;
+        const y = r * ch + ch * 0.13;
+        const warm = rnd() < 0.18;
+        // Laibung: das Fenster sitzt zurückgesetzt in der Wand (dunkle Kante oben/links, helle unten/rechts)
+        const f = 7;
+        g.fillStyle = '#B49E76';
+        g.fillRect(x - f, y - f, ww + 2 * f, wh + 2 * f);
+        g.fillStyle = 'rgba(70,50,25,0.45)';
+        g.fillRect(x - f, y - f, ww + 2 * f, f * 0.6);
+        g.fillRect(x - f, y - f, f * 0.6, wh + 2 * f);
+        g.fillStyle = 'rgba(255,250,235,0.7)';
+        g.fillRect(x - f, y + wh + f * 0.4, ww + 2 * f, f * 0.6);
+        g.fillRect(x + ww + f * 0.4, y - f, f * 0.6, wh + 2 * f);
         const gr = g.createLinearGradient(x, y, x, y + wh);
         if (warm) {
-          gr.addColorStop(0, '#FFE9A8');
-          gr.addColorStop(1, '#FFB65C');
+          gr.addColorStop(0, '#FFE9B0');
+          gr.addColorStop(1, '#F2B266');
         } else {
-          gr.addColorStop(0, '#BFEFFF');
-          gr.addColorStop(0.55, '#5FB6E6');
-          gr.addColorStop(1, '#2F7FC2');
+          // ruhiges Türkis statt kräftigem Blau
+          gr.addColorStop(0, '#C9ECE8');
+          gr.addColorStop(0.5, '#6FC4C1');
+          gr.addColorStop(1, '#3F8E94');
         }
         g.fillStyle = gr;
         g.fillRect(x, y, ww, wh);
-        // Spiegelung: schräger Glanzstreifen
         g.save();
         g.beginPath();
         g.rect(x, y, ww, wh);
         g.clip();
-        g.fillStyle = warm ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.42)';
+        // ein einzelner, zurückhaltender Glanzstreifen
+        g.fillStyle = warm ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.28)';
         g.beginPath();
-        g.moveTo(x + ww * 0.15, y);
-        g.lineTo(x + ww * 0.45, y);
-        g.lineTo(x + ww * 0.05, y + wh);
-        g.lineTo(x - ww * 0.25, y + wh);
+        g.moveTo(x + ww * 0.2, y);
+        g.lineTo(x + ww * 0.5, y);
+        g.lineTo(x + ww * 0.1, y + wh);
+        g.lineTo(x - ww * 0.2, y + wh);
         g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.18)';
-        g.beginPath();
-        g.moveTo(x + ww * 0.6, y);
-        g.lineTo(x + ww * 0.7, y);
-        g.lineTo(x + ww * 0.3, y + wh);
-        g.lineTo(x + ww * 0.2, y + wh);
-        g.fill();
+        // Schlagschatten der Laibung auf dem Glas (oben und links) -> Tiefe
+        g.fillStyle = 'rgba(20,45,55,0.38)';
+        g.fillRect(x, y, ww, wh * 0.12);
+        g.fillRect(x, y, ww * 0.09, wh);
         g.restore();
         // Sprosse
-        g.fillStyle = '#C9B48A';
+        g.fillStyle = '#B49E76';
         g.fillRect(x + ww / 2 - 1.5, y, 3, wh);
+        // Fensterbank mit Schatten darunter
+        g.fillStyle = '#FBF4E2';
+        g.fillRect(x - f - 3, y + wh + f, ww + 2 * f + 6, 5);
+        g.fillStyle = 'rgba(90,65,30,0.3)';
+        g.fillRect(x - f - 1, y + wh + f + 5, ww + 2 * f + 2, 4);
       }
     }
     // Plattenfugen

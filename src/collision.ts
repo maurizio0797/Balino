@@ -125,9 +125,9 @@ function rampClip(o: Obstacle, p: Player): boolean {
 // =====================================================================
 // Verfolger (SPEC §9)
 // =====================================================================
-const GAP_START = 1.6;
+const GAP_START = 1.15;
 const GAP_AWAY = 9;
-const GAP_DANGER = 1.3;
+const GAP_DANGER = 0.95;
 const GAP_CATCH = 0.6;
 const START_DUR = 2.5;
 const DANGER_IN = 0.25;
@@ -135,9 +135,11 @@ const DANGER_OUT = 1.0;
 const CATCH_DUR = 0.3;
 const VISIBLE_GAP = 3.6; // weiter weg = hinter der Kamera (z 4.1) -> ausblenden
 // Seitlicher Versatz, damit der 2.1-m-Verfolger Bali im Kamerabild nicht verdeckt
-const SIDE_OFFSET = 1.15;
+const SIDE_OFFSET = 1.3;
 const SIDE_OFFSET_CATCH = 0.55;
 const X_DAMP = 6;
+// Etwas kleiner als gebaut (rund 1,75 m): bleibt bedrohlich, nimmt aber neben der nahen Kamera weniger Bild ein. Nur Optik.
+const CHASER_SCALE = 0.82;
 
 type ChaseMode = 'idle' | 'lurk' | 'chase' | 'danger' | 'caught';
 
@@ -166,6 +168,7 @@ function tweenGap(to: number, dur: number): void {
 /** Verfolger-Rig registrieren (einmal beim Start). */
 export function initChaser(r: VisualRig): void {
   rig = r;
+  r.root.scale.setScalar(CHASER_SCALE);
   resetChaser();
 }
 

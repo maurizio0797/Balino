@@ -391,22 +391,27 @@ function skybridge(b: PB, z: number, y0: number, deck: number, accent: number): 
   const rise = 1.6;
   const n = 12;
   const seg = (2 * half) / n;
+  const rib = mix(deck, 0x3a3f55, 0.3); // Tragstruktur etwas dunkler als das Deck
   for (let i = 0; i < n; i++) {
     const xm = -half + (i + 0.5) * seg;
     const ym = y0 + rise * (1 - (xm / half) * (xm / half));
     const ang = Math.atan((-2 * rise * xm) / (half * half));
     const len = seg / Math.cos(ang) + 0.06;
     b.add('toon', deck, U.box, xm, ym, z, len, 0.34, 3.2, 0, 0, ang);
-    b.add('glow', accent, U.box, xm, ym - 0.19, z, len, 0.05, 0.6, 0, 0, ang); // Lichtband unten
+    b.add('glow', accent, U.box, xm, ym - 0.19, z, len, 0.04, 0.16, 0, 0, ang); // schmale Lichtfuge unten
     for (const k of [-1, 1]) {
-      b.add('glass', 0x9fe6ff, U.box, xm, ym + 0.75, z + k * 1.52, len, 1.15, 0.06, 0, 0, ang);
-      b.add('toon', deck, U.box, xm, ym + 1.36, z + k * 1.52, len, 0.08, 0.12, 0, 0, ang); // Handlauf
+      b.add('toon', rib, U.box, xm, ym - 0.26, z + k * 1.42, len, 0.3, 0.26, 0, 0, ang); // Randträger: trägt das Deck sichtbar
+      b.add('glass', 0x8fd9d4, U.box, xm, ym + 0.72, z + k * 1.52, len, 1.1, 0.05, 0, 0, ang);
+      b.add('toon', deck, U.box, xm, ym + 1.32, z + k * 1.52, len, 0.1, 0.14, 0, 0, ang); // Handlauf
+      b.add('toon', rib, U.box, xm - (seg / 2) * Math.cos(ang), ym + 0.72 - (seg / 2) * Math.sin(ang), z + k * 1.52, 0.07, 1.2, 0.09); // Geländerpfosten
     }
     if (i % 2 === 0 && Math.abs(xm) > 1) vine(b, xm, ym - 0.2, z + rr(-1.3, 1.3), rr(1.0, 2.6));
     if (i % 3 === 1) bush(b, xm, ym + 0.5, z - 1.2, 0.5, i);
   }
   for (const s of [-1, 1]) {
     b.add('toon', deck, U.col, s * half, y0 / 2, z, 0.55, y0, 0.55); // Pylon
+    b.add('toon', rib, U.col, s * half, 0.5, z, 0.8, 1.0, 0.8); // Sockel
+    b.add('toon', rib, U.col, s * half, y0 - 0.25, z, 0.78, 0.5, 0.78); // Kapitell: klarer Anschluss ans Deck
     b.add('glow', accent, U.box, s * (half - 0.58), y0 * 0.55, z, 0.05, y0 * 0.7, 0.12);
   }
 }
