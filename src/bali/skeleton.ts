@@ -12,7 +12,7 @@ export const DIM = {
   SHOULDER_Y: 0.226,
   UPPER_ARM: 0.16,
   FOREARM: 0.145,
-  HEAD_Y: 0.398, // Schädelmitte über der Taille
+  HEAD_Y: 0.418, // Schädelmitte über der Taille
   HEAD_Z: -0.01,
   PIVOT_Y: 0.6, // Körpermitte (Drehpunkt der Rolle)
 } as const;
@@ -55,6 +55,7 @@ export function buildSkeleton(): Skeleton {
   const hips = group(body, 0, DIM.STAND, 0);
   const chest = group(hips, 0, DIM.CHEST_Y, 0);
   const head = group(chest, 0, DIM.HEAD_Y, DIM.HEAD_Z);
+  head.scale.setScalar(1.2); // großer Kopf wie im Referenzbild (rund 1:4)
   const crown = group(head, 0, 0.05, 0.02);
   const arms: THREE.Group[] = [];
   const pauldrons: THREE.Group[] = [];

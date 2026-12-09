@@ -7,7 +7,7 @@ import { DIM, type Skeleton } from './skeleton';
 import { V3, blend, cap, curve, ell, grow, sculpt, shell, smax, snap, tube, type Sdf } from './sculpt';
 
 export function buildShoes(sk: Skeleton, M: BaliMats): number {
-  const P = new Parts(M.outline, 0.0035);
+  const P = new Parts(M.outline, 0.002);
   let tris = 0;
   const S = -DIM.ANKLE; // Sohlen-Unterkante
   for (let i = 0; i < 2; i++) {

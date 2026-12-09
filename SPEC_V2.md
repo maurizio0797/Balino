@@ -70,7 +70,7 @@ Kosten für alle vier gleich: 1→2 `100`, 2→3 `220`, 3→4 `400`, 4→5 `650`
 ### 3.2 Anzüge
 | ID | Name | Preis | Haupt / Akzent | Trail | Vorteil |
 |---|---|---|---|---|---|
-| `classic` | British Speedster | frei | `#2A3E60` / `#23794B` | Gold | keiner |
+| `classic` | British Speedster | frei | `#22324F` / `#23794B` | Gold | keiner |
 | `solar` | Solar Leaf Suit | 450 | `#10B981` / `#FACC15` | Grün-Gold, Blatt-Emblem | `payout × 1.2` |
 | `shadow` | Shadow Volt Suit | 900 | `#1E293B` / `#06B6D4` | Cyan-Plasma | Danger-Timer `6.0 → 4.0 s`, `LANE_TIME × 0.85` |
 | `nova` | Hyper Nova Suit | 1600 | `#F8FAFC` / `#F59E0B` | Gold-Aura | Power-Up-Abstand `÷ 1.25`, `mult + 1` |

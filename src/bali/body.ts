@@ -7,7 +7,7 @@ import { Parts, place } from './parts';
 import { DIM, type Skeleton } from './skeleton';
 import { V3, blend, cap, carve, curve, ell, getDetail, gradient, grow, mirror, rbox, sculpt, shell, smax, snap, tube, type Sdf } from './sculpt';
 
-const OW = 0.0035;
+const OW = 0.0018;
 const PIPE = 0.0032;
 
 const ss = (a: number, b: number, x: number): number => {
@@ -72,8 +72,8 @@ function emblem(P: Parts, M: BaliMats, at: THREE.Vector3, n: THREE.Vector3, R: n
   };
   // Profile um die Achse (y = Höhe über dem Stoff)
   put(new THREE.LatheGeometry([V(R * 0.8, 0), V(R * 0.8, R * 0.16), V(R * 0.86, R * 0.24), V(R * 0.96, R * 0.24), V(R, R * 0.14), V(R, -0.004)], 36), M.brass, true);
-  put(new THREE.LatheGeometry([V(R * 0.6, 0), V(R * 0.6, R * 0.13), V(R * 0.66, R * 0.19), V(R * 0.76, R * 0.19), V(R * 0.8, R * 0.13), V(R * 0.8, 0)], 36), M.piping);
-  put(new THREE.LatheGeometry([V(0, R * 0.07), V(R * 0.6, R * 0.07)], 36), M.leather);
+  put(new THREE.LatheGeometry([V(R * 0.6, 0), V(R * 0.6, R * 0.13), V(R * 0.66, R * 0.19), V(R * 0.76, R * 0.19), V(R * 0.8, R * 0.13), V(R * 0.8, 0)], 36), M.brass);
+  put(new THREE.LatheGeometry([V(0, R * 0.07), V(R * 0.6, R * 0.07)], 36), M.piping);
   // Blitz: scharfkantig, mit Fase, selbstleuchtend
   const s = new THREE.Shape();
   const k = R * 0.5;
@@ -192,7 +192,7 @@ export function buildBody(sk: Skeleton, M: BaliMats): number {
     // ---- Brust-Wappen ----
     const ep = snap(f, V3(0, 0.168, -0.11), 0.002);
     gradient(f, ep.x, ep.y, ep.z, g);
-    emblem(P, M, ep, g.clone(), 0.034);
+    emblem(P, M, ep, g.clone(), 0.045);
     tris += P.build(sk.chest);
   }
 
@@ -201,7 +201,7 @@ export function buildBody(sk: Skeleton, M: BaliMats): number {
     const sx = i === 0 ? -1 : 1;
     // ---- Schulterpolster (eigene Gruppe: folgt dem Arm nur teilweise) ----
     {
-      const dome = ell(sx * 0.006, 0.004, 0, 0.062, 0.05, 0.064);
+      const dome = ell(sx * 0.014, 0.004, 0, 0.074, 0.046, 0.064);
       const region: Sdf = (x, y, z) => smax(-(y + 0.022 + x * sx * 0.25), Math.abs(z) - 0.07, 0.004);
       const pad: Sdf = (x, y, z) => smax(dome(x, y, z), region(x, y, z), 0.004);
       P.add(sculpt(pad, [-0.07, -0.04, -0.07, 0.07, 0.06, 0.07], 0.0065), M.leather, true);
@@ -217,7 +217,7 @@ export function buildBody(sk: Skeleton, M: BaliMats): number {
       const st = rim.map((p) => p.clone().add(V3(0, 0.0085, 0))).map((p) => snap(dome, p, 0.0006));
       P.add(tube(st, () => 0.0011, { radial: 4 }), M.brass);
       // Mittelgrat: zweite, kleinere Lage -> plastische Kontur
-      const top = ell(sx * 0.004, 0.012, 0, 0.044, 0.044, 0.046);
+      const top = ell(sx * 0.006, 0.008, 0, 0.046, 0.036, 0.042);
       const top2: Sdf = (x, y, z) => smax(top(x, y, z), -(y - 0.002 + x * sx * 0.3), 0.004);
       P.add(sculpt(top2, [-0.05, -0.01, -0.05, 0.05, 0.06, 0.05], 0.0065, { cull: dome }), M.leather, true);
       tris += P.build(sk.pauldrons[i]);

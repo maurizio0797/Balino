@@ -64,14 +64,14 @@ function curl(c: THREE.Vector3, axis: THREE.Vector3, out: THREE.Vector3, rh: num
 export function crownSdf(): Sdf {
   return blend(
     0.03,
-    ell(0, 0.112, -0.004, 0.13, 0.08, 0.108), // Tolle: hoch und nach vorn über die Stirn
-    ell(0, 0.03, 0.058, 0.112, 0.105, 0.086), // Hinterkopf
-    mirror(ell(0.086, 0.09, 0.008, 0.048, 0.042, 0.06)), // seitliches Volumen über den Ohren
+    ell(0, 0.112, 0.0, 0.158, 0.108, 0.13), // Tolle: hoch und nach vorn über die Stirn
+    ell(0, 0.035, 0.06, 0.13, 0.12, 0.1), // Hinterkopf
+    mirror(ell(0.105, 0.085, 0.01, 0.058, 0.052, 0.07)), // seitliches Volumen über den Ohren
   );
 }
 
 export function buildHair(sk: Skeleton, M: BaliMats): number {
-  const P = new Parts(M.outline, 0.003);
+  const P = new Parts(M.outline, 0.0015);
   let tris = 0;
   const q = getDetail();
   const thin = (n: number): number => Math.max(2, Math.round(n / (q > 1 ? 1.5 : 1))); // Fernansicht: weniger Strähnen
@@ -86,10 +86,10 @@ export function buildHair(sk: Skeleton, M: BaliMats): number {
     const f: Sdf = (x, y, z) => f0(x + HX, y + HY, z + HZ);
     const hf = headSdf();
     // dunkler Grund: füllt die Zwischenräume der Locken (Tiefe)
-    const baseF: Sdf = (x, y, z) => f(x, y, z) + 0.017;
-    P.add(sculpt(baseF, [-0.16, -0.14, -0.15, 0.16, 0.16, 0.14], 0.011, { cull: (x, y, z) => hf(x + HX, y + HY, z + HZ), cullEps: 0.004 }), M.hairBase);
-    const N = thin(190);
-    const EXTRA = thin(46); // zusätzliche Locken für die Tolle (vorn oben am dichtesten)
+    const baseF: Sdf = (x, y, z) => f(x, y, z) + 0.014;
+    P.add(sculpt(baseF, [-0.2, -0.15, -0.18, 0.2, 0.24, 0.2], 0.012, { cull: (x, y, z) => hf(x + HX, y + HY, z + HZ), cullEps: 0.004 }), M.hairBase);
+    const N = thin(130);
+    const EXTRA = thin(30); // zusätzliche Locken für die Tolle (vorn oben am dichtesten)
     const g = new THREE.Vector3();
     for (let i = 0; i < N + EXTRA; i++) {
       // gleichmäßig über die Kugel, dann auf die Hülle gezogen
@@ -97,13 +97,13 @@ export function buildHair(sk: Skeleton, M: BaliMats): number {
       const rad = Math.sqrt(1 - yy * yy);
       const th = i < N ? i * 2.399963 + rnd() * 0.5 : -Math.PI / 2 + rr(-1.3, 1.3);
       const dir = V3(Math.cos(th) * rad, yy, Math.sin(th) * rad);
-      const p = snap(f, dir.clone().multiplyScalar(0.11).add(V3(0, 0.02, 0.015)));
+      const p = snap(f, dir.clone().multiplyScalar(0.12).add(V3(0, 0.04, 0.015)));
       // Kopf-Raum
       const hx = p.x + HX;
       const hy = p.y + HY;
       const hz = p.z + HZ;
       // Gesicht frei: Haaransatz liegt über den Brauen und läuft seitlich vor den Ohren herab
-      if (hz < -0.02 && hy < 0.07 - 0.02 * Math.min(1, Math.abs(hx) / 0.08)) continue;
+      if (hz < -0.02 && hy < 0.058 - 0.02 * Math.min(1, Math.abs(hx) / 0.08)) continue;
       if (hy < -0.062) continue; // Nacken
       if (Math.abs(hx) > 0.08 && hy < 0.05 && hz < 0.06) continue; // Platz für die Ohren
       if (hf(hx, hy, hz) < 0.004) continue; // steckt im Kopf
@@ -115,19 +115,19 @@ export function buildHair(sk: Skeleton, M: BaliMats): number {
       const a = rnd() * TAU;
       const axis = t1.multiplyScalar(Math.cos(a)).addScaledVector(t2, Math.sin(a)).addScaledVector(nrm, rr(-0.25, 0.35));
       const big = 0.85 + 0.45 * Math.max(0, nrm.y) + rr(-0.12, 0.2); // oben größere Locken (Tolle)
-      const rh = 0.0135 * big;
-      const rt = 0.0118 * big;
+      const rh = 0.021 * big;
+      const rt = 0.0165 * big;
       p.addScaledVector(nrm, rh * 0.15);
-      P.add(curl(p, axis, nrm, rh, rt, rr(1.4, 2.0), rr(0.02, 0.03) * big, rr(0.9, 1.08)), M.hair);
+      P.add(curl(p, axis, nrm, rh, rt, rr(1.2, 1.6), rr(0.03, 0.042) * big, rr(0.92, 1.08)), M.hair);
     }
     // Stirnlocken: eine Reihe kräftiger Locken fällt über den Haaransatz (kein dunkler Rand unter der Tolle)
     for (let k = 0; k < 9; k++) {
       const u = (k - 4) / 4; // -1..1
-      const hp = snap(hf, V3(u * 0.08, 0.09 - 0.014 * u * u, -0.08 + 0.045 * u * u), 0.011);
+      const hp = snap(hf, V3(u * 0.085, 0.078 - 0.014 * u * u, -0.08 + 0.045 * u * u), 0.016);
       const out = V3(u * 0.5, 0.25, -1).normalize();
       const c = V3(hp.x - HX, hp.y - HY, hp.z - HZ);
-      P.add(curl(c, V3(1, rr(-0.3, 0.3), u * 0.8), out, 0.0145, 0.0125, rr(1.5, 1.9), 0.03, rr(0.95, 1.08)), M.hair);
-      if (k % 2 === 0) P.add(curl(c.clone().add(V3(0.01, 0.024, 0.012)), V3(rr(-0.4, 0.4), 1, 0.2), out, 0.0145, 0.0125, 1.7, 0.028, 1.0), M.hair);
+      P.add(curl(c, V3(1, rr(-0.3, 0.3), u * 0.8), out, 0.019, 0.0155, rr(1.3, 1.6), 0.036, rr(0.95, 1.08)), M.hair);
+      if (k % 2 === 0) P.add(curl(c.clone().add(V3(0.01, 0.024, 0.012)), V3(rr(-0.4, 0.4), 1, 0.2), out, 0.019, 0.0155, 1.5, 0.034, 1.0), M.hair);
     }
     tris += P.build(sk.crown);
   }
@@ -135,15 +135,15 @@ export function buildHair(sk: Skeleton, M: BaliMats): number {
   // ================= Hängeohren: je 3 Glieder, gestaffelte Korkenzieher-Locken =================
   for (let e = 0; e < 2; e++) {
     const sx = e === 0 ? -1 : 1;
-    const W = [0.034, 0.05, 0.044]; // Breite (z) je Glied: unteres Drittel am breitesten
-    const T = [0.016, 0.02, 0.018]; // Dicke (x)
-    const CNT = [thin(5), thin(7), thin(7)];
+    const W = [0.05, 0.068, 0.062]; // Breite (z) je Glied: unteres Drittel am breitesten
+    const T = [0.03, 0.044, 0.04]; // Dicke (x)
+    const CNT = [thin(7), thin(9), thin(9)];
     for (let s = 0; s < 3; s++) {
       const seg = sk.ears[e * 3 + s];
-      const earBase = new THREE.Color(COL.hair).multiplyScalar(0.82);
+      const earBase = new THREE.Color(COL.hair).multiplyScalar(0.92);
       // dunkler Kern
       const core = new THREE.SphereGeometry(1, 10, 8);
-      P.add(place(core, sx * 0.004, -EAR_SEG * 0.5, 0, 0, 0, 0, T[s] * 1.0, EAR_SEG * 0.66, W[s] * 1.0), M.hairBase);
+      P.add(place(core, sx * 0.012, -EAR_SEG * 0.5, 0, 0, 0, 0, T[s] * 1.0, EAR_SEG * 0.7, W[s] * 1.0), M.hairBase);
       for (let k = 0; k < CNT[s]; k++) {
         const a = (k / CNT[s]) * TAU + s * 0.7 + rnd() * 0.3;
         const ox = Math.cos(a) * T[s];
@@ -151,8 +151,8 @@ export function buildHair(sk: Skeleton, M: BaliMats): number {
         const out = V3(Math.cos(a) * 1.4, 0.15, Math.sin(a)).normalize();
         const last = s === 2;
         const len = EAR_SEG * rr(1.05, 1.3);
-        const c = V3(sx * 0.004 + ox, -EAR_SEG * 0.5 - (last ? 0.008 : 0) + rr(-0.008, 0.008), oz);
-        P.add(curl(c, V3(rr(-0.12, 0.12), -1, rr(-0.12, 0.12)), out, rr(0.011, 0.0135), rr(0.0115, 0.013), rr(2.0, 2.6), len, rr(0.86, 1.04), last ? 0.5 : 0.08, earBase), M.hair);
+        const c = V3(sx * 0.012 + ox, -EAR_SEG * 0.5 - (last ? 0.008 : 0) + rr(-0.008, 0.008), oz);
+        P.add(curl(c, V3(rr(-0.12, 0.12), -1, rr(-0.12, 0.12)), out, rr(0.017, 0.02), rr(0.0145, 0.0165), rr(1.5, 1.9), len, rr(0.9, 1.06), last ? 0.2 : 0.05, earBase), M.hair);
       }
       tris += P.build(seg);
     }
@@ -228,13 +228,13 @@ export function buildHair(sk: Skeleton, M: BaliMats): number {
     tris += P.build(parent);
   };
   for (let i = 0; i < 2; i++) {
-    wreath(sk.elbows[i], -DIM.FOREARM - 0.014, 0.03, 10, 1);
-    wreath(sk.ankles[i], 0.024, 0.036, 12, 1.2, 0.004);
+    wreath(sk.elbows[i], -DIM.FOREARM - 0.014, 0.032, 10, 1.3);
+    wreath(sk.ankles[i], 0.03, 0.04, 12, 1.9, 0.004);
   }
 
   // ================= Schwanz: buschig gelockt, läuft spitz zu =================
   {
-    const R = [0.036, 0.032, 0.02];
+    const R = [0.04, 0.05, 0.038];
     const CNT = [thin(8), thin(8), thin(6)];
     for (let s = 0; s < 3; s++) {
       const core = new THREE.SphereGeometry(1, 10, 8);
@@ -244,7 +244,7 @@ export function buildHair(sk: Skeleton, M: BaliMats): number {
         const out = V3(Math.cos(a), 0.2, Math.sin(a)).normalize();
         const last = s === 2;
         const c = V3(Math.cos(a) * R[s] * 0.8, TAIL_SEG * (last ? 0.55 : 0.5) + rr(-0.008, 0.008), Math.sin(a) * R[s] * 0.8);
-        P.add(curl(c, V3(rr(-0.25, 0.25), 1, rr(-0.25, 0.25)), out, 0.0105 * (last ? 0.85 : 1), 0.0084, rr(1.3, 1.8), TAIL_SEG * rr(1.0, 1.25), rr(0.9, 1.08), last ? 0.75 : 0.1), M.hair);
+        P.add(curl(c, V3(rr(-0.25, 0.25), 1, rr(-0.25, 0.25)), out, 0.016, 0.0125, rr(1.3, 1.7), TAIL_SEG * rr(1.0, 1.25), rr(0.9, 1.08), last ? 0.4 : 0.1), M.hair);
       }
       if (s === 2) P.add(curl(V3(0, TAIL_SEG * 0.95, 0), V3(0, 1, 0), V3(0, 0.3, 1).normalize(), 0.006, 0.0075, 1.2, 0.05, 1.06, 0.9), M.hair); // Spitze
       tris += P.build(sk.tail[s]);

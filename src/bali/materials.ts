@@ -16,7 +16,7 @@ export const COL = {
   hairLight: 0xe09550,
   hairDeep: 0x5a2a12,
   // Anzug
-  navy: 0x2a3e60,
+  navy: 0x22324f,
   navyDeep: 0x1a273a,
   leather: 0x523524,
   leatherDeep: 0x3a2417,
@@ -255,11 +255,11 @@ export function baliMaterials(): BaliMats {
     fuzzStrength: 0.2,
     shade: 0xc88a70,
   });
-  const hairBase = applyComic(toon({ color: COL.hairDeep }), { soft: true, shade: 0xb08070 });
+  const hairBase = applyComic(toon({ color: 0x7d3f1c }), { soft: true, shade: 0xb08070 });
 
   // Navy-Stoff: sehr matt, feiner kühler Flaum am Rand, Fischgrät als Farbe + Relief
   const suit = applyTriplanar(
-    applyComic(toon({ color: COL.navy, emissive: COL.navy, emissiveIntensity: 0.28 }), { ...rim, rimStrength: 0.34, rimEdge: 0.64, rim: 0xa9c2ee, fuzz: 0x7f98c8, fuzzStrength: 0.42, shade: 0xb4bce0 }),
+    applyComic(toon({ color: COL.navy, emissive: COL.navy, emissiveIntensity: 0.2 }), { ...rim, rimStrength: 0.34, rimEdge: 0.64, rim: 0xa9c2ee, fuzz: 0x7f98c8, fuzzStrength: 0.42, shade: 0xb4bce0 }),
     herringbone(),
     26,
     0.004,
@@ -274,7 +274,7 @@ export function baliMaterials(): BaliMats {
   const piping = applyComic(toon({ color: COL.green, emissive: COL.green, emissiveIntensity: 0.3 }), { ...rim, rimStrength: 0.12, spec: 0xc8ffd8, specStrength: 0.2, gloss: 18 });
   const brass = applyComic(toon({ color: COL.brass }), { ...rim, spec: 0xfff0c0, specStrength: 0.6, gloss: 26, shade: 0xc89860 });
   const steel = applyComic(toon({ color: COL.steel }), { ...rim, spec: 0xffffff, specStrength: 0.7, gloss: 40, shade: 0xa0a8c8 });
-  const mesh = applyTriplanar(applyComic(toon({ color: COL.navy, emissive: COL.navy, emissiveIntensity: 0.28 }), { ...rim, rimStrength: 0.3, rim: 0xa9c2ee, fuzz: 0x7f98c8, fuzzStrength: 0.3, shade: 0xb4bce0 }), meshWeave(), 150, 0.004);
+  const mesh = applyTriplanar(applyComic(toon({ color: COL.navy, emissive: COL.navy, emissiveIntensity: 0.2 }), { ...rim, rimStrength: 0.3, rim: 0xa9c2ee, fuzz: 0x7f98c8, fuzzStrength: 0.3, shade: 0xb4bce0 }), meshWeave(), 150, 0.004);
   const sole = applyComic(toon({ color: COL.sole }), { soft: true, shade: 0xc8c0d0 });
   const rubber = applyComic(toon({ color: COL.rubber }), { soft: true, spec: 0xffffff, specStrength: 0.12, gloss: 12 });
 

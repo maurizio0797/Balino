@@ -30,7 +30,7 @@ const ss = (a: number, b: number, x: number): number => {
 
 // Schnauze kompakter: alles vor z = MZ0 wird um den Faktor MZK gestaucht (kurze, kräftige Schnauze statt Fuchsnase)
 const MZ0 = -0.085;
-const MZK = 0.8;
+const MZK = 0.9;
 /** Modell-z -> tatsächliches z */
 export const mz = (z: number): number => (z < MZ0 ? MZ0 + (z - MZ0) * MZK : z);
 const warp =
@@ -60,7 +60,7 @@ export function headSdf(): Sdf {
 }
 
 export function buildHead(head: THREE.Group, M: BaliMats): HeadRig {
-  const P = new Parts(M.outline, 0.004);
+  const P = new Parts(M.outline, 0.002);
   const f = headSdf();
   const cFace = new THREE.Color(COL.face);
   const cLight = new THREE.Color(COL.faceLight);
@@ -91,7 +91,7 @@ export function buildHead(head: THREE.Group, M: BaliMats): HeadRig {
     mirror(rot(ell(0.0095, -0.0145, -0.207, 0.0056, 0.0042, 0.0075), 0.0095, -0.0145, -0.207, 0, 0, 0.5)),
     0.003,
   );
-  P.add(sculpt(warp((x, y, z) => noseF(x / 1.1, (y + 0.004) / 1.1 - 0.004, z)), [-0.034, -0.04, -0.19, 0.034, 0.02, -0.15], 0.003), M.nose);
+  P.add(sculpt(warp((x, y, z) => noseF(x / 0.98, (y + 0.004) / 0.98 - 0.004, z)), [-0.034, -0.04, -0.215, 0.034, 0.02, -0.15], 0.003), M.nose);
   P.add(place(new THREE.SphereGeometry(1, 10, 8), -0.006, 0.007, mz(-0.2085) + 0.0005, 0.5, 0, 0.2, 0.0075, 0.0034, 0.0026), M.glint);
 
   // ---- Brauen: kräftig, dunkel, innen tief und außen hoch (liegen auf dem Brauenwulst) ----
