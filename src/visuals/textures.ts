@@ -315,9 +315,15 @@ function strands(g: CanvasRenderingContext2D, w: number, h: number, dark: string
 /** Locken-Strähnen (Farbkarte zum Multiplizieren) für die geformten Spiral-Locken. */
 export function strandTexture(): THREE.CanvasTexture {
   return make('strand', 128, 64, true, (g, w, h) => {
-    g.fillStyle = '#EFE0CE';
+    // Verlauf entlang der Locke: Spitze (u = 0) hell-golden, Ansatz (u = 1) dunkel -> jede Locke hat Tiefe
+    const gr = g.createLinearGradient(0, 0, w, 0);
+    gr.addColorStop(0, '#FFF8E6');
+    gr.addColorStop(0.3, '#F6E2C2');
+    gr.addColorStop(0.7, '#D2A679');
+    gr.addColorStop(1, '#9A6A44');
+    g.fillStyle = gr;
     g.fillRect(0, 0, w, h);
-    strands(g, w, h, 'rgba(140,92,60,0.55)', 'rgba(255,250,240,0.95)');
+    strands(g, w, h, 'rgba(120,74,44,0.5)', 'rgba(255,252,240,0.9)');
   });
 }
 

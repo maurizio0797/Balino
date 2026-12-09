@@ -748,7 +748,8 @@ function buildBali(): VisualRig {
   const F1 = 0xe29a50; // Apricot
   const F2 = 0xc27634; // Karamell (Schattenlagen)
   const F3 = 0xeaa962; // helles Apricot
-  const F4 = 0xf4c488; // goldene Spitzen
+  const F4 = 0xf8cf90; // goldene Spitzen
+  const F5 = 0xffdfa6; // hellste Glanzlocken
   const MZ = 0xedbb88; // Schnauze: etwas heller
   const OW = 0.006;
 
@@ -765,14 +766,13 @@ function buildBali(): VisualRig {
   // geformte Spiral-Locken: Strähnen laufen die Locke entlang
   const strandMap = strandTexture();
   const strandBump = strandBumpTexture();
-  strandMap.repeat.set(2, 1);
-  strandBump.repeat.set(2, 1);
+  strandMap.wrapS = THREE.ClampToEdgeWrapping; // Verlauf Spitze -> Ansatz läuft genau einmal die Locke entlang
   const hair = applyComic(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, map: strandMap, bumpMap: strandBump, bumpScale: 0.6 }), {
     ...rim,
     rimStrength: 0.26,
-    spec: 0xffe6c0,
-    specStrength: 0.22,
-    gloss: 18,
+    spec: 0xfff0d0,
+    specStrength: 0.42,
+    gloss: 26,
     fuzz: 0xffd29a,
     fuzzStrength: 0.34,
     shade: 0xd08a66,
@@ -990,7 +990,7 @@ function buildBali(): VisualRig {
     override getPoint(u: number, target = new THREE.Vector3()): THREE.Vector3 {
       const a = u * this.turns * TAU;
       const r = 0.6 + 0.4 * Math.sin(u * Math.PI);
-      return target.set(Math.cos(a) * r, (0.5 - u) * 9, Math.sin(a) * r);
+      return target.set(Math.cos(a) * r, (u - 0.5) * 9, Math.sin(a) * r); // u = 0 ist die Spitze (unten)
     }
   }
   const corkGeos = [3.5, 4.5].map((tn) => {
@@ -1045,7 +1045,7 @@ function buildBali(): VisualRig {
     const geo = r >= 0.05 ? locksBig[n % 4] : locksSmall[n % 3];
     b.addLod(geo, locksLite[n % 4], fur, x, y, z, r, r * (0.9 + (n % 3) * 0.07), r, n * 1.3, n * 2.1 + x * 9, n * 0.7, tint);
   };
-  const TONES = [F2, F1, F1, F3, F1, F3, F4];
+  const TONES = [F2, F1, F1, F3, F1, F3, F4, F5];
   const DEEP = 0x9c5622; // Tiefe zwischen den Locken
   const _cq = new THREE.Quaternion();
   const _cq2 = new THREE.Quaternion();
@@ -1470,8 +1470,14 @@ function buildBali(): VisualRig {
 
   // Schopf: rundes Lockenvolumen auf dem Kopf (eigene Gruppe, wippt sparsam nach); die Stirn bleibt frei
   const tuft = group(head, 0, 0.09, 0.02);
-  b.add(sh.sphere, fur, 0, 0.06, 0, 0.12, 0.085, 0.12, 0, 0, 0, false, DEEP);
-  fluff(0, 0.06, 0, 0.135, 0.1, 0.135, 110, 0.024, 0.036, (_x, y, z) => y < 0.0 || (z < -0.075 && y < 0.03));
+  b.add(sh.sphere, fur, 0, 0.075, 0.005, 0.134, 0.108, 0.136, 0, 0, 0, false, DEEP);
+  fluff(0, 0.075, 0.005, 0.15, 0.124, 0.152, 150, 0.024, 0.037, (_x, y, z) => y < 0.0 || (z < -0.08 && y < 0.03));
+  // lose Korkenzieher-Strähnen fallen seitlich und hinten aus dem Schopf
+  for (let k = 0; k < 9; k++) {
+    const th = 0.35 + (k / 8) * (Math.PI - 0.7); // hinterer Halbkreis (z > 0), Stirn bleibt frei
+    const h = rnd01(k * 5.3 + 2);
+    cork(Math.cos(th) * 0.15, 0.05 + h * 0.03, 0.01 + Math.sin(th) * 0.15, 0.085 + h * 0.05, 0.017, k % 2 ? F5 : F4);
+  }
   b.build(tuft);
 
   // Ohren: lange Hängeohren mit Spiral-Locken, in drei Gliedern (Ansatz, Mitte, Spitze) -> schwingen weich nach.
