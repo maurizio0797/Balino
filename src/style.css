@@ -1511,6 +1511,9 @@ body {
 .revive-fill { height: 100%; background: #ffc93c; transform-origin: left center; }
 .revive-wallet { text-align: center; font-size: 0.68em; color: rgba(243, 231, 208, 0.7); }
 .revive-wallet b { color: #ffc93c; }
+.revive-res { text-align: center; font-size: 0.95em; color: rgba(243, 231, 208, 0.9); }
+.revive-res b { color: #fff; font-size: 1.25em; }
+.revive-again { min-height: 48px; }
 .revive-no { align-self: center; min-height: 44px; padding: 0 1.4em; background: none; border: 0; box-shadow: none; color: rgba(243, 231, 208, 0.7); font-size: 0.8em; text-decoration: underline; }
 
 /* ---- Einführung (erster Run) ---- */

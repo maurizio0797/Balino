@@ -27,6 +27,7 @@ export interface UiHandlers {
   /** Zweite Chance annehmen / ablehnen */
   revive(): void;
   giveUp(): void;
+  again(): void;
   /** Anzug am Modell zeigen (null = aktiver Anzug) */
   preview(id: SuitId | null): void;
 }
@@ -981,7 +982,7 @@ function buildRevive(): void {
 }
 
 /** Angebot füllen: `toBest` > 0 = Punkte, die noch zum Rekord fehlen. */
-export function showRevive(cost: number, toBest: number): void {
+export function showRevive(cost: number, toBest: number, score: number, dist: number): void {
   reviveBox.textContent = '';
   const sub = el('div', 'revive-sub');
   if (toBest > 0) sub.innerHTML = (toBest <= 150 ? 'Nur noch <b>' : 'Noch <b>') + toBest + '</b> Punkte bis zum Rekord!';
@@ -994,7 +995,11 @@ export function showRevive(cost: number, toBest: number): void {
   const go = btn('btn-play revive-go', '<span>WEITER</span><em>' + BOLT + cost + '</em>', () => H.revive(), false);
   const w = el('div', 'revive-wallet');
   w.innerHTML = 'Du hast ' + BOLT + '<b>' + getSave().data.blitz + '</b>';
-  reviveBox.append(el('div', 'big-title revive-title', 'ZWEITE CHANCE'), sub, go, track, w, btn('revive-no', 'Nein danke', () => H.giveUp()));
+  // Ergebnis steht sofort da, Neustart mit einem Tipp
+  const res = el('div', 'revive-res');
+  res.innerHTML = '<b>' + score + '</b> Punkte · ' + Math.floor(dist) + ' m';
+  const again = btn('btn-wide btn-white revive-again', 'NOCHMAL', () => H.again());
+  reviveBox.append(el('div', 'big-title revive-title', 'ZWEITE CHANCE'), res, sub, go, track, w, again, btn('revive-no', 'Ergebnis ansehen', () => H.giveUp()));
 }
 
 /** Countdown-Balken 0..1 (DOM nur bei Änderung). */

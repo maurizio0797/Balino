@@ -1490,7 +1490,7 @@ export const PATTERNS: Pattern[] = [
   pattern('zug-plus-b', 1, [row(0, 'TT.'), row(1, '..B')], 'diag'),
   pattern('tor-reihe', 1, [row(0, 'G.G'), row(1.5, 'GG.')], 'line'),
   pattern('gegenzug', 1, [row(0, 'O..'), row(1, '..G')], 'line'),
-  pattern('doppelzug-luecke', 2, [row(0, 'TT.'), row(2.5, '.TT')], 'diag'),
+  pattern('doppelzug-luecke', 2, [row(0, 'TT.'), row(3, '.TT')], 'diag'), // 3 Reihen Abstand: Zeit für zwei Spurwechsel hinter dem Zug
   pattern('slalom', 2, [row(0, 'TG.'), row(1.5, '.BT'), row(1.5, 'TG.')], 'line'),
   // Rampen (Task 8, SPEC_V2 §6.5)
   pattern('rampe-muenzen', 0, [row(0, '.R.')], 'roof'),
@@ -1913,6 +1913,28 @@ function pickPattern(dist: number): number {
 
 /** Setzt ein Muster ab `nextStart`. false = gerade nicht möglich (Pool erschöpft). */
 let forcedIdx = -1; // nur DEV: erzwungenes Muster
+// Ruhephase: jedes Muster zählt nach Schwere; ist das Konto voll, folgt eine leichte Strecke mit Blitzen
+const REST_LOAD_OF = [1, 1.5, 3, 3] as const;
+let restLoad = 0;
+let restNext = false; // die Lücke vor dem nächsten Muster ist eine Ruhephase
+let exitMask = 7; // Spuren (Bit 0 = links), auf denen Bali das letzte Muster verlassen kann
+export const devStats = { rests: 0, widened: 0, flipped: 0 }; // nur Messung
+
+/** Spuren am Musteranfang, die keine Wand sind (Bit 0 = links). */
+function entryMask(p: Pattern, mirror: number): number {
+  let m = 0;
+  for (let c = 0; c < 3; c++) if (!isTrain(p.rows[0].cells[c])) m |= 1 << ((c - 1) * mirror + 1);
+  return m;
+}
+
+/** Von jeder Ausgangsspur ist eine freie Eingangsspur mit höchstens einem Wechsel erreichbar. */
+function reachable(exit: number, entry: number): boolean {
+  for (let l = 0; l < 3; l++) {
+    if (!(exit & (1 << l))) continue;
+    if (!(entry & (1 << l)) && !(l > 0 && entry & (1 << (l - 1))) && !(l < 2 && entry & (1 << (l + 1)))) return false;
+  }
+  return true;
+}
 let forcedMirror = 1;
 let lastSpeed: number = CFG.BASE_SPEED;
 
@@ -1949,8 +1971,20 @@ function spawnPattern(speed: number, dist: number): boolean {
       } else if (c !== '.') maxRel = Math.max(maxRel, acc + (c === 'F' ? FIELD_HALF + 0.2 : 0.5));
     }
   }
-  const base = nextStart - minRel;
-  const mirror = import.meta.env.DEV && forcedIdx >= 0 ? forcedMirror : Math.random() < 0.5 ? -1 : 1;
+  let mirror = import.meta.env.DEV && forcedIdx >= 0 ? forcedMirror : Math.random() < 0.5 ? -1 : 1;
+  // Übergang zum Vormuster: kein erzwungener Doppel-Wechsel in der kurzen Lücke.
+  // Erst spiegeln; hilft das nicht, wird die Lücke so lang wie zwei Reihen.
+  let widen = 0;
+  if (!reachable(exitMask, entryMask(p, mirror))) {
+    if (!(import.meta.env.DEV && forcedIdx >= 0) && reachable(exitMask, entryMask(p, -mirror))) {
+      mirror = -mirror;
+      devStats.flipped++;
+    } else if (!restNext) {
+      widen = Math.max(0, 2 * rg - patternGap(v));
+      devStats.widened++;
+    }
+  }
+  const base = nextStart - minRel + widen;
   forcedIdx = -1;
   acc = 0;
   for (let i = 0; i < p.rows.length; i++) {
@@ -1970,7 +2004,34 @@ function spawnPattern(speed: number, dist: number): boolean {
   }
   spawnPatternCoins(p, mirror, v, base);
   lastEnd = base + maxRel;
-  nextStart = lastEnd + patternGap(v);
+  // Ausgangsspuren: keine Wand in den letzten 0,4 s des Musters (Dächer zählen, wenn es eine Rampe gibt)
+  const hasRamp = p.need.train > 0 && p.rows.some((r) => r.cells.includes('R'));
+  const tail = maxRel - 0.4 * v;
+  exitMask = 7;
+  acc = 0;
+  for (let i = 0; i < p.rows.length; i++) {
+    const r = p.rows[i];
+    acc += i > 0 && r.dm !== undefined ? r.dm : r.dz * rg;
+    for (let c = 0; c < 3; c++) {
+      const cell = r.cells[c];
+      const end = cell === 'O' || (!hasRamp && (cell === 'T' || cell === 'R')) ? acc + TRAIN_LEN : cell === 'W' ? acc + PYLON_HALF : -1e9;
+      if (end >= tail) exitMask &= ~(1 << ((c - 1) * mirror + 1));
+    }
+  }
+  if (exitMask === 0) exitMask = 7;
+  // Ruhephase nach schweren Stellen: 5 s am Anfang, 3 s bei Höchsttempo
+  restLoad += REST_LOAD_OF[p.level];
+  restNext = restLoad >= CFG.REST_LOAD;
+  // Aufwärmen: am Anfang mehr Luft zwischen den Mustern
+  let gap = patternGap(v) * (1 + (CFG.WARMUP_GAP - 1) * clamp01(1 - dist / CFG.WARMUP_DIST));
+  if (restNext) {
+    restLoad = 0;
+    const k = clamp01((speed - CFG.BASE_SPEED) / (CFG.MAX_SPEED - CFG.BASE_SPEED));
+    gap = Math.min(v, CFG.MAX_SPEED) * (CFG.REST_T_MAX - (CFG.REST_T_MAX - CFG.REST_T_MIN) * k);
+    exitMask = 7; // genug Zeit für jede Spur
+    devStats.rests++;
+  }
+  nextStart = lastEnd + gap;
   lastPattern = idx;
   return true;
 }
@@ -2009,6 +2070,7 @@ export function clearAhead(dist: number, m: number, onc = 0): number {
     }
   }
   if (nextStart < dist + m) nextStart = dist + m;
+  if (n > 0) exitMask = 7;
   if (n > 0) updateObstacles(0, dist);
   return n;
 }
@@ -2033,6 +2095,7 @@ export function tutPlace(step: number, s: number, lane: number, dist: number): n
 export function tutFinish(dist: number): void {
   nextStart = dist + 30;
   lastEnd = dist + 6;
+  exitMask = 7;
 }
 
 function updateSpawner(speed: number, dist: number): void {
@@ -2105,6 +2168,9 @@ function resetObstacles(d0: number): void {
   lastEnd = d0 + 6; // erste Füller-Münzen kurz vor Bali
   lastPattern = -1;
   worldTime = 0;
+  restLoad = 0;
+  restNext = false;
+  exitMask = 7;
   updateSpawner(CFG.BASE_SPEED, d0);
   updateObstacles(0, d0);
 }
@@ -2578,7 +2644,16 @@ function spawnPatternCoins(p: Pattern, mirror: number, v: number, base: number):
   const path = coinPathAcc >= 1;
   if (path) coinPathAcc -= 1;
   let fill = false;
-  if (gB - gA >= CFG.COIN_GAP * 3) {
+  if (restNext && gB - gA >= CFG.COIN_GAP * CFG.REST_COINS) {
+    // Ruhephase: Blitz-Reihe mitten in der freien Strecke, auf der Startspur des nächsten Musters
+    const x = pStart * LW;
+    const s0 = (gA + gB) / 2 - ((CFG.REST_COINS - 1) * CFG.COIN_GAP) / 2;
+    for (let i = 0; i < CFG.REST_COINS; i++) {
+      const s = s0 + i * CFG.COIN_GAP;
+      if (Math.abs(s - puHere) < 2.2) continue;
+      if (!blockedAt(s, x, CFG.COIN_Y, COIN_PHYS_R)) addCoin(s, x, CFG.COIN_Y);
+    }
+  } else if (gB - gA >= CFG.COIN_GAP * 3) {
     coinFillAcc += CFG.COIN_FILL_P;
     fill = coinFillAcc >= 1;
     if (fill) coinFillAcc -= 1;

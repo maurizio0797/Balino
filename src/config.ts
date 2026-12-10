@@ -29,7 +29,7 @@ export const CFG = {
   BASE_SPEED: 13,
   MAX_SPEED: 30,
   SPEED_DIST: 6000,
-  SPEED_K: 350,
+  SPEED_K: 800, // größer = sanfterer Anstieg am Anfang (Anfänger bekommen Zeit)
 
   LANE_TIME: 0.11,
   JUMP_H,
@@ -88,7 +88,14 @@ export const CFG = {
   ROW_GAP_K: 0.55,
   PATTERN_GAP_MIN: 14,
   PATTERN_GAP_K: 0.9,
+  WARMUP_DIST: 500, // bis hier sind die Lücken zwischen Mustern größer ...
+  WARMUP_GAP: 1.7, // ... am Start um diesen Faktor, dann gleichmäßig weniger
   LAND_TRAP_K: 0.75, // Regel 4: nach B frühestens speed·K das nächste B/G
+  // Ruhephase: nach schweren Stellen 3–5 s freie Strecke mit Blitzen
+  REST_LOAD: 9, // Konto: leicht 1, mittel 1,5, schwer/spät 3
+  REST_T_MAX: 5, // Sekunden bei Starttempo
+  REST_T_MIN: 3, // Sekunden bei Höchsttempo
+  REST_COINS: 10,
 
   SAFE_START_T: 2.75,
   DANGER_T: 6.0,

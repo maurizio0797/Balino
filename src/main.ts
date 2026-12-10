@@ -30,6 +30,7 @@ import {
   devNoPower,
   devCoinList,
   devCoinsSpawned,
+  devStats,
 } from './world';
 import {
   initCamera,
@@ -474,6 +475,12 @@ initUI(ui, {
   giveUp: () => {
     if (state === 'REVIVE') gameOver(true);
   },
+  again: () => {
+    // Zweite Chance ablehnen und sofort neu starten (1 Tipp)
+    if (state !== 'REVIVE') return;
+    gameOver(true);
+    restart();
+  },
   preview: (id) => {
     preview = id;
   },
@@ -635,6 +642,7 @@ if (import.meta.env.DEV) {
     get godHits() {
       return godHits;
     },
+    devStats,
     get coinsSpawned() {
       return devCoinsSpawned();
     },
@@ -912,7 +920,7 @@ function crashed(): void {
   reviveT = REVIVE_T;
   overT = 0;
   clearInput();
-  showRevive(economy.REVIVE_COST, runBest <= 0 ? -1 : Math.max(0, runBest - score));
+  showRevive(economy.REVIVE_COST, runBest <= 0 ? -1 : Math.max(0, runBest - score), score, dist);
   setState('REVIVE');
 }
 
