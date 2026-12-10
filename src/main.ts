@@ -307,6 +307,9 @@ let newBest = false;
 let overT = 0; // Zeit seit Game Over (Tap-Sperre, Nachlauf-Animation)
 let swallowT = 0; // kurz nach Start/Resume: Eingaben verwerfen (Start-Tap löst keine Aktion aus)
 let roofPopT = 0; // Sperre für WHOOSH! beim Erreichen eines Dachs
+let runOpen = false; // ein Lauf läuft und ist noch nicht abgerechnet
+let banked = 0; // davon schon gesicherte Blitze (App im Hintergrund)
+let bankedPay = 0; // ... und was dafür ausgezahlt wurde
 let dieT = 0; // Tod: kurze Zeitlupe, bevor das Ergebnis kommt
 const DIE_T = 0.4; // Dauer (s), höchstens 0,5
 const DIE_SLOW = 0.25; // Zeitfaktor in der Zeitlupe
@@ -466,7 +469,9 @@ initUI(ui, {
     setState('MISSIONS');
   },
   back: () => onMeta('back'),
-  pause: () => onMeta('pause'),
+  pause: () => {
+    if (state === 'PLAYING') onMeta('pause'); // der Knopf pausiert nur; ein Doppel-Tipp setzt nicht gleich wieder fort
+  },
   resume: () => {
     if (state === 'PAUSED') resume();
   },
@@ -801,6 +806,7 @@ function menuScene(menuFog: boolean): void {
 /** Game Over / Pause -> Menü (Wipe deckt den Szenenwechsel ab). */
 function toMenu(): void {
   if ((state !== 'PAUSED' && state !== 'GAME_OVER') || wiping()) return;
+  quitRun();
   wipe(() => {
     menuScene(true);
     setCamMode('menu', 0);
@@ -833,6 +839,7 @@ function backToMenu(): void {
 /** Sofort-Neustart (Game Over / Pause): Wipe, dann direkt in die Startfahrt (ohne Menü). */
 function restart(): void {
   if (wiping()) return;
+  quitRun();
   wipe(() => {
     menuScene(false);
     beginStart();
@@ -843,6 +850,26 @@ function resume(): void {
   clearInput();
   swallowT = SWALLOW_T;
   setState('PLAYING');
+}
+
+/** Lauf aus der Pause abgebrochen: abrechnen wie ein Lauf-Ende (Blitze, Rekord, Missionen), nur ohne Ergebnis-Bild. */
+function quitRun(): void {
+  if (!runOpen) return;
+  runOpen = false;
+  reportMissions(true);
+  economy.creditRun(coins - banked, score, dist);
+  missions.missionsEndRun();
+}
+
+/** App geht in den Hintergrund: gesammelte Blitze und Missions-Fortschritt sofort sichern. */
+function bankRun(): void {
+  if (!runOpen) return;
+  reportMissions(true);
+  if (coins > banked) {
+    bankedPay += economy.bankBlitz(coins - banked);
+    banked = coins;
+  }
+  getSave().save();
 }
 
 /** Startfahrt (SPEC_V2 §8 START): Kamera 0.65 s hinter Bali, Bösewicht hechtet vor, Bali sprintet los. */
@@ -915,6 +942,9 @@ function resetRun(): void {
   tutPlaced = false;
   dieT = 0;
   wasAir = false;
+  runOpen = true;
+  banked = 0;
+  bankedPay = 0;
   if (tutStep === 0) tutSpawn(); // Lern-Hindernis steht schon in der Startfahrt (kein Aufploppen)
   setHint(-1);
 }
@@ -971,9 +1001,10 @@ function gameOver(quiet = false): void {
   // letzte Missions-Ereignisse, dann Münzen als Blitze gutschreiben (Solar ×1.2), run-Missionen zurücksetzen
   reportMissions(true);
   showDone(missions.missionEvent('run', 1));
-  const res = economy.creditRun(coins, score, dist);
+  runOpen = false;
+  const res = economy.creditRun(coins - banked, score, dist);
   newBest = res.newBest;
-  lastPayout = res.payout;
+  lastPayout = res.payout + bankedPay;
   missions.missionsEndRun();
   const chest = economy.rollChest(dist);
   if (chest) sfx('reward');
@@ -1047,6 +1078,7 @@ function autoPause(): void {
     setState('PAUSED');
   }
   if (state === 'REVIVE') gameOver(true); // Angebot läuft nicht ungesehen ab
+  if (state === 'PAUSED') bankRun(); // wird die App jetzt beendet, ist nichts verloren
   hum(false);
   suspendAudio();
 }

@@ -10,7 +10,7 @@ Festgelegt aus dem Bestand: Android, HTML5 (Three.js + Capacitor). Zielgruppe no
 | 4 | Runde und Tempo | erledigt |
 | 5 | Spielgefühl | erledigt |
 | 6 | Fortschritt und Belohnung | erledigt |
-| 7 | Fehler: Abläufe | offen |
+| 7 | Fehler: Abläufe | erledigt |
 | 8 | Fehler: Sonderfälle | offen |
 | 9 | Leistung | offen |
 | 10 | Design: Stil | offen |
@@ -70,6 +70,12 @@ Festgelegt aus dem Bestand: Android, HTML5 (Three.js + Capacitor). Zielgruppe no
 - Testlauf (Anfänger-Bot, neuer Spielstand): nach Lauf 3 (2,7 min) 470 Blitze = erster Anzug (450) am 1. Tag möglich. Kauf von Anzug und Welt im Spiel geprüft.
 - Offen: „5 Figuren“ sind 7 Anzüge für Bali, „3 Welten“ sind Start-Orte der einen Stadt. Echte neue Figuren und Welten wären viel Grafik-Arbeit (Schritt 12 entscheiden). Alte Tages-Mission im Spielstand entfällt.
 - Sicherung: Tag `vor-schritt-6`.
+
+## Schritt 7 – Fehler: Abläufe
+- Erledigt: FEHLER.md. 46 Prüfpunkte je 3-mal im echten Spiel durchgeklickt, am Ende 0 Fehlschläge, 0 Konsolen-Fehler.
+- Behoben (3): Blitze gingen verloren bei Pause → Neustart/Menü und beim Schließen im Lauf. Doppel-Tipp auf Pause setzte sofort fort.
+- Geändert: Abbruch aus der Pause zählt als Lauf. App im Hintergrund sichert sofort. 2 neue Tests (85 gesamt).
+- Offen: auf echtem Handy prüfen (Zurück-Taste, App-Wechsel). Sicherung: Tag `vor-schritt-7`.
 
 ## Notizen für später (nicht jetzt beheben)
 - Schritt 4: nach der Einführung stirbt, wer nichts tut, am ersten normalen Hindernis (fair, aber prüfen).

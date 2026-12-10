@@ -218,6 +218,20 @@ export function creditRun(runBlitz: number, score: number, dist: number): RunRes
   return { payout, newBest, prevBest };
 }
 
+/**
+ * Blitze eines laufenden Laufs schon vor dem Ende sichern (App geht in den Hintergrund).
+ * Gibt die Auszahlung zurück; `creditRun` bekommt später nur noch den Rest.
+ */
+export function bankBlitz(runBlitz: number): number {
+  const s = getSave();
+  const d = s.data;
+  const payout = Math.max(0, Math.ceil(Math.max(0, runBlitz) * suitEffects(d.suits.active).payoutMult - 1e-9));
+  d.blitz += payout;
+  d.stats.totalBlitz += payout;
+  s.save();
+  return payout;
+}
+
 export interface Goal {
   name: string;
   price: number;

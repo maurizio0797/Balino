@@ -132,3 +132,27 @@ describe('Glückskiste, Kaufziel, Zweite Chance', () => {
     expect(buyRevive()).toEqual({ ok: false, reason: 'funds' });
   });
 });
+
+describe('Blitze vorab sichern und Welten', () => {
+  it('bankBlitz + creditRun zahlen zusammen genau einmal', async () => {
+    const { bankBlitz } = await import('./economy');
+    expect(bankBlitz(17)).toBe(17);
+    expect(creditRun(27 - 17, 100, 50).payout).toBe(10);
+    expect(s.data.blitz).toBe(27);
+    expect(stored().blitz).toBe(27);
+    expect(bankBlitz(-5)).toBe(0);
+  });
+
+  it('Welt kaufen und wählen: nur mit genug Blitzen, nie doppelt', async () => {
+    const { buyWorld, selectWorld } = await import('./economy');
+    expect(buyWorld(1)).toEqual({ ok: false, reason: 'funds' });
+    expect(selectWorld(1)).toEqual({ ok: false, reason: 'locked' });
+    s.data.blitz = 700;
+    expect(buyWorld(1)).toEqual({ ok: true });
+    expect(buyWorld(1)).toEqual({ ok: false, reason: 'owned' });
+    expect(s.data.blitz).toBe(100);
+    expect(selectWorld(1)).toEqual({ ok: true });
+    expect(stored().worlds).toEqual({ owned: [0, 1], active: 1 });
+    expect(buyWorld(9)).toEqual({ ok: false, reason: 'locked' });
+  });
+});
