@@ -306,6 +306,10 @@ let newBest = false;
 let overT = 0; // Zeit seit Game Over (Tap-Sperre, Nachlauf-Animation)
 let swallowT = 0; // kurz nach Start/Resume: Eingaben verwerfen (Start-Tap löst keine Aktion aus)
 let roofPopT = 0; // Sperre für WHOOSH! beim Erreichen eines Dachs
+let dieT = 0; // Tod: kurze Zeitlupe, bevor das Ergebnis kommt
+const DIE_T = 0.4; // Dauer (s), höchstens 0,5
+const DIE_SLOW = 0.25; // Zeitfaktor in der Zeitlupe
+let wasAir = false; // Landung erkennen (Ton + kurzer Stoß)
 let god = false; // nur DEV: unverwundbar
 let frozen = false; // nur DEV: Standbild ohne Overlay
 let godHits = 0; // nur DEV: im God-Mode verschluckte Treffer-Frames (Bot-Messung)
@@ -687,7 +691,7 @@ function onPickup(k: PowerId): void {
 
 /** Notfall-Schild (Doppel-Tap / E / Shift): nur mit Bestand und ohne aktives Schild. */
 function tryEmergencyShield(): void {
-  if (state !== 'PLAYING' || isActive(pw, 'shield')) return;
+  if (state !== 'PLAYING' || dieT > 0 || isActive(pw, 'shield')) return;
   if (!economy.useGadget('emergencyShield')) return;
   activateEmergency(pw);
   sfx('shieldOn');
@@ -696,7 +700,7 @@ function tryEmergencyShield(): void {
 
 /** Turbo-Headstart (Button / Q): nur in den ersten 3.5 s, einmal pro Run. */
 function tryHeadstart(): void {
-  if (state !== 'PLAYING') return;
+  if (state !== 'PLAYING' || dieT > 0) return;
   if (!headstartAvailable(runT, getSave().data.gadgets.headstart, hsUsed)) return;
   if (!economy.useGadget('headstart')) return;
   hsUsed = true;
@@ -903,20 +907,28 @@ function resetRun(): void {
   tutV = 0;
   tutHint = -1;
   tutPlaced = false;
+  dieT = 0;
+  wasAir = false;
   if (tutStep === 0) tutSpawn(); // Lern-Hindernis steht schon in der Startfahrt (kein Aufploppen)
   setHint(-1);
 }
 
 let lastGround = 0;
 
-/** Crash: Zweite Chance anbieten (einmal pro Run, nur wenn bezahlbar), sonst Game Over. */
+/** Crash: Ton, Stoß, Wackeln sofort; 0,4 s Zeitlupe, dann erst das Ergebnis. */
 function crashed(): void {
-  if (!economy.canRevive(reviveUsed, dist)) return gameOver();
   sfx('crash');
   buzz('crash');
   hum(false);
   shake(CFG.SHAKE_CRASH);
   catchPlayer();
+  clearInput();
+  dieT = DIE_T;
+}
+
+/** Nach der Zeitlupe: Zweite Chance anbieten (einmal pro Run, nur wenn bezahlbar), sonst Game Over. */
+function crashEnd(): void {
+  if (!economy.canRevive(reviveUsed, dist)) return gameOver(true);
   reviveT = REVIVE_T;
   overT = 0;
   clearInput();
@@ -1121,6 +1133,20 @@ function loop(now: number): void {
       bali.root.rotation.y = 0;
       startRun();
     }
+  } else if (state === 'PLAYING' && dieT > 0) {
+    // Tod: Welt steht, Fang und Trümmer laufen kurz in Zeitlupe, die Kamera wackelt
+    clearInput();
+    dieT -= rdt;
+    const sdt = rdt * DIE_SLOW;
+    updateChaser(sdt, player);
+    bali.update(sdt, 'caught', 0);
+    updateBursts(sdt, 0, 0);
+    updateSpeedlines(0, false);
+    updateCamera(rdt, player.x, player.y, 0, false, player.groundY);
+    if (dieT <= 0) {
+      dieT = 0;
+      crashEnd();
+    }
   } else if (state === 'PLAYING' && !frozen) {
     if (swallowT > 0) {
       swallowT -= rdt;
@@ -1169,6 +1195,12 @@ function loop(now: number): void {
       }
       updatePlayer(player, dt);
       if (player.act !== null) sfx(ACT_SFX[player.act]);
+      const air = player.state === 'jump';
+      if (wasAir && !air) {
+        sfx('land');
+        buzz('land');
+      }
+      wasAir = air;
       tutPost(dt);
 
       const turbo = hs.active || hsEnv > 0;
@@ -1331,11 +1363,11 @@ function loop(now: number): void {
   }
 
   // Boost-/Turbo-Brummen nur im laufenden Run (Pause, Game Over, Menü: Fade-out)
-  hum(state === 'PLAYING' && !frozen && (pw.t.boost > 0 || hs.active || hsEnv > 0));
+  hum(state === 'PLAYING' && !frozen && dieT <= 0 && (pw.t.boost > 0 || hs.active || hsEnv > 0));
 
   // Musik: Menü ruhig, Run treibend; Pause und Game Over still
   music(
-    state === 'PLAYING' && !frozen ? 'run' : state === 'STARTING' ? 'run' : state === 'MENU' || state === 'SHOP' || state === 'MISSIONS' ? 'menu' : 'off',
+    state === 'PLAYING' && !frozen && dieT <= 0 ? 'run' : state === 'STARTING' ? 'run' : state === 'MENU' || state === 'SHOP' || state === 'MISSIONS' ? 'menu' : 'off',
     state === 'PLAYING' ? musicX : 0,
   );
 

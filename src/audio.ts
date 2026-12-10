@@ -6,6 +6,7 @@ export type SfxId =
   | 'swipe'
   | 'jump'
   | 'slide'
+  | 'land'
   | 'coin'
   | 'stumble'
   | 'crash'
@@ -285,6 +286,11 @@ function play(c: BaseAudioContext, id: SfxId, t: number, arg: number): void {
     case 'jump':
       tone(c, 'triangle', 280, 640, t, 0.15, 0.3, 0.006);
       tone(c, 'sine', 560, 1280, t, 0.1, 0.08, 0.006);
+      break;
+    case 'land':
+      // weicher, kurzer Aufsetzer
+      tone(c, 'sine', 150, 70, t, 0.09, 0.26, 0.003);
+      noise(c, t, 0.05, 0.12, lp(900, 300), 0.003);
       break;
     case 'slide':
       noise(c, t, 0.26, 0.2, bp(4200, 1300, 0.9), 0.02);

@@ -1,9 +1,10 @@
 // Vibration (Handy): kurze Stöße bei Treffer, Blitz, Power-Up. Fehlt die Funktion im Gerät: still weiter.
 import { getSave } from './save';
 
-export type BuzzId = 'coin' | 'near' | 'pickup' | 'stumble' | 'crash' | 'smash' | 'reward' | 'ui';
+export type BuzzId = 'land' | 'coin' | 'near' | 'pickup' | 'stumble' | 'crash' | 'smash' | 'reward' | 'ui';
 
 const PATTERN: Record<BuzzId, number | number[]> = {
+  land: 10,
   coin: 8,
   near: 18,
   pickup: 25,

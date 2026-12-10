@@ -635,6 +635,7 @@ function stamp(card: HTMLElement, text: string): void {
 /** Kauf-Ergebnis anzeigen: Erfolg -> Liste neu + Aufblitzen, zu wenig Blitze -> Wackeln. */
 function afterBuy(r: economy.BuyResult, key: string, okText = 'GEKAUFT!'): void {
   sfx(r.ok ? (okText === 'ANGELEGT!' ? 'ui' : 'buy') : 'deny');
+  buzz(r.ok ? (okText === 'ANGELEGT!' ? 'ui' : 'reward') : 'ui');
   if (r.ok) {
     renderShop();
     syncWallet(true);

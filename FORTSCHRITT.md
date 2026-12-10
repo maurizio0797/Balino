@@ -8,7 +8,7 @@ Festgelegt aus dem Bestand: Android, HTML5 (Three.js + Capacitor). Zielgruppe no
 | 2 | Markt | erledigt |
 | 3 | Einstieg | erledigt |
 | 4 | Runde und Tempo | erledigt |
-| 5 | Spielgefühl | offen |
+| 5 | Spielgefühl | erledigt |
 | 6 | Fortschritt und Belohnung | offen |
 | 7 | Fehler: Abläufe | offen |
 | 8 | Fehler: Sonderfälle | offen |
@@ -47,9 +47,25 @@ Festgelegt aus dem Bestand: Android, HTML5 (Three.js + Capacitor). Zielgruppe no
 - Prüfung mit Test-Bot (kein Mensch!): Anfänger-Bot 10 Runden 6–85 s, Mitte 63 s (vorher ca. 27 s). Geübter Bot 104–150 s. Experten-Bot stirbt nie, auch nicht in der Sperrzone. Alle 10 Tode: Hindernis über 2 s sichtbar, Weg war da = fair.
 - Offen: echte Spieler testen lassen, der Bot ist nur ein Modell. „Rampen-Treppe“ bleibt schwer (nur die Rampe führt durch). Sicherung: Tag `vor-schritt-4`.
 
+## Schritt 5 – Spielgefühl
+| Aktion | Ton | Bild | Vibration |
+|---|---|---|---|
+| Sprung | hoher Ton | Figur streckt sich | keine |
+| Landung | weicher Aufsetzer (neu) | Figur staucht sich | kurz 10 ms (neu) |
+| Ducken | Rutsch-Ton | Rolle | keine |
+| Seitenwechsel | Wisch-Ton | Figur neigt sich | keine |
+| Blitz | Ton, steigt bei Serien | Funken, Blitz wird klein | kurz 8 ms |
+| Power-up | Ton je Art | Funken, Wort im Bild | kurz 25 ms |
+| Beinahe-Treffer | Ton | „KNAPP!“ | kurz 18 ms |
+| Tod | Krach | 0,4 s Zeitlupe, Kamera wackelt (neu) | lang |
+| Rekord | Fanfare | „REKORD!“, „NEW BEST!“ im Ergebnis | lang, Muster |
+| Freischaltung (Kauf, Mission) | Ton | Stempel und Aufblitzen / Hinweis | lang, Muster (Kauf neu) |
+- Gemessen: Sprung und Ducken reagieren nach 17 ms, Seitenwechsel nach 33 ms. Sprung 0,12 s vor der Landung gedrückt zählt (Puffer 0,18 s).
+- Geändert: eingesammelte Blitze wurden groß und verdeckten die Figur. Jetzt werden sie klein und steigen auf.
+- Offen: Vibration und Ton nur per Zähler geprüft, nicht gefühlt/gehört (kein Handy hier). Wisch-Verzögerung auf echtem Touch nicht messbar. Sicherung: Tag `vor-schritt-5`.
+
 ## Notizen für später (nicht jetzt beheben)
 - Schritt 4: nach der Einführung stirbt, wer nichts tut, am ersten normalen Hindernis (fair, aber prüfen).
-- Schritt 5/12: eingesammelte Blitze verdecken kurz die Figur.
 - Schritt 6: Ruhephasen bringen mehr Blitze (ca. +30 pro Minute), Preise prüfen. Nur 1 Tagesaufgabe, 1 Figur, 1 Welt. Glückskiste prüfen (ist gratis).
 - Schritt 11: Knöpfe Ton/Vibration nur 38 px breit.
 - Schritt 13: keine getrennten Regler. Schritt 14: kein Englisch, Name Balino/BALI RUN, Test-Schlüssel.

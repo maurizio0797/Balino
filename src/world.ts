@@ -2703,7 +2703,7 @@ function updateCoins(dt: number, dist: number): void {
     let y = c.y;
     let sc = 1;
     if (c.popT > 0) {
-      // eingesammelt: bleibt bei Bali, steigt kurz auf und skaliert hoch
+      // eingesammelt: steigt kurz auf und wird klein (verdeckt Bali nicht)
       c.popT += dt;
       const k = c.popT / POP_T;
       if (k >= 1) {
@@ -2711,8 +2711,8 @@ function updateCoins(dt: number, dist: number): void {
         continue;
       }
       z = 0;
-      y += 0.6 * k;
-      sc = 1 + 0.9 * k;
+      y += 0.9 * k;
+      sc = 1 - 0.85 * k;
     } else if (z > RECYCLE_OBS_Z) {
       releaseCoinAt(i);
       continue;
