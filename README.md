@@ -26,7 +26,7 @@ Ein 3D-Endless-Runner fürs Handy: drei Spuren, wischen zum Ausweichen, Münzen 
 - **Tages-Bonus:** `src/daily.ts`, 7 Stufen, verpasste Tage kosten nichts.
 - **Musik:** `music()` in `src/audio.ts`, wird im Lauf schneller.
 - **Zweite Chance:** einmal pro Run für 100 Blitze (`REVIVE_COST` in `src/economy.ts`).
-- **Einführung:** erster Run erklärt Wischen, Springen, Rollen.
+- **Einführung:** erster Run zeigt 3 Lern-Hindernisse mit Hand-Zeichen (`tutPre`/`tutPost` in `src/main.ts`).
 - **Missionen:** 13 Arten, dazu jeden Tag eine Tages-Mission (150 Blitze).
 - **Shop:** 7 Anzüge. **Glückskiste** am Run-Ende (`rollChest`).
 - **Tageszeit:** alle 900 m Tag → Abend → blaue Stunde (`MOODS` in `src/world.ts`).

@@ -36,6 +36,18 @@ export function consume(can: (a: Action) => boolean): Action | null {
   return a;
 }
 
+/** Einführung: gepufferte Aktion herausnehmen (zum Prüfen/Filtern). */
+export function takeBuffered(): Action | null {
+  const a = buffered;
+  buffered = null;
+  return a;
+}
+
+/** Einführung: Aktion (wieder) in den Puffer legen. */
+export function pushAction(a: Action): void {
+  push(a);
+}
+
 // ---- Doppel-Tap (reine Logik in powerups.ts) ----
 const tap = createTap();
 

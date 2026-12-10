@@ -2013,6 +2013,28 @@ export function clearAhead(dist: number, m: number, onc = 0): number {
   return n;
 }
 
+/**
+ * Einführung: Strecke leeren und genau ein Lern-Hindernis bei `s` setzen.
+ * 0 = Zug auf `lane` (ausweichen), 1 = Barrieren auf allen Spuren (springen), 2 = Tore auf allen Spuren (rollen).
+ * Gibt die Länge des Hindernisses zurück.
+ */
+export function tutPlace(step: number, s: number, lane: number, dist: number): number {
+  for (let i = obstacles.length - 1; i >= 0; i--) releaseAt(i);
+  if (step === 0) place('train', lane, s, false);
+  else for (let l = -1; l <= 1; l++) place(step === 1 ? 'barrier' : 'gate', l, s, false);
+  const len = step === 0 ? TRAIN_LEN : 1;
+  lastEnd = s + len;
+  nextStart = s + 400; // der Spawner ruht, bis die Einführung fertig ist
+  updateObstacles(0, dist);
+  return len;
+}
+
+/** Einführung fertig: der Spawner setzt nach kurzer freier Strecke normal ein. */
+export function tutFinish(dist: number): void {
+  nextStart = dist + 30;
+  lastEnd = dist + 6;
+}
+
 function updateSpawner(speed: number, dist: number): void {
   lastSpeed = speed;
   // Vorlauf mit effektivem Tempo (Boost), höchstens bis kurz vor das Ende der Chunk-Sicht

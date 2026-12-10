@@ -18,6 +18,8 @@ import {
   devSpawn,
   obstacles,
   clearAhead,
+  tutPlace,
+  tutFinish,
   setPowerupEvery,
   devPowerup,
   devForcePower,
@@ -44,7 +46,7 @@ import {
   setCamMode,
   camBlend,
 } from './fx';
-import { initInput, clearInput, isUiTarget, type MetaKey } from './input';
+import { initInput, clearInput, isUiTarget, takeBuffered, pushAction, type MetaKey } from './input';
 import { proceduralFactory, toonify, createPowerFx } from './rigs';
 import { setComicDpr } from './visuals/comicMaterial';
 import { initTextures } from './visuals/textures';
@@ -340,7 +342,94 @@ let reviveT = 0;
 let tutStep = -1; // -1 = aus, 0 Spur, 1 Sprung, 2 Rolle, 3 Lob
 let tutT = 0;
 const TUT_DONE_T = 1.8;
-const TUT_CLEAR = 60;
+const TUT_SPEED = 10; // langsames Tempo in der Einführung
+const TUT_AHEAD = [34, 26, 26]; // Abstand des Lern-Hindernisses beim Setzen (m)
+const TUT_HAND = [28, 10, 10]; // ab hier zeigt die Hand die Bewegung
+const TUT_SHOW = [14, 4, 4]; // ab hier wird die Zeit langsamer ...
+const TUT_STOP = [7, 2.5, 2]; // ... und hier steht sie, bis die Bewegung kommt
+const TUT_WANT = ['left', 'up', 'down'] as const;
+let tutPlaced = false;
+let tutDone = false;
+let tutQueued = false;
+let tutS = 0; // Streckenposition des Lern-Hindernisses
+let tutLen = 0;
+let tutLane = 0;
+let tutScale = 1; // Zeitlupe vor dem Lern-Hindernis
+let tutV = 0; // 1 = Einführungs-Tempo, 0 = normales Tempo
+let tutHint = -1;
+
+function tutSpawn(): void {
+  tutS = dist + TUT_AHEAD[tutStep];
+  tutLane = player.lane;
+  tutLen = tutPlace(tutStep, tutS, tutLane, dist);
+  tutPlaced = true;
+  tutDone = false;
+  tutQueued = false;
+}
+
+/** Einführung vor dem Spieler-Update: Hindernis setzen, Eingaben filtern, Zeitlupe bestimmen. */
+function tutPre(rdt: number): void {
+  if (tutStep < 0 || tutStep > 2) {
+    tutScale = 1;
+    tutV = Math.max(0, tutV - rdt / 1.5);
+    tutHint = tutStep;
+    return;
+  }
+  tutV = 1;
+  if (!tutPlaced) tutSpawn();
+  const st = tutStep;
+  const gap = tutS - dist;
+  const want = TUT_WANT[st];
+  if (st === 0) {
+    if (player.lane !== tutLane) tutDone = true;
+    // nach dem Ausweichen nicht zurück in den Zug wischen
+    const a = takeBuffered();
+    if (a !== null && !(tutDone && ((a === 'left' && player.lane - 1 === tutLane) || (a === 'right' && player.lane + 1 === tutLane)))) pushAction(a);
+  } else if (!tutDone) {
+    if (gap <= TUT_HAND[st]) {
+      const a = takeBuffered();
+      if (a === want) tutQueued = true; // zu früh gewischt: zählt, wird im richtigen Moment ausgeführt
+      else if (a === 'left' || a === 'right') pushAction(a);
+      if (tutQueued && gap <= TUT_SHOW[st]) pushAction(want);
+    }
+  } else {
+    // erledigt: nichts zulassen, was die Bewegung wieder abbricht
+    const a = takeBuffered();
+    if (a !== null && !((st === 1 && a === 'down') || (st === 2 && a === 'up'))) pushAction(a);
+  }
+  let target = 1;
+  if (!tutDone) {
+    const k = (gap - TUT_STOP[st]) / (TUT_SHOW[st] - TUT_STOP[st]);
+    target = k >= 1 ? 1 : Math.max(0.002, k);
+  }
+  tutScale = target < tutScale ? target : Math.min(1, tutScale + rdt * 6);
+  tutHint = !tutDone && gap <= TUT_HAND[st] ? st : -1;
+}
+
+/** Einführung nach dem Spieler-Update: Bewegung erkannt? Hindernis vorbei? */
+function tutPost(dt: number): void {
+  if (tutStep < 0) return;
+  if (tutStep === 3) {
+    tutT += dt;
+    if (tutT >= TUT_DONE_T) tutStep = -1;
+    return;
+  }
+  const a = player.act;
+  if (!tutDone && (tutStep === 0 ? a === 'left' || a === 'right' : a === TUT_WANT[tutStep])) {
+    tutDone = true;
+    sfx('pickup');
+    buzz('pickup');
+  }
+  if (tutDone && dist > tutS + tutLen + 2) {
+    tutStep++;
+    tutPlaced = false;
+    if (tutStep === 3) {
+      tutFinish(dist);
+      getSave().data.tutorialDone = true;
+      getSave().save();
+    }
+  }
+}
 let nearSeen = 0;
 let nearRun = 0; // Knapp-vorbei in diesem Run (Game-Over-Anzeige)
 // Task 11: Ton je Spieler-Aktion, Zonenwechsel
@@ -802,6 +891,11 @@ function resetRun(): void {
   lateWarned = false;
   tutStep = getSave().data.tutorialDone ? -1 : 0;
   tutT = 0;
+  tutScale = 1;
+  tutV = 0;
+  tutHint = -1;
+  tutPlaced = false;
+  if (tutStep === 0) tutSpawn(); // Lern-Hindernis steht schon in der Startfahrt (kein Aufploppen)
   setHint(-1);
 }
 
@@ -1024,9 +1118,10 @@ function loop(now: number): void {
       swallowT -= rdt;
       clearInput();
     }
-    const dt = stepHitstop(rdt); // Hitstop: dt = 0
-    const baseSpeed = speedAt(dist);
-    const speed01 = (baseSpeed - CFG.BASE_SPEED) / (CFG.MAX_SPEED - CFG.BASE_SPEED);
+    tutPre(rdt);
+    const dt = stepHitstop(rdt) * tutScale; // Hitstop: dt = 0; Einführung: Zeitlupe
+    const baseSpeed = speedAt(dist) + (TUT_SPEED - speedAt(dist)) * tutV;
+    const speed01 = Math.max(0, (baseSpeed - CFG.BASE_SPEED) / (CFG.MAX_SPEED - CFG.BASE_SPEED));
     if (dt > 0) {
       runT += dt;
       // Power-Up-Timer; nach Boost-Ende kurze Schonzeit
@@ -1066,29 +1161,12 @@ function loop(now: number): void {
       }
       updatePlayer(player, dt);
       if (player.act !== null) sfx(ACT_SFX[player.act]);
-      if (tutStep >= 0) {
-        // Einführung: Hindernisse fernhalten, Schritt für Schritt weiter
-        const a = player.act;
-        if (tutStep < 3) {
-          clearAhead(dist, TUT_CLEAR);
-          if ((tutStep === 0 && (a === 'left' || a === 'right')) || (tutStep === 1 && a === 'up') || (tutStep === 2 && a === 'down')) {
-            tutStep++;
-            sfx('pickup');
-            buzz('pickup');
-          }
-        } else {
-          tutT += dt;
-          if (tutT >= TUT_DONE_T) {
-            tutStep = -1;
-            getSave().data.tutorialDone = true;
-            getSave().save();
-          }
-        }
-      }
+      tutPost(dt);
 
       const turbo = hs.active || hsEnv > 0;
       const shielded = pw.invulnT > 0 || turbo || hsInvT > 0;
       let hit = checkCollision(player, boosting || boostGraceT > 0 || shielded, isDanger());
+      if (tutStep >= 0 && tutStep < 3 && hit !== 'smash') hit = 'none'; // Einführung: kein Tod
       if (import.meta.env.DEV && god && hit !== 'smash') {
         if (hit !== 'none') godHits++;
         hit = 'none';
@@ -1208,7 +1286,7 @@ function loop(now: number): void {
     const he = hs.active ? 1 : hsEnv * hsEnv * (3 - 2 * hsEnv);
     setHud(score, dist, coins, mult);
     setRecord(runBest <= 0 ? -1 : Math.max(0, runBest - score));
-    setHint(swallowT > 0 ? -1 : tutStep);
+    setHint(swallowT > 0 ? -1 : tutHint);
     setPowers(power01(pw, 'boost'), power01(pw, 'magnet'), power01(pw, 'shield'), power01(pw, 'double'), pw.emergency);
     const gd = getSave().data.gadgets;
     setGadgets(gd.emergencyShield, pw.t.shield > 0);

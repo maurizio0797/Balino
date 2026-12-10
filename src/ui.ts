@@ -321,8 +321,8 @@ let hintTxt: HTMLDivElement | null = null;
 let hintHand: HTMLDivElement | null = null;
 let lastHint = -1;
 const HINT_TEXT = TOUCH
-  ? ['Wische nach links oder rechts', 'Wische nach oben: Springen', 'Wische nach unten: Rollen', 'Super! Weiche aus und sammle Blitze']
-  : ['Pfeil links / rechts: Spur wechseln', 'Pfeil hoch: Springen', 'Pfeil runter: Rollen', 'Super! Weiche aus und sammle Blitze'];
+  ? ['', '', '', 'Super!']
+  : ['← →', '↑', '↓', 'Super!'];
 const HINT_CLS = ['hint-lr', 'hint-up', 'hint-down', 'hint-ok'];
 
 /** Schritt 0..3 zeigen, -1 = ausblenden. */
@@ -332,7 +332,7 @@ export function setHint(step: number): void {
   if (!hintEl) {
     if (step < 0 || !hud) return;
     hintEl = el('div', 'hint');
-    hintHand = el('div', 'hint-hand');
+    hintHand = el('div', 'hint-hand', '👆');
     hintTxt = el('div', 'hint-txt');
     hintEl.append(hintHand, hintTxt);
     hud.appendChild(hintEl);
@@ -341,6 +341,7 @@ export function setHint(step: number): void {
   if (step < 0 || !hintTxt) return;
   hintEl.className = 'hint ' + HINT_CLS[step];
   hintTxt.textContent = HINT_TEXT[step];
+  hintTxt.style.display = HINT_TEXT[step] ? '' : 'none';
 }
 
 /** Highscore aus dem Save (alter Key wird dort migriert). */
@@ -513,37 +514,10 @@ function renderMenu(): void {
 let dailyScr: HTMLDivElement;
 let dailyBox: HTMLDivElement;
 let dailyOpen = false;
-let storyOpen = false;
-let storyScr: HTMLDivElement;
-
-/** Vorgeschichte, einmal beim allerersten Start. */
-function buildStory(): void {
-  storyScr = screen('scr-daily scr-story');
-  storyScr.dataset.ui = '1';
-  const p = panel('daily-panel');
-  const txt = el('div', 'story-txt');
-  txt.innerHTML =
-    '<p>Graf Finster hat der Stadt die <b>Energie-Blitze</b> gestohlen. Ohne sie gehen überall die Lichter aus.</p>' +
-    '<p><b>Bali</b>, der schnellste Pudel der Stadt, holt sie zurück.</p>' +
-    '<p>Doch der Graf ist ihm dicht auf den Fersen …</p>';
-  p.append(
-    el('div', 'big-title daily-title', 'BALI RUN'),
-    txt,
-    btn('btn-play daily-go', '<span>LOS GEHT&#39;S</span>', () => {
-      storyOpen = false;
-      storyScr.style.display = 'none';
-      const s = getSave();
-      s.data.storySeen = true;
-      s.save();
-      showDailyIfDue();
-    }),
-  );
-  storyScr.append(p);
-}
 
 /** Ein Fenster liegt über dem Menü: Start per Taste ist gesperrt. */
 export function modalOpen(): boolean {
-  return dailyOpen || storyOpen;
+  return dailyOpen;
 }
 
 function buildDaily(): void {
@@ -560,12 +534,7 @@ function closeDaily(): void {
 
 /** Zeigt das Fenster, wenn heute noch nichts abgeholt wurde. */
 function showDailyIfDue(): void {
-  if (storyOpen) return;
-  if (!getSave().data.storySeen) {
-    storyOpen = true;
-    storyScr.style.display = '';
-    return;
-  }
+  if (getSave().data.stats.runs < 1) return; // erster Start: sofort spielen, Bonus kommt nach dem ersten Lauf
   const st = dailyState();
   if (!st.available || dailyOpen) return;
   dailyOpen = true;
@@ -1071,10 +1040,6 @@ export function showScreen(s: GameState): void {
   shown = s;
   menuScr.style.display = s === 'MENU' ? '' : 'none';
   if (s !== 'MENU' && dailyOpen) closeDaily();
-  if (s !== 'MENU' && storyOpen) {
-    storyOpen = false;
-    storyScr.style.display = 'none';
-  }
   shopScr.style.display = s === 'SHOP' ? '' : 'none';
   misScr.style.display = s === 'MISSIONS' ? '' : 'none';
   pauseScr.style.display = s === 'PAUSED' ? '' : 'none';
@@ -1106,7 +1071,6 @@ export function initUI(root: HTMLElement, handlers: UiHandlers): void {
   buildOver();
   buildRevive();
   buildDaily();
-  buildStory();
   wipeEl = el('div', 'wipe');
   wipeEl.style.display = 'none';
   wipeEl.dataset.ui = '1';

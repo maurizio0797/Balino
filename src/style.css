@@ -1514,9 +1514,9 @@ body {
 .revive-no { align-self: center; min-height: 44px; padding: 0 1.4em; background: none; border: 0; box-shadow: none; color: rgba(243, 231, 208, 0.7); font-size: 0.8em; text-decoration: underline; }
 
 /* ---- Einführung (erster Run) ---- */
-.hint { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: none; width: 86%; }
+.hint { position: absolute; left: 50%; top: 42%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: none; width: 86%; }
 .hint-txt { padding: 0.5em 0.9em; border-radius: 14px; background: rgba(28, 21, 18, 0.82); border: 1px solid rgba(243, 231, 208, 0.22); color: var(--cream); font-size: 1.02em; text-align: center; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
-.hint-hand { width: 44px; height: 44px; border-radius: 50%; background: rgba(255, 255, 255, 0.9); border: 3px solid #253139; box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.22); }
+.hint-hand { font-size: 56px; line-height: 1; filter: drop-shadow(0 0 6px #fff) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.6)); }
 .hint-lr .hint-hand { animation: hintLR 1.3s ease-in-out infinite; }
 .hint-up .hint-hand { animation: hintUp 1.1s ease-in-out infinite; }
 .hint-down .hint-hand { animation: hintDown 1.1s ease-in-out infinite; }
@@ -1537,6 +1537,3 @@ body {
 .over-chest b { font-size: 0.95em; color: #fff; display: flex; align-items: center; gap: 2px; }
 .over-chest .bolt { width: 0.85em; height: 0.85em; fill: #ffc93c; }
 .over-row .btn-share { flex: 0.8; }
-.story-txt { font-size: 0.88em; line-height: 1.4; color: rgba(243, 231, 208, 0.9); text-align: center; }
-.story-txt p { margin: 0 0 0.6em; }
-.story-txt b { color: #ffc93c; }
