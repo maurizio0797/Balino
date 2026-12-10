@@ -9,7 +9,7 @@ Festgelegt aus dem Bestand: Android, HTML5 (Three.js + Capacitor). Zielgruppe no
 | 3 | Einstieg | erledigt |
 | 4 | Runde und Tempo | erledigt |
 | 5 | Spielgefühl | erledigt |
-| 6 | Fortschritt und Belohnung | offen |
+| 6 | Fortschritt und Belohnung | erledigt |
 | 7 | Fehler: Abläufe | offen |
 | 8 | Fehler: Sonderfälle | offen |
 | 9 | Leistung | offen |
@@ -64,8 +64,15 @@ Festgelegt aus dem Bestand: Android, HTML5 (Three.js + Capacitor). Zielgruppe no
 - Geändert: eingesammelte Blitze wurden groß und verdeckten die Figur. Jetzt werden sie klein und steigen auf.
 - Offen: Vibration und Ton nur per Zähler geprüft, nicht gefühlt/gehört (kein Handy hier). Wisch-Verzögerung auf echtem Touch nicht messbar. Sicherung: Tag `vor-schritt-5`.
 
+## Schritt 6 – Fortschritt und Belohnung
+- Erledigt: BALANCE.md (Einnahmen, Preise, Tage, Fair-Prüfung). Im Lauf steht „Rekord in 380 m“. Ergebnis-Bild zeigt Blitze, Rekord, 3 Tagesaufgaben und die nächste Mission.
+- Geändert: 3 Tagesaufgaben (leicht 40, mittel 80, schwer 150 Blitze), jeden Tag neu. Neuer Shop-Reiter „Welten“: 3 Start-Orte (Stadtteil + Tageszeit), 2 davon kaufbar. Preise der Anzüge unverändert.
+- Testlauf (Anfänger-Bot, neuer Spielstand): nach Lauf 3 (2,7 min) 470 Blitze = erster Anzug (450) am 1. Tag möglich. Kauf von Anzug und Welt im Spiel geprüft.
+- Offen: „5 Figuren“ sind 7 Anzüge für Bali, „3 Welten“ sind Start-Orte der einen Stadt. Echte neue Figuren und Welten wären viel Grafik-Arbeit (Schritt 12 entscheiden). Alte Tages-Mission im Spielstand entfällt.
+- Sicherung: Tag `vor-schritt-6`.
+
 ## Notizen für später (nicht jetzt beheben)
 - Schritt 4: nach der Einführung stirbt, wer nichts tut, am ersten normalen Hindernis (fair, aber prüfen).
-- Schritt 6: Ruhephasen bringen mehr Blitze (ca. +30 pro Minute), Preise prüfen. Nur 1 Tagesaufgabe, 1 Figur, 1 Welt. Glückskiste prüfen (ist gratis).
+- Schritt 12: Start-Welt 2 und 3 zeigen im Menü dieselbe Kamera; prüfen, ob sie gut aussehen.
 - Schritt 11: Knöpfe Ton/Vibration nur 38 px breit.
 - Schritt 13: keine getrennten Regler. Schritt 14: kein Englisch, Name Balino/BALI RUN, Test-Schlüssel.

@@ -36,8 +36,10 @@ export interface SaveV2 {
   settings: { mute: boolean; vibrate: boolean };
   /** Tägliche Belohnung: letzter abgeholter Kalendertag (-1 = nie), Zahl der Abholungen */
   daily: { last: number; count: number };
-  /** Tages-Mission: Kalendertag (-1 = keine), Missions-ID, Fortschritt */
-  dailyMission: { day: number; id: string; progress: number; done: boolean };
+  /** 3 Tagesaufgaben (leicht, mittel, schwer): Kalendertag (-1 = keine) und Fortschritt je Aufgabe */
+  dailyMissions: { day: number; slots: MissionSlot[] };
+  /** Welten: gekaufte (0 = Promenade ist immer dabei) und die gewählte Start-Welt */
+  worlds: { owned: number[]; active: number };
   /** Glückskiste: Runs seit der letzten Kiste (nach 4 Nieten kommt sicher eine) */
   chestMiss: number;
   /** Vorgeschichte gezeigt */
@@ -152,7 +154,8 @@ export function defaultSave(): SaveV2 {
     missions: { setIndex: 0, slots: makeSlots(0), multiplier: 1 },
     settings: { mute: false, vibrate: true },
     daily: { last: -1, count: 0 },
-    dailyMission: { day: -1, id: MISSION_IDS[0], progress: 0, done: false },
+    dailyMissions: { day: -1, slots: [] },
+    worlds: { owned: [0], active: 0 },
     chestMiss: 0,
     storySeen: false,
     tutorialDone: false,
@@ -224,10 +227,20 @@ export function repairSave(raw: unknown): SaveV2 {
   d.daily.last = int(da.last, -1, -1);
   d.daily.count = int(da.count, 0, 0);
 
-  const dm = sub(o, 'dailyMission');
-  if (MISSION_IDS.includes(dm.id as MissionId) && typeof dm.done === 'boolean') {
-    d.dailyMission = { day: int(dm.day, -1, -1), id: dm.id as string, progress: int(dm.progress, 0, 0), done: dm.done };
+  // Tagesaufgaben: nur übernehmen, wenn alle 3 gültig sind (sonst legt missions.ts sie neu an)
+  const dm = sub(o, 'dailyMissions');
+  if (Array.isArray(dm.slots) && dm.slots.length === 3 && dm.slots.every((x) => isObj(x) && MISSION_IDS.includes(x.id as MissionId) && typeof x.done === 'boolean')) {
+    d.dailyMissions = {
+      day: int(dm.day, -1, -1),
+      slots: (dm.slots as Obj[]).map((x) => ({ id: x.id as string, progress: int(x.progress, 0, 0), done: x.done as boolean })),
+    };
   }
+
+  const wo = sub(o, 'worlds');
+  const worlds: number[] = [0];
+  if (Array.isArray(wo.owned)) for (const w of wo.owned) if ((w === 1 || w === 2) && !worlds.includes(w)) worlds.push(w);
+  d.worlds.owned = worlds;
+  d.worlds.active = worlds.includes(wo.active as number) ? (wo.active as number) : 0;
 
   const st = sub(o, 'stats');
   d.chestMiss = int(o.chestMiss, 0, 0, 99);

@@ -55,36 +55,64 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
 /** Ereignisse, die den Höchstwert eines Runs melden (statt zu addieren). */
 const MAX_EVENTS: readonly MissionEventType[] = ['distance', 'score', 'coinRun'];
 
-// ---- Tages-Mission: jeden Tag eine andere, etwas größer, mit dicker Belohnung ----
-export const DAILY_MISSION_REWARD = 150;
-const DAILY_FACTOR = 1.5;
-/** Nur Missionen, die jeder an einem Tag schaffen kann. */
-const DAILY_POOL: readonly MissionId[] = ['collect', 'dodge', 'jumps', 'rolls', 'near', 'runs', 'powerups', 'distance', 'coinsRun', 'zones'];
+// ---- 3 Tagesaufgaben: leicht, mittel, schwer. Jeden Tag neu. ----
+export const DAILY_REWARDS_M = [40, 80, 150] as const;
+export const DAILY_TIERS = ['LEICHT', 'MITTEL', 'SCHWER'] as const;
+interface DailyDef {
+  id: MissionId;
+  n: number;
+}
+/** Je Stufe ein Pool. Leicht: in 1–2 Läufen. Mittel: ein guter Lauf. Schwer: ein sehr guter Lauf oder viele Läufe. */
+const DAILY_POOLS: readonly (readonly DailyDef[])[] = [
+  [{ id: 'runs', n: 2 }, { id: 'collect', n: 50 }, { id: 'dodge', n: 12 }, { id: 'jumps', n: 6 }, { id: 'rolls', n: 5 }],
+  [{ id: 'distance', n: 600 }, { id: 'coinsRun', n: 60 }, { id: 'powerups', n: 3 }, { id: 'zones', n: 3 }, { id: 'near', n: 4 }, { id: 'collect', n: 150 }],
+  [{ id: 'distance', n: 1500 }, { id: 'coinsRun', n: 150 }, { id: 'dodge', n: 80 }, { id: 'near', n: 10 }, { id: 'jumps', n: 40 }],
+];
 
-export function dailyMissionId(day: number): MissionId {
-  return DAILY_POOL[((day % DAILY_POOL.length) + DAILY_POOL.length) % DAILY_POOL.length];
+const DAILY_STEP = [1, 5, 3] as const; // teilerfremd zur Pool-Größe: jede Aufgabe kommt dran
+/** Die 3 Aufgaben eines Kalendertags (fest je Tag, keine doppelte Art). */
+export function dailySet(day: number): DailyDef[] {
+  const out: DailyDef[] = [];
+  for (let t = 0; t < 3; t++) {
+    const pool = DAILY_POOLS[t];
+    let i = (((day * DAILY_STEP[t] + t) % pool.length) + pool.length) % pool.length;
+    while (out.some((o) => o.id === pool[i].id)) i = (i + 1) % pool.length;
+    out.push(pool[i]);
+  }
+  return out;
 }
 
-export function dailyTarget(id: MissionId): number {
-  return Math.round(MISSIONS[id].base * DAILY_FACTOR);
-}
-
-/** Neuer Kalendertag -> neue Tages-Mission. Gibt true zurück, wenn gewechselt wurde. */
+/** Neuer Kalendertag -> 3 neue Tagesaufgaben. Gibt true zurück, wenn gewechselt wurde. */
 export function ensureDailyMission(today: number = dayNumber()): boolean {
   const s = getSave();
-  if (s.data.dailyMission.day === today) return false;
-  s.data.dailyMission = { day: today, id: dailyMissionId(today), progress: 0, done: false };
+  const dm = s.data.dailyMissions;
+  const set = dailySet(today);
+  if (dm.day === today && dm.slots.length === 3 && dm.slots.every((x, i) => x.id === set[i].id)) return false;
+  s.data.dailyMissions = { day: today, slots: set.map((d) => ({ id: d.id, progress: 0, done: false })) };
   s.save();
   return true;
 }
 
-/** Tages-Mission für die Anzeige (null = noch keine gesetzt). */
-export function dailyMission(): ActiveMission | null {
-  const dm = getSave().data.dailyMission;
-  if (dm.day < 0) return null;
-  const id = dm.id as MissionId;
-  const target = dailyTarget(id);
-  return { id, text: MISSIONS[id].text.replace('{n}', String(target)), progress: dm.progress, target, done: dm.done };
+export interface DailyMission extends ActiveMission {
+  reward: number;
+  /** 0 leicht, 1 mittel, 2 schwer */
+  tier: number;
+}
+
+/** Tagesaufgaben für die Anzeige (leer = noch keine gesetzt). */
+export function dailyMissions(): DailyMission[] {
+  const dm = getSave().data.dailyMissions;
+  if (dm.day < 0 || dm.slots.length !== 3) return [];
+  const set = dailySet(dm.day);
+  return dm.slots.map((slot, i) => ({
+    id: slot.id as MissionId,
+    text: MISSIONS[slot.id as MissionId].text.replace('{n}', String(set[i].n)),
+    progress: slot.progress,
+    target: set[i].n,
+    done: slot.done,
+    reward: DAILY_REWARDS_M[i],
+    tier: i,
+  }));
 }
 
 /** Ziel einer Mission im Set `setIndex`: alle 3 Sets +25 %. */
@@ -119,27 +147,25 @@ export function missionEvent(type: MissionEventType, amount = 1): CompletedMissi
       out.push({ id: def.id, text: missionText(def.id, m.setIndex), target, reward: MISSION_REWARD });
     }
   }
-  // Tages-Mission läuft nebenher mit
-  const dm = s.data.dailyMission;
-  let dailyMoved = false;
-  if (dm.day >= 0 && !dm.done) {
-    const def = MISSIONS[dm.id as MissionId];
-    if (def && def.event === type) {
-      const target = dailyTarget(def.id);
-      const p = MAX_EVENTS.includes(type) ? Math.max(dm.progress, amount) : dm.progress + amount;
-      dm.progress = Math.min(target, Math.max(0, Math.floor(p)));
-      dailyMoved = true;
-      if (dm.progress >= target) {
-        dm.done = true;
-        s.data.blitz += DAILY_MISSION_REWARD;
-        out.push({ daily: true, id: def.id, text: def.text.replace('{n}', String(target)), target, reward: DAILY_MISSION_REWARD });
+  // Tagesaufgaben laufen nebenher mit
+  const dm = s.data.dailyMissions;
+  if (dm.day >= 0 && dm.slots.length === 3) {
+    const set = dailySet(dm.day);
+    for (let i = 0; i < 3; i++) {
+      const slot = dm.slots[i];
+      const def = MISSIONS[slot.id as MissionId];
+      if (slot.done || !def || def.event !== type) continue;
+      const target = set[i].n;
+      const p = MAX_EVENTS.includes(type) ? Math.max(slot.progress, amount) : slot.progress + amount;
+      slot.progress = Math.min(target, Math.max(0, Math.floor(p)));
+      if (slot.progress >= target) {
+        slot.done = true;
+        s.data.blitz += DAILY_REWARDS_M[i];
+        out.push({ daily: true, id: def.id, text: def.text.replace('{n}', String(target)), target, reward: DAILY_REWARDS_M[i] });
       }
     }
   }
-  if (out.length === 0) {
-    void dailyMoved; // Fortschritt wird am Run-Ende gespeichert (missionsEndRun)
-    return out;
-  }
+  if (out.length === 0) return out; // Fortschritt wird am Run-Ende gespeichert (missionsEndRun)
   // Set komplett -> Multiplikator +1 (max 10), nächstes Set
   if (m.slots.every((x) => x.done)) {
     m.multiplier = Math.min(MAX_MULT, m.multiplier + 1);
@@ -157,8 +183,9 @@ export function missionsEndRun(): void {
     const def = MISSIONS[slot.id as MissionId];
     if (!slot.done && def && def.kind === 'run') slot.progress = 0;
   }
-  const dm = s.data.dailyMission;
-  if (!dm.done && MISSIONS[dm.id as MissionId]?.kind === 'run') dm.progress = 0;
+  for (const slot of s.data.dailyMissions.slots) {
+    if (!slot.done && MISSIONS[slot.id as MissionId]?.kind === 'run') slot.progress = 0;
+  }
   s.save();
 }
 

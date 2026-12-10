@@ -1015,7 +1015,13 @@ function setChunkZone(c: Chunk, zi: number, v: number): void {
 
 /** Zone an Streckenposition s: alle ZONE_LEN m weiter (1 -> 2 -> 3 -> 1). */
 export function zoneAt(s: number): number {
-  return Math.floor(Math.max(0, s) / CFG.ZONE_LEN) % ZONES.length;
+  return (Math.floor(Math.max(0, s) / CFG.ZONE_LEN) + startWorld) % ZONES.length;
+}
+
+/** Start-Welt 0..2: der Lauf beginnt in diesem Stadtteil und zu dieser Tageszeit. Danach `resetWorld`. */
+let startWorld = 0;
+export function setStartWorld(w: number): void {
+  startWorld = w === 1 || w === 2 ? w : 0;
 }
 
 function assignChunk(c: Chunk): void {
@@ -1181,17 +1187,17 @@ let moodT = 0;
 
 /** Stimmung an Streckenposition (0 Tag, 1 Abend, 2 blaue Stunde). */
 export function moodAt(s: number): number {
-  return Math.floor(Math.max(0, s) / MOOD_LEN) % MOODS.length;
+  return (Math.floor(Math.max(0, s) / MOOD_LEN) + startWorld) % MOODS.length;
 }
 
 function setMoodAt(dist: number): void {
   const u = dist + MOOD_BLEND / 2;
   const k = Math.floor(u / MOOD_LEN);
   const r = u - k * MOOD_LEN;
-  moodFrom = moodTo = k % MOODS.length;
+  moodFrom = moodTo = (k + startWorld) % MOODS.length;
   moodT = 0;
   if (k > 0 && r < MOOD_BLEND) {
-    moodFrom = (k - 1) % MOODS.length;
+    moodFrom = (k - 1 + startWorld) % MOODS.length;
     moodT = smooth01(r / MOOD_BLEND);
   }
 }
@@ -1213,10 +1219,10 @@ function updateZoneEnv(dist: number, fog: THREE.Fog | null): void {
   const u = dist + CFG.ZONE_BLEND / 2;
   const k = Math.floor(u / CFG.ZONE_LEN);
   const r = u - k * CFG.ZONE_LEN;
-  let from = k % ZONES.length;
+  let from = (k + startWorld) % ZONES.length;
   let t = 0;
   if (k > 0 && r < CFG.ZONE_BLEND) {
-    from = (k - 1) % ZONES.length;
+    from = (k - 1 + startWorld) % ZONES.length;
     t = smooth01(r / CFG.ZONE_BLEND);
   }
   const to = (from + 1) % ZONES.length;

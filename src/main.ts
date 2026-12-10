@@ -31,6 +31,7 @@ import {
   devCoinList,
   devCoinsSpawned,
   devStats,
+  setStartWorld,
 } from './world';
 import {
   initCamera,
@@ -488,6 +489,11 @@ initUI(ui, {
   preview: (id) => {
     preview = id;
   },
+  world: (id) => {
+    // Start-Welt gewechselt: Szene im Hintergrund sofort neu aufbauen
+    setStartWorld(id);
+    resetWorld();
+  },
 });
 best = loadBest();
 
@@ -752,7 +758,7 @@ function showDone(done: missions.CompletedMission[]): void {
   sfx('mission');
   buzz('reward');
   for (let i = 0; i < done.length; i++) {
-    if (done[i].daily) toast('TAGES-MISSION!', done[i].text, '+' + done[i].reward, '#8fd3ff');
+    if (done[i].daily) toast('TAGESAUFGABE!', done[i].text, '+' + done[i].reward, '#8fd3ff');
     else toast('MISSION!', done[i].text, '+' + done[i].reward);
   }
   const m = missions.missionMultiplier();
@@ -1053,6 +1059,7 @@ window.addEventListener('pagehide', autoPause);
 window.addEventListener('focus', () => {
   if (!document.hidden) resumeAudio();
 });
+setStartWorld(getSave().data.worlds.active);
 menuScene(true);
 setCamMode('menu', 0);
 setState('MENU');
@@ -1325,7 +1332,7 @@ function loop(now: number): void {
     const turbo = hs.active || hsEnv > 0;
     const he = hs.active ? 1 : hsEnv * hsEnv * (3 - 2 * hsEnv);
     setHud(score, dist, coins, mult);
-    setRecord(runBest <= 0 ? -1 : Math.max(0, runBest - score));
+    setRecord(runBestDist <= 0 ? -1 : Math.max(0, runBestDist - dist));
     setHint(swallowT > 0 ? -1 : tutHint);
     setPowers(power01(pw, 'boost'), power01(pw, 'magnet'), power01(pw, 'shield'), power01(pw, 'double'), pw.emergency);
     const gd = getSave().data.gadgets;

@@ -54,6 +54,44 @@ export const SUITS: Record<SuitId, SuitDef> = {
   neon: { id: 'neon', name: 'Neon Pulse Suit', price: 3200, main: '#151A2E', accent: '#F472B6' },
 };
 
+export interface WorldDef {
+  id: number;
+  name: string;
+  text: string;
+  price: number;
+  color: string;
+}
+
+/** Start-Welten: Stadtteil + Tageszeit, in denen der Lauf beginnt. */
+export const WORLDS: readonly WorldDef[] = [
+  { id: 0, name: 'Promenade am Tag', text: 'Sonne, Sandstein, Meerluft.', price: 0, color: '#4d8fc4' },
+  { id: 1, name: 'Boulevard am Abend', text: 'Start im Stadtboulevard bei Abendlicht.', price: 600, color: '#e08a4a' },
+  { id: 2, name: 'Gartenquartier zur blauen Stunde', text: 'Start im Grünen, die Laternen leuchten.', price: 1200, color: '#5b6fd0' },
+];
+
+export function buyWorld(id: number): BuyResult {
+  const s = getSave();
+  const w = WORLDS[id];
+  if (!w) return { ok: false, reason: 'locked' };
+  if (s.data.worlds.owned.includes(id)) return { ok: false, reason: 'owned' };
+  if (s.data.blitz < w.price) return { ok: false, reason: 'funds' };
+  s.data.blitz -= w.price;
+  s.data.worlds.owned.push(id);
+  s.save();
+  return { ok: true };
+}
+
+/** Start-Welt wählen; nur gekaufte (sonst `locked`). */
+export function selectWorld(id: number): BuyResult {
+  const s = getSave();
+  if (!s.data.worlds.owned.includes(id)) return { ok: false, reason: 'locked' };
+  if (s.data.worlds.active !== id) {
+    s.data.worlds.active = id;
+    s.save();
+  }
+  return { ok: true };
+}
+
 export const GADGETS: Record<GadgetId, GadgetDef> = {
   emergencyShield: { id: 'emergencyShield', name: 'Notfall-Schild', price: 80, max: MAX_GADGETS },
   headstart: { id: 'headstart', name: 'Turbo-Headstart', price: 120, max: MAX_GADGETS },
@@ -204,6 +242,7 @@ export function nextGoal(): Goal | null {
   for (const id of Object.keys(SUITS) as SuitId[]) {
     if (!d.suits.owned.includes(id)) take(SUITS[id].name, SUITS[id].price);
   }
+  for (const w of WORLDS) if (!d.worlds.owned.includes(w.id)) take(w.name, w.price);
   return best;
 }
 

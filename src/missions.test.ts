@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { MISSION_IDS, MemoryStorage, SAVE_KEY, initSave, type SaveSystem } from './save';
 import {
   MISSION_REWARD, activeMissions, missionEvent, missionPool, missionTarget,
-  missionsEndRun, setMissionIds, dailyMission, ensureDailyMission, DAILY_MISSION_REWARD,
+  missionsEndRun, setMissionIds, dailyMissions, dailySet, ensureDailyMission, DAILY_REWARDS_M,
 } from './missions';
 
 let st: MemoryStorage;
@@ -117,29 +117,37 @@ describe('Fortschritt', () => {
   });
 });
 
-describe('Tages-Mission', () => {
-  it('wechselt mit dem Kalendertag und zahlt 150 Blitze', () => {
-    expect(dailyMission()).toBeNull();
-    expect(ensureDailyMission(40)).toBe(true); // 40 % 10 = 0 -> collect
+describe('Tagesaufgaben', () => {
+  it('3 Stück je Tag (leicht, mittel, schwer), ohne doppelte Art, jeden Tag neu', () => {
+    expect(dailyMissions()).toEqual([]);
+    expect(ensureDailyMission(40)).toBe(true);
     expect(ensureDailyMission(40)).toBe(false);
-    expect(dailyMission()).toMatchObject({ id: 'collect', target: 180, progress: 0, done: false });
-    missionEvent('coin', 179);
-    const done = missionEvent('coin', 5);
-    expect(done.filter((d) => d.daily)).toEqual([
-      { daily: true, id: 'collect', text: 'Sammle 180 Blitze', target: 180, reward: DAILY_MISSION_REWARD },
-    ]);
-    expect(s.data.blitz).toBe(MISSION_REWARD + DAILY_MISSION_REWARD); // Set-Mission "collect" wurde nebenbei auch fertig
-    expect(missionEvent('coin', 500)).toEqual([]);
+    const a = dailyMissions();
+    expect(a).toHaveLength(3);
+    expect(a.map((m) => m.reward)).toEqual([...DAILY_REWARDS_M]);
+    for (let day = 0; day < 60; day++) expect(new Set(dailySet(day).map((d) => d.id)).size).toBe(3);
     expect(ensureDailyMission(41)).toBe(true);
-    expect(dailyMission()).toMatchObject({ id: 'dodge', progress: 0, done: false });
+    expect(dailyMissions().map((m) => m.id)).not.toEqual(a.map((m) => m.id));
+    expect(dailyMissions().every((m) => m.progress === 0 && !m.done)).toBe(true);
+  });
+
+  it('zahlt die Belohnung der Stufe genau einmal', () => {
+    ensureDailyMission(40); // leicht: runs 2
+    expect(dailyMissions()[0]).toMatchObject({ id: 'runs', target: 2 });
+    const before = s.data.blitz;
+    missionEvent('run', 1);
+    const done = missionEvent('run', 1).filter((d) => d.daily);
+    expect(done).toEqual([{ daily: true, id: 'runs', text: 'Spiele 2 Runs', target: 2, reward: DAILY_REWARDS_M[0] }]);
+    expect(s.data.blitz).toBe(before + DAILY_REWARDS_M[0]);
+    expect(missionEvent('run', 1).filter((d) => d.daily)).toEqual([]);
   });
 
   it('Run-Art fällt am Run-Ende zurück', () => {
-    ensureDailyMission(47); // distance
-    expect(dailyMission()!.id).toBe('distance');
+    ensureDailyMission(1); // mittel: distance 600
+    expect(dailyMissions()[1].id).toBe('distance');
     missionEvent('distance', 300);
-    expect(dailyMission()!.progress).toBe(300);
+    expect(dailyMissions()[1].progress).toBe(300);
     missionsEndRun();
-    expect(dailyMission()!.progress).toBe(0);
+    expect(dailyMissions()[1].progress).toBe(0);
   });
 });

@@ -30,6 +30,8 @@ export interface UiHandlers {
   again(): void;
   /** Anzug am Modell zeigen (null = aktiver Anzug) */
   preview(id: SuitId | null): void;
+  /** Start-Welt gewechselt */
+  world(id: number): void;
 }
 
 export interface OverInfo {
@@ -313,7 +315,7 @@ export function setRecord(left: number): void {
   lastRec = v;
   recEl.style.display = v < 0 ? 'none' : '';
   recEl.classList.toggle('on', v === 0);
-  recEl.textContent = v === 0 ? 'NEUER REKORD!' : 'Rekord in ' + v;
+  recEl.textContent = v === 0 ? 'NEUER REKORD!' : 'Rekord in ' + v + ' m';
 }
 
 // ---- Einführung: ein Hinweis mit Wisch-Geste (erster Run) ----
@@ -485,21 +487,22 @@ function renderMenu(): void {
   const d = getSave().data;
   menuMult.textContent = 'x' + d.missions.multiplier;
   menuBest.textContent = String(d.best);
-  const open = d.missions.slots.filter((s) => !s.done).length + (d.dailyMission.day >= 0 && !d.dailyMission.done ? 1 : 0);
+  const dailies = missions.dailyMissions();
+  const open = d.missions.slots.filter((s) => !s.done).length + dailies.filter((x) => !x.done).length;
   menuDot.textContent = String(open);
   menuDot.style.display = open > 0 ? '' : 'none';
   // Vorschau der nächsten offenen Mission
   const list = missions.activeMissions();
-  const dm = missions.dailyMission();
-  const isDaily = !!dm && !dm.done;
-  const m = isDaily ? dm : (list.find((x) => !x.done) ?? list[0]);
+  const dm = dailies.find((x) => !x.done);
+  const isDaily = !!dm;
+  const m = dm ?? list.find((x) => !x.done) ?? list[0];
   if (m) {
     const pct = Math.round((100 * Math.min(m.progress, m.target)) / Math.max(1, m.target));
     menuMis.innerHTML =
-      '<span class="mm-main"><small>' + (isDaily ? 'TAGES-MISSION' : 'NÄCHSTE MISSION') + '</small><b></b><span class="mm-track"><span style="width:' +
+      '<span class="mm-main"><small>' + (isDaily ? 'TAGESAUFGABE' : 'NÄCHSTE MISSION') + '</small><b></b><span class="mm-track"><span style="width:' +
       pct +
       '%"></span></span></span><span class="mm-rew">+' +
-      (isDaily ? missions.DAILY_MISSION_REWARD : missions.MISSION_REWARD) +
+      (dm ? dm.reward : missions.MISSION_REWARD) +
       BOLT +
       '</span>';
     (menuMis.querySelector('b') as HTMLElement).textContent = m.text;
@@ -572,7 +575,7 @@ function showDailyIfDue(): void {
 // =====================================================================
 // Shop
 // =====================================================================
-type Tab = 'upg' | 'suit' | 'gad';
+type Tab = 'upg' | 'suit' | 'welt' | 'gad';
 let shopScr: HTMLDivElement;
 let shopList: HTMLDivElement;
 const tabBtns: Record<Tab, HTMLButtonElement> = {} as Record<Tab, HTMLButtonElement>;
@@ -597,6 +600,7 @@ function buildShop(): void {
   };
   mk('upg', 'UPGRADES');
   mk('suit', 'ANZÜGE');
+  mk('welt', 'WELTEN');
   mk('gad', 'GADGETS');
   shopList = el('div', 'list');
   shopList.dataset.ui = '1';
@@ -653,7 +657,7 @@ function fmtS(v: number): string {
 }
 
 function renderShop(): void {
-  for (const t of ['upg', 'suit', 'gad'] as Tab[]) tabBtns[t].classList.toggle('on', t === tab);
+  for (const t of ['upg', 'suit', 'welt', 'gad'] as Tab[]) tabBtns[t].classList.toggle('on', t === tab);
   shopList.textContent = '';
   const d = getSave().data;
   if (tab === 'upg') {
@@ -735,6 +739,31 @@ function renderShop(): void {
       card.append(sw, info, act);
       shopList.append(card);
     }
+  } else if (tab === 'welt') {
+    for (const w of economy.WORLDS) {
+      const owned = d.worlds.owned.includes(w.id);
+      const active = d.worlds.active === w.id;
+      const card = el('div', 'card card-suit' + (active ? ' sel' : ''));
+      card.dataset.key = 'w' + w.id;
+      card.style.setProperty('--c', w.color);
+      const sw = el('div', 'swatch');
+      sw.innerHTML = '<i style="background:' + w.color + '"></i>';
+      const info = el('div', 'card-info');
+      info.append(el('div', 'card-name', w.name), el('div', 'card-txt', w.text));
+      const pick = (bought: boolean): void => {
+        const r = bought ? economy.buyWorld(w.id) : economy.selectWorld(w.id);
+        if (r.ok && (!bought || economy.selectWorld(w.id).ok)) H.world(w.id);
+        if (!r.ok) renderShop();
+        afterBuy(r, 'w' + w.id, bought ? 'GEKAUFT!' : 'ANGELEGT!');
+      };
+      const act = active
+        ? btn('btn-price done', 'AKTIV', () => {}, false)
+        : owned
+          ? btn('btn-price equip', 'WÄHLEN', () => pick(false), false)
+          : priceBtn(w.price, () => pick(true), 'KAUFEN ' + BOLT + '<span>' + w.price + '</span>');
+      card.append(sw, info, act);
+      shopList.append(card);
+    }
   } else {
     for (const id of GADGET_IDS) {
       const g = economy.GADGETS[id];
@@ -777,15 +806,17 @@ function buildMissions(): void {
 }
 
 function missionRows(box: HTMLElement, compact: boolean): void {
-  const list: (missions.ActiveMission & { daily?: boolean })[] = missions.activeMissions();
-  const dm = missions.dailyMission();
-  if (dm) list.unshift({ ...dm, daily: true });
+  // erst die 3 Tagesaufgaben, dann das Missions-Set; im Ergebnis-Bild nur die nächste offene Set-Mission (Platz)
+  const set = missions.activeMissions();
+  const list: (missions.ActiveMission & { reward?: number; tier?: number; daily?: boolean })[] = missions.dailyMissions().map((x) => ({ ...x, daily: true }));
+  if (compact) list.push(set.find((x) => !x.done) ?? set[0]);
+  else list.push(...set);
   for (const m of list) {
     const row = el('div', 'mis' + (m.done ? ' done' : '') + (compact ? ' mis-c' : '') + (m.daily ? ' mis-daily' : ''));
     const chk = el('div', 'mis-chk');
     chk.innerHTML = m.done ? '&#10003;' : '';
     const body = el('div', 'mis-body');
-    if (m.daily) body.append(el('div', 'mis-tag', 'HEUTE'));
+    if (m.daily) body.append(el('div', 'mis-tag', 'HEUTE · ' + missions.DAILY_TIERS[m.tier ?? 0]));
     body.append(el('div', 'mis-txt', m.text));
     const track = el('div', 'mis-track');
     const fill = el('div', 'mis-fill');
@@ -796,7 +827,7 @@ function missionRows(box: HTMLElement, compact: boolean): void {
     prog.append(track, num);
     body.append(prog);
     const rew = el('div', 'mis-rew');
-    rew.innerHTML = '+' + (m.daily ? missions.DAILY_MISSION_REWARD : missions.MISSION_REWARD) + BOLT;
+    rew.innerHTML = '+' + (m.reward ?? missions.MISSION_REWARD) + BOLT;
     row.append(chk, body, rew);
     box.append(row);
   }
