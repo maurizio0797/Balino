@@ -6,14 +6,10 @@ Technik: HTML5 (Three.js, TypeScript, Vite), als Android-App über Capacitor. iO
 - `index.html`, `src/style.css` – Seite und Aussehen der Oberfläche
 - `src/main.ts` – Spielablauf, Zustände, Schleife
 - `src/config.ts` – alle Stellwerte (Tempo, Kamera, Abstände)
-- `src/input.ts` – Wischen, Tippen, Tasten
-- `src/player.ts` – Bewegung der Figur
-- `src/world.ts` – Strecke, Hindernis-Muster, Blitze, Tageszeiten
-- `src/collision.ts` – Treffer, Streifen, Knapp-vorbei
-- `src/powerups.ts` – Boost, Magnet, Schild, 2x, Headstart
-- `src/economy.ts` – Shop, Preise, Zweite Chance, Glückskiste
-- `src/missions.ts`, `src/daily.ts` – Missionen, Tages-Bonus
-- `src/save.ts` – Speicherstand mit Reparatur
+- `src/input.ts`, `src/player.ts` – Wischen/Tippen/Tasten, Bewegung der Figur
+- `src/world.ts`, `src/collision.ts` – Strecke, Hindernis-Muster, Blitze, Treffer
+- `src/powerups.ts`, `src/economy.ts` – Power-ups, Shop, Preise, Zweite Chance, Glückskiste
+- `src/missions.ts`, `src/daily.ts`, `src/save.ts` – Missionen, Tages-Bonus, Speicherstand
 - `src/audio.ts`, `src/haptics.ts` – Ton (erzeugt, ohne Dateien), Vibration
 - `src/ui.ts` – HUD, Menüs, Shop, Game Over
 - `src/rigs.ts`, `src/fx.ts`, `src/visuals/` – Figuren, Kamera, Effekte, Grafik
