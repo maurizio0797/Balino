@@ -8,6 +8,8 @@ import type { GameState } from './config';
 import * as economy from './economy';
 import * as missions from './missions';
 import { sfx, setMuted } from './audio';
+import { buzz, canBuzz } from './haptics';
+import { claimDaily, dailyState, DAILY_REWARDS, DAILY_BONUS_DAY } from './daily';
 
 export interface UiHandlers {
   play(): void;
@@ -22,11 +24,20 @@ export interface UiHandlers {
   menu(): void;
   shield(): void;
   headstart(): void;
+  /** Zweite Chance annehmen / ablehnen */
+  revive(): void;
+  giveUp(): void;
   /** Anzug am Modell zeigen (null = aktiver Anzug) */
   preview(id: SuitId | null): void;
 }
 
 export interface OverInfo {
+  /** Highscore vor diesem Run */
+  prevBest: number;
+  /** Glückskiste dieses Runs (null = keine) */
+  chest: economy.Chest | null;
+  /** Knapp-vorbei in diesem Run */
+  near: number;
   score: number;
   dist: number;
   coins: number;
@@ -88,6 +99,8 @@ const RESTART_ICO =
   '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 7.75 10h-2.6A5.5 5.5 0 1 1 12 6.5c1.5 0 2.87.6 3.87 1.6L13 11h8V3l-3.35 3.35A7.97 7.97 0 0 0 12 4z"/></svg>';
 const HOME_ICO =
   '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 11.2h2.7V20a1 1 0 0 0 1 1h4.3v-6h3v6h4.3a1 1 0 0 0 1-1v-8.8h2.7z"/></svg>';
+const VIB_ICO =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3z"/><path class="s" d="M3 9v6M21 9v6"/></svg>';
 const PAUSE_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 const SHIELD_ICO =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>';
@@ -107,6 +120,9 @@ const SUIT_TEXT: Record<SuitId, string> = {
   solar: '+20 % Blitze am Run-Ende',
   shadow: 'Danger nur 4 s, schnellere Spurwechsel',
   nova: 'Mehr Power-Ups, Multiplikator +1',
+  aqua: '+10 % Blitze, flinkere Spurwechsel',
+  royal: '+40 % Blitze am Run-Ende',
+  neon: 'Multiplikator +2, Danger nur 5 s',
 };
 const GADGET_TEXT: Record<GadgetId, string> = {
   emergencyShield: EMERGENCY_T + ' s Schutzkuppel, fängt einen Crash ab.',
@@ -130,6 +146,8 @@ let scoreEl: HTMLDivElement | null = null;
 let distEl: HTMLSpanElement | null = null;
 let coinEl: HTMLSpanElement | null = null;
 let multEl: HTMLSpanElement | null = null;
+let recEl: HTMLDivElement | null = null;
+let lastRec = -2;
 let gadgetEl: HTMLButtonElement | null = null;
 let gadgetNum: HTMLSpanElement | null = null;
 let hsBtn: HTMLButtonElement | null = null;
@@ -163,7 +181,8 @@ function buildHud(root: HTMLElement): void {
   coinEl = el('span');
   coinWrap.append(coinEl);
   row.append(distEl, coinWrap);
-  card.append(top, row);
+  recEl = el('div', 'hud-rec');
+  card.append(top, row, recEl);
 
   // Timer-Balken (nur aktive sichtbar)
   const barBox = el('div', 'hud-bars');
@@ -285,6 +304,45 @@ export function setHud(score: number, dist: number, coins: number, mult: number)
   }
 }
 
+/** Rekord-Zeile im HUD: `left` > 0 = Punkte bis zum Rekord, 0 = Rekord gebrochen, -1 = aus (noch kein Rekord). */
+export function setRecord(left: number): void {
+  if (!recEl) return;
+  const v = left > 0 ? Math.ceil(left / 10) * 10 : left; // 10er-Schritte: wenig DOM-Arbeit
+  if (v === lastRec) return;
+  lastRec = v;
+  recEl.style.display = v < 0 ? 'none' : '';
+  recEl.classList.toggle('on', v === 0);
+  recEl.textContent = v === 0 ? 'NEUER REKORD!' : 'Rekord in ' + v;
+}
+
+// ---- Einführung: ein Hinweis mit Wisch-Geste (erster Run) ----
+let hintEl: HTMLDivElement | null = null;
+let hintTxt: HTMLDivElement | null = null;
+let hintHand: HTMLDivElement | null = null;
+let lastHint = -1;
+const HINT_TEXT = TOUCH
+  ? ['Wische nach links oder rechts', 'Wische nach oben: Springen', 'Wische nach unten: Rollen', 'Super! Weiche aus und sammle Blitze']
+  : ['Pfeil links / rechts: Spur wechseln', 'Pfeil hoch: Springen', 'Pfeil runter: Rollen', 'Super! Weiche aus und sammle Blitze'];
+const HINT_CLS = ['hint-lr', 'hint-up', 'hint-down', 'hint-ok'];
+
+/** Schritt 0..3 zeigen, -1 = ausblenden. */
+export function setHint(step: number): void {
+  if (step === lastHint) return;
+  lastHint = step;
+  if (!hintEl) {
+    if (step < 0 || !hud) return;
+    hintEl = el('div', 'hint');
+    hintHand = el('div', 'hint-hand');
+    hintTxt = el('div', 'hint-txt');
+    hintEl.append(hintHand, hintTxt);
+    hud.appendChild(hintEl);
+  }
+  hintEl.style.display = step < 0 ? 'none' : '';
+  if (step < 0 || !hintTxt) return;
+  hintEl.className = 'hint ' + HINT_CLS[step];
+  hintTxt.textContent = HINT_TEXT[step];
+}
+
 /** Highscore aus dem Save (alter Key wird dort migriert). */
 export function loadBest(): number {
   return getSave().data.best;
@@ -310,7 +368,26 @@ function muteBtn(hudStyle: boolean): HTMLButtonElement {
   return b;
 }
 
+const vibBtns: HTMLButtonElement[] = [];
+
+/** Vibration an/aus (nur auf Geräten, die vibrieren können). */
+function vibBtn(): HTMLButtonElement | null {
+  if (!canBuzz()) return null;
+  const b = btn('btn-ico btn-mute btn-vib', VIB_ICO, () => {
+    const s = getSave();
+    s.data.settings.vibrate = !s.data.settings.vibrate;
+    s.save();
+    syncMute();
+    buzz('pickup');
+  });
+  b.setAttribute('aria-label', 'Vibration an/aus');
+  vibBtns.push(b);
+  return b;
+}
+
 function syncMute(): void {
+  const vOff = !getSave().data.settings.vibrate;
+  for (const b of vibBtns) b.classList.toggle('muted', vOff);
   const m = getSave().data.settings.mute;
   for (const b of muteBtns) {
     b.innerHTML = m ? SND_OFF : SND_ON;
@@ -378,7 +455,10 @@ function buildMenu(): void {
   best.innerHTML = STAR;
   menuBest = el('span');
   best.append(menuBest);
-  bar.append(wallet(), mult, best, el('div', 'grow'), muteBtn(false));
+  bar.append(wallet(), mult, best, el('div', 'grow'));
+  const vb = vibBtn();
+  if (vb) bar.append(vb);
+  bar.append(muteBtn(false));
 
   const logo = el('div', 'logo');
   logo.innerHTML =
@@ -399,28 +479,124 @@ function buildMenu(): void {
 }
 
 function renderMenu(): void {
+  missions.ensureDailyMission();
   const d = getSave().data;
   menuMult.textContent = 'x' + d.missions.multiplier;
   menuBest.textContent = String(d.best);
-  const open = d.missions.slots.filter((s) => !s.done).length;
+  const open = d.missions.slots.filter((s) => !s.done).length + (d.dailyMission.day >= 0 && !d.dailyMission.done ? 1 : 0);
   menuDot.textContent = String(open);
   menuDot.style.display = open > 0 ? '' : 'none';
   // Vorschau der nächsten offenen Mission
   const list = missions.activeMissions();
-  const m = list.find((x) => !x.done) ?? list[0];
+  const dm = missions.dailyMission();
+  const isDaily = !!dm && !dm.done;
+  const m = isDaily ? dm : (list.find((x) => !x.done) ?? list[0]);
   if (m) {
     const pct = Math.round((100 * Math.min(m.progress, m.target)) / Math.max(1, m.target));
     menuMis.innerHTML =
-      '<span class="mm-main"><small>NÄCHSTE MISSION</small><b></b><span class="mm-track"><span style="width:' +
+      '<span class="mm-main"><small>' + (isDaily ? 'TAGES-MISSION' : 'NÄCHSTE MISSION') + '</small><b></b><span class="mm-track"><span style="width:' +
       pct +
       '%"></span></span></span><span class="mm-rew">+' +
-      missions.MISSION_REWARD +
+      (isDaily ? missions.DAILY_MISSION_REWARD : missions.MISSION_REWARD) +
       BOLT +
       '</span>';
     (menuMis.querySelector('b') as HTMLElement).textContent = m.text;
     menuMis.style.display = '';
   } else menuMis.style.display = 'none';
   syncWallet();
+  showDailyIfDue();
+}
+
+// =====================================================================
+// Tägliche Belohnung (Fenster über dem Menü)
+// =====================================================================
+let dailyScr: HTMLDivElement;
+let dailyBox: HTMLDivElement;
+let dailyOpen = false;
+let storyOpen = false;
+let storyScr: HTMLDivElement;
+
+/** Vorgeschichte, einmal beim allerersten Start. */
+function buildStory(): void {
+  storyScr = screen('scr-daily scr-story');
+  storyScr.dataset.ui = '1';
+  const p = panel('daily-panel');
+  const txt = el('div', 'story-txt');
+  txt.innerHTML =
+    '<p>Graf Finster hat der Stadt die <b>Energie-Blitze</b> gestohlen. Ohne sie gehen überall die Lichter aus.</p>' +
+    '<p><b>Bali</b>, der schnellste Pudel der Stadt, holt sie zurück.</p>' +
+    '<p>Doch der Graf ist ihm dicht auf den Fersen …</p>';
+  p.append(
+    el('div', 'big-title daily-title', 'BALI RUN'),
+    txt,
+    btn('btn-play daily-go', '<span>LOS GEHT&#39;S</span>', () => {
+      storyOpen = false;
+      storyScr.style.display = 'none';
+      const s = getSave();
+      s.data.storySeen = true;
+      s.save();
+      showDailyIfDue();
+    }),
+  );
+  storyScr.append(p);
+}
+
+/** Ein Fenster liegt über dem Menü: Start per Taste ist gesperrt. */
+export function modalOpen(): boolean {
+  return dailyOpen || storyOpen;
+}
+
+function buildDaily(): void {
+  dailyScr = screen('scr-daily');
+  dailyScr.dataset.ui = '1';
+  dailyBox = panel('daily-panel');
+  dailyScr.append(dailyBox);
+}
+
+function closeDaily(): void {
+  dailyOpen = false;
+  dailyScr.style.display = 'none';
+}
+
+/** Zeigt das Fenster, wenn heute noch nichts abgeholt wurde. */
+function showDailyIfDue(): void {
+  if (storyOpen) return;
+  if (!getSave().data.storySeen) {
+    storyOpen = true;
+    storyScr.style.display = '';
+    return;
+  }
+  const st = dailyState();
+  if (!st.available || dailyOpen) return;
+  dailyOpen = true;
+  dailyBox.textContent = '';
+  const grid = el('div', 'daily-grid');
+  const tiles: HTMLDivElement[] = [];
+  for (let i = 0; i < DAILY_REWARDS.length; i++) {
+    const t = el('div', 'daily-tile' + (i < st.index ? ' got' : i === st.index ? ' now' : ''));
+    t.append(el('small', '', 'TAG ' + (i + 1)));
+    const v = el('b');
+    v.innerHTML = (i < st.index ? '&#10003;' : '+' + DAILY_REWARDS[i]) + (i < st.index ? '' : BOLT);
+    t.append(v);
+    if (i === DAILY_BONUS_DAY) t.append(el('span', 'daily-extra', '+ Schild'));
+    tiles.push(t);
+    grid.append(t);
+  }
+  const go = btn('btn-play daily-go', '<span>ABHOLEN</span>', () => {
+    const r = claimDaily();
+    if (!r.ok) return closeDaily();
+    sfx('reward');
+    buzz('reward');
+    pulse(tiles[r.index], 'flash');
+    tiles[r.index].classList.add('got');
+    syncWallet(true);
+    go.style.visibility = 'hidden';
+    note.textContent = 'Bis morgen – dann wartet Tag ' + (((r.index + 1) % DAILY_REWARDS.length) + 1) + '!';
+    setTimeout(closeDaily, 1100);
+  }, false);
+  const note = el('div', 'daily-note', 'Jeden Tag ein Geschenk. Verpasst du einen Tag, geht es einfach weiter.');
+  dailyBox.append(el('div', 'big-title daily-title', 'TAGES-BONUS'), grid, note, go);
+  dailyScr.style.display = '';
 }
 
 // =====================================================================
@@ -630,12 +806,15 @@ function buildMissions(): void {
 }
 
 function missionRows(box: HTMLElement, compact: boolean): void {
-  const list = missions.activeMissions();
+  const list: (missions.ActiveMission & { daily?: boolean })[] = missions.activeMissions();
+  const dm = missions.dailyMission();
+  if (dm) list.unshift({ ...dm, daily: true });
   for (const m of list) {
-    const row = el('div', 'mis' + (m.done ? ' done' : '') + (compact ? ' mis-c' : ''));
+    const row = el('div', 'mis' + (m.done ? ' done' : '') + (compact ? ' mis-c' : '') + (m.daily ? ' mis-daily' : ''));
     const chk = el('div', 'mis-chk');
     chk.innerHTML = m.done ? '&#10003;' : '';
     const body = el('div', 'mis-body');
+    if (m.daily) body.append(el('div', 'mis-tag', 'HEUTE'));
     body.append(el('div', 'mis-txt', m.text));
     const track = el('div', 'mis-track');
     const fill = el('div', 'mis-fill');
@@ -646,7 +825,7 @@ function missionRows(box: HTMLElement, compact: boolean): void {
     prog.append(track, num);
     body.append(prog);
     const rew = el('div', 'mis-rew');
-    rew.innerHTML = '+' + missions.MISSION_REWARD + BOLT;
+    rew.innerHTML = '+' + (m.daily ? missions.DAILY_MISSION_REWARD : missions.MISSION_REWARD) + BOLT;
     row.append(chk, body, rew);
     box.append(row);
   }
@@ -709,6 +888,32 @@ function buildOver(): void {
   overScr.append(overBox);
 }
 
+type Nav = { share?: (d: { text: string }) => Promise<void>; clipboard?: { writeText?: (t: string) => Promise<void> } };
+
+function canShare(): boolean {
+  const n = navigator as Nav;
+  return typeof n.share === 'function' || typeof n.clipboard?.writeText === 'function';
+}
+
+/** Ergebnis teilen: Teilen-Menü des Geräts, sonst in die Zwischenablage. Nur der Punktestand, keine Daten. */
+async function share(score: number, dist: number): Promise<'shared' | 'copied' | 'none'> {
+  const text = 'Ich habe in BALI RUN ' + score + ' Punkte und ' + dist + ' m geschafft. Schaffst du mehr?';
+  const n = navigator as Nav;
+  try {
+    if (typeof n.share === 'function') {
+      await n.share({ text });
+      return 'shared';
+    }
+    if (n.clipboard?.writeText) {
+      await n.clipboard.writeText(text);
+      return 'copied';
+    }
+  } catch {
+    /* abgebrochen: nichts tun */
+  }
+  return 'none';
+}
+
 /** Game-Over-Panel mit Ergebnis, Bonus, Bestwert und Missions-Stand füllen. */
 export function showGameOver(r: OverInfo): void {
   overBox.textContent = '';
@@ -734,14 +939,102 @@ export function showGameOver(r: OverInfo): void {
   best.append(el('small', '', 'BEST'), el('b', '', String(r.best)));
   stats.append(dist, bl, best);
 
+  // Ansporn: wie knapp war der Rekord, was ist das nächste Ziel im Shop?
+  const hints = el('div', 'over-hints');
+  if (!r.newBest && r.prevBest > 0) {
+    const gap = r.prevBest - r.score;
+    const h = el('div', 'over-hint' + (gap <= r.prevBest * 0.15 ? ' hot' : ''));
+    h.innerHTML = gap <= r.prevBest * 0.15 ? 'So knapp! Nur <b>' + gap + '</b> Punkte bis zum Rekord' : 'Noch <b>' + gap + '</b> Punkte bis zum Rekord';
+    hints.append(h);
+  } else if (r.newBest && r.prevBest > 0) {
+    const h = el('div', 'over-hint hot');
+    h.innerHTML = 'Alter Rekord um <b>' + (r.score - r.prevBest) + '</b> Punkte geschlagen!';
+    hints.append(h);
+  }
+  if (r.near > 0) {
+    const h = el('div', 'over-hint');
+    h.innerHTML = '<b>' + r.near + 'x</b> knapp vorbei – stark!';
+    hints.append(h);
+  }
+  if (r.chest) {
+    const h = el('div', 'over-chest');
+    h.innerHTML =
+      '<small>GLÜCKSKISTE!</small><b>' +
+      (r.chest.gadget ? '+1 ' + economy.GADGETS[r.chest.gadget].name : '+' + r.chest.blitz + BOLT) +
+      '</b>';
+    hints.append(h);
+  }
+  const goal = economy.nextGoal();
+  if (goal) {
+    const g = el('div', 'over-goal' + (goal.missing === 0 ? ' ready' : ''));
+    const t = el('div', 'over-goal-t');
+    t.innerHTML = goal.missing === 0 ? 'Jetzt im Shop: <b></b>' : 'Noch <i>' + goal.missing + '</i>' + BOLT + ' bis <b></b>';
+    (t.querySelector('b') as HTMLElement).textContent = goal.name;
+    const track = el('div', 'mis-track');
+    const fill = el('div', 'mis-fill');
+    fill.style.width = Math.round((100 * (goal.price - goal.missing)) / Math.max(1, goal.price)) + '%';
+    track.append(fill);
+    g.append(t, track);
+    hints.append(g);
+  }
+
   const mis = el('div', 'over-mis');
   mis.append(el('div', 'over-mis-h', 'MISSIONEN  x' + missions.missionMultiplier()));
   missionRows(mis, true);
 
   const again = btn('btn-wide btn-yellow btn-again', TOUCH ? 'NOCHMAL' : 'NOCHMAL <small>(R)</small>', () => H.restart());
   const row = el('div', 'over-row');
-  row.append(btn('btn-half btn-blue', 'SHOP', () => H.shop()), btn('btn-half btn-white', 'MENÜ', () => H.menu()));
-  overBox.append(title, score, stats, mis, again, row);
+  const shopB = btn('btn-half btn-blue' + (goal && goal.missing === 0 ? ' glow' : ''), 'SHOP', () => H.shop());
+  row.append(shopB, btn('btn-half btn-white', 'MENÜ', () => H.menu()));
+  if (canShare()) {
+    const sh = btn('btn-half btn-white btn-share', 'TEILEN', () => {
+      void share(r.score, Math.floor(r.dist)).then((how) => {
+        if (how === 'copied') sh.textContent = 'KOPIERT!';
+      });
+    });
+    row.append(sh);
+  }
+  overBox.append(title, score, stats, hints, mis, again, row);
+}
+
+// =====================================================================
+// Zweite Chance (nach dem Crash, einmal pro Run)
+// =====================================================================
+let reviveScr: HTMLDivElement;
+let reviveBox: HTMLDivElement;
+let reviveFill: HTMLDivElement | null = null;
+let lastReviveQ = -1;
+
+function buildRevive(): void {
+  reviveScr = screen('scr-revive');
+  reviveBox = panel('revive-panel');
+  reviveScr.append(reviveBox);
+}
+
+/** Angebot füllen: `toBest` > 0 = Punkte, die noch zum Rekord fehlen. */
+export function showRevive(cost: number, toBest: number): void {
+  reviveBox.textContent = '';
+  const sub = el('div', 'revive-sub');
+  if (toBest > 0) sub.innerHTML = (toBest <= 150 ? 'Nur noch <b>' : 'Noch <b>') + toBest + '</b> Punkte bis zum Rekord!';
+  else if (toBest === 0) sub.innerHTML = 'Du bist auf <b>Rekordkurs</b> – lauf weiter!';
+  else sub.textContent = 'Reiß dich los und lauf weiter!';
+  const track = el('div', 'revive-track');
+  reviveFill = el('div', 'revive-fill');
+  track.append(reviveFill);
+  lastReviveQ = -1;
+  const go = btn('btn-play revive-go', '<span>WEITER</span><em>' + BOLT + cost + '</em>', () => H.revive(), false);
+  const w = el('div', 'revive-wallet');
+  w.innerHTML = 'Du hast ' + BOLT + '<b>' + getSave().data.blitz + '</b>';
+  reviveBox.append(el('div', 'big-title revive-title', 'ZWEITE CHANCE'), sub, go, track, w, btn('revive-no', 'Nein danke', () => H.giveUp()));
+}
+
+/** Countdown-Balken 0..1 (DOM nur bei Änderung). */
+export function setReviveBar(f: number): void {
+  if (!reviveFill) return;
+  const q = Math.max(0, Math.round(f * 100));
+  if (q === lastReviveQ) return;
+  lastReviveQ = q;
+  reviveFill.style.transform = 'scaleX(' + q / 100 + ')';
 }
 
 // =====================================================================
@@ -777,12 +1070,18 @@ export function showScreen(s: GameState): void {
   const prev = shown;
   shown = s;
   menuScr.style.display = s === 'MENU' ? '' : 'none';
+  if (s !== 'MENU' && dailyOpen) closeDaily();
+  if (s !== 'MENU' && storyOpen) {
+    storyOpen = false;
+    storyScr.style.display = 'none';
+  }
   shopScr.style.display = s === 'SHOP' ? '' : 'none';
   misScr.style.display = s === 'MISSIONS' ? '' : 'none';
   pauseScr.style.display = s === 'PAUSED' ? '' : 'none';
   if (s === 'PAUSED') renderPause();
   overScr.style.display = s === 'GAME_OVER' ? '' : 'none';
-  setHudVisible(s === 'PLAYING' || s === 'PAUSED');
+  reviveScr.style.display = s === 'REVIVE' ? '' : 'none';
+  setHudVisible(s === 'PLAYING' || s === 'PAUSED' || s === 'REVIVE');
   if (s !== 'PLAYING') setHeadstart(0);
   if (prev === 'SHOP' && s !== 'SHOP') clearPreview(); // Shop verlassen: aktiver Anzug zurück
   if (s === 'MENU') renderMenu();
@@ -805,6 +1104,9 @@ export function initUI(root: HTMLElement, handlers: UiHandlers): void {
   buildMissions();
   buildPause();
   buildOver();
+  buildRevive();
+  buildDaily();
+  buildStory();
   wipeEl = el('div', 'wipe');
   wipeEl.style.display = 'none';
   wipeEl.dataset.ui = '1';

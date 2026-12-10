@@ -31,7 +31,7 @@ function pat(name: string, rows: [number, string, number?][]): Pattern {
     name,
     level: 0,
     rows: rows.map(([dz, c, dm]) => ({ dz, cells: c.split('') as never, ...(dm !== undefined ? { dm } : {}) })),
-    need: { barrier: 0, gate: 0, train: 0 },
+    need: { barrier: 0, gate: 0, train: 0, pylon: 0, field: 0 },
     ok: true,
   };
 }
@@ -269,6 +269,61 @@ describe('Bali auf Rampe und Dach (player + collision)', () => {
   });
 });
 
+// Späte Hindernisse (ab LATE_DIST): Sperrgitter W, Störfeld F
+describe('Späte Muster: Sperrgitter und Störfeld', () => {
+  it('es gibt späte Muster mit beiden neuen Hindernissen, alle lösbar', () => {
+    const late = PATTERNS.filter((p) => p.level === 3);
+    expect(late.length).toBeGreaterThanOrEqual(5);
+    expect(late.some((p) => p.need.pylon > 0)).toBe(true);
+    expect(late.some((p) => p.need.field > 0)).toBe(true);
+    for (const p of late) for (const v of SPEEDS) expect(validatePattern(p, v), `${p.name} @ ${v}`).toBeNull();
+  });
+
+  it('Sperrgitter zählt wie eine Wand: volle Reihe ist unlösbar', () => {
+    for (const v of SPEEDS) expect(validatePattern(pat('x', [[0, 'WWW']]), v)).toMatch(/Regel 1/);
+    for (const v of SPEEDS) expect(validatePattern(pat('x', [[0, 'W.W'], [1, '.W.']]), v)).toBeNull();
+    // zwei Spuren Versatz ohne Platz dafür
+    for (const v of SPEEDS) expect(validatePattern(pat('x', [[0, 'WW.'], [1, '.WW']]), v)).toMatch(/Regel 2/);
+  });
+
+  it('Störfeld: Lande-Falle rechnet die Feldlänge mit', () => {
+    const v = CFG.MAX_SPEED;
+    expect(validatePattern(pat('x', [[0, 'F..'], [1.5, 'B..']]), v)).toBeNull(); // 24,75 m - 1,8 m >= 22,5 m
+    expect(validatePattern(pat('x', [[0, 'F..'], [1.4, 'F..']]), v)).toMatch(/Regel 4/);
+  });
+
+  it('Störfeld ist bei jedem Tempo mit einem Sprung zu schaffen, ohne Sprung ein Crash', () => {
+    const F = CFG.FIELD.hit;
+    for (const v of SPEEDS) {
+      for (const jump of [true, false]) {
+        obstacles.length = 0;
+        queue.length = 0;
+        resetChaser();
+        const p = createPlayer(rig);
+        obstacles.push({
+          type: 'field', lane: 0, z: -20, vz: 0, oncoming: false,
+          box: new THREE.Box3(new THREE.Vector3(-F.w / 2, 0, -20 - F.d / 2), new THREE.Vector3(F.w / 2, F.h, -20 + F.d / 2)),
+          s: 0, travel: 0, halfD: F.d / 2, phase: 0, ramp: false, flags: 0,
+        });
+        let hit = 'none';
+        let jumped = false;
+        const dt = 1 / 60;
+        for (let i = 0; i < 240 && hit === 'none'; i++) {
+          move(v * dt);
+          // Absprung kurz vor der Vorderkante
+          if (jump && !jumped && obstacles[0].box.max.z > -1.2) {
+            queue.push('up');
+            jumped = true;
+          }
+          updatePlayer(p, dt);
+          hit = checkCollision(p, false, false);
+        }
+        expect(hit, `v=${v} jump=${jump}`).toBe(jump ? 'none' : 'crash');
+      }
+    }
+  });
+});
+
 // Task 9: Missions-Ereignisse beim Passieren (collision.trackPasses)
 describe('Passieren: dodge / barrierJump / gateRoll', () => {
   const dt = 1 / 60;
@@ -287,7 +342,7 @@ describe('Passieren: dodge / barrierJump / gateRoll', () => {
     };
   }
   /** Läuft, bis alles hinter Bali liegt; `act` gibt bei Front-Abstand die Aktion vor. */
-  function runPast(act?: (front: number) => Action | null): string[] {
+  function runPast(act?: (front: number) => Action | null, speed = 0): string[] {
     const hits: string[] = [];
     let done = false;
     for (let i = 0; i < 240; i++) {
@@ -301,7 +356,7 @@ describe('Passieren: dodge / barrierJump / gateRoll', () => {
       updatePlayer(p, dt);
       const h = checkCollision(p, false, false);
       if (h !== 'none') hits.push(h);
-      trackPasses(p);
+      trackPasses(p, speed);
     }
     return hits;
   }
@@ -310,20 +365,20 @@ describe('Passieren: dodge / barrierJump / gateRoll', () => {
     obstacles.length = 0;
     queue.length = 0;
     resetChaser();
-    passes.dodge = passes.barrierJump = passes.gateRoll = 0;
+    passes.dodge = passes.barrierJump = passes.gateRoll = passes.near = 0;
     p = createPlayer(rig);
   });
 
   it('Sprung über Barriere in der eigenen Spur: dodge + barrierJump', () => {
     obstacles.push(block('barrier', 0, -12));
     expect(runPast((f) => (f > -3.5 ? 'up' : null))).toEqual([]);
-    expect(passes).toEqual({ dodge: 1, barrierJump: 1, gateRoll: 0 });
+    expect(passes).toEqual({ dodge: 1, barrierJump: 1, gateRoll: 0, near: 0 });
   });
 
   it('Rolle unter Tor: dodge + gateRoll', () => {
     obstacles.push(block('gate', 0, -12));
     expect(runPast((f) => (f > -3 ? 'down' : null))).toEqual([]);
-    expect(passes).toEqual({ dodge: 1, barrierJump: 0, gateRoll: 1 });
+    expect(passes).toEqual({ dodge: 1, barrierJump: 0, gateRoll: 1, near: 0 });
   });
 
   it('Hindernis auf anderer Spur zählt nicht, getroffenes auch nicht', () => {
@@ -334,6 +389,18 @@ describe('Passieren: dodge / barrierJump / gateRoll', () => {
     obstacles.push(block('barrier', 0, -12));
     const hits = runPast();
     expect(hits[0]).toBe('crash');
-    expect(passes).toEqual({ dodge: 0, barrierJump: 0, gateRoll: 0 });
+    expect(passes).toEqual({ dodge: 0, barrierJump: 0, gateRoll: 0, near: 0 });
+  });
+
+  it('Knapp vorbei: später Spurwechsel zählt, früher nicht', () => {
+    obstacles.push(block('barrier', 0, -12));
+    expect(runPast((f) => (f > -3.5 ? 'left' : null), v)).toEqual([]);
+    expect(passes.near).toBe(1);
+    obstacles.length = 0;
+    passes.near = 0;
+    p = createPlayer(rig);
+    obstacles.push(block('barrier', 0, -12));
+    expect(runPast((f) => (f > -9 ? 'left' : null), v)).toEqual([]);
+    expect(passes.near).toBe(0);
   });
 });

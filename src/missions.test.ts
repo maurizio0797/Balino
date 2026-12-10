@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { MISSION_IDS, MemoryStorage, SAVE_KEY, initSave, type SaveSystem } from './save';
 import {
   MISSION_REWARD, activeMissions, missionEvent, missionPool, missionTarget,
-  missionsEndRun, setMissionIds,
+  missionsEndRun, setMissionIds, dailyMission, ensureDailyMission, DAILY_MISSION_REWARD,
 } from './missions';
 
 let st: MemoryStorage;
@@ -27,11 +27,12 @@ describe('Pool und Sets', () => {
     expect(missionPool().map((d) => d.id)).toEqual([...MISSION_IDS]);
   });
 
-  it('Set n nimmt 3n..3n+2 modulo 9', () => {
+  it('Set n nimmt 3n..3n+2 modulo Pool-Größe (13): Sets mischen sich', () => {
     expect(setMissionIds(0)).toEqual(['collect', 'dodge', 'powerups']);
     expect(setMissionIds(2)).toEqual(['rolls', 'smash', 'score']);
-    expect(setMissionIds(3)).toEqual(['collect', 'dodge', 'powerups']);
-    expect(setMissionIds(4)).toEqual(['danger', 'jumps', 'distance']);
+    expect(setMissionIds(3)).toEqual(['near', 'coinsRun', 'runs']);
+    expect(setMissionIds(4)).toEqual(['zones', 'collect', 'dodge']);
+    expect(setMissionIds(13)).toEqual(['collect', 'dodge', 'powerups']);
   });
 
   it('Ziel-Skalierung alle 3 Sets +25 %', () => {
@@ -80,8 +81,9 @@ describe('Fortschritt', () => {
     expect(s.data.missions.multiplier).toBe(10);
     expect(s.data.missions.setIndex).toBe(12);
     expect(s.data.blitz).toBe(12 * 3 * MISSION_REWARD);
-    expect(activeMissions()[0].target).toBe(missionTarget('collect', 12)); // 120 × 2 = 240
-    expect(activeMissions()[0].target).toBe(240);
+    expect(activeMissions()[0].id).toBe('coinsRun');
+    expect(activeMissions()[0].target).toBe(missionTarget('coinsRun', 12)); // 60 × 2 = 120
+    expect(activeMissions()[0].target).toBe(120);
   });
 
   it('run-Missionen: Höchstwert, fallen am Run-Ende auf 0; total bleibt', () => {
@@ -112,5 +114,32 @@ describe('Fortschritt', () => {
     expect(missionEvent('score', 1600)).toHaveLength(1);
     missionsEndRun();
     expect(activeMissions()[2]).toMatchObject({ progress: 1500, done: true });
+  });
+});
+
+describe('Tages-Mission', () => {
+  it('wechselt mit dem Kalendertag und zahlt 150 Blitze', () => {
+    expect(dailyMission()).toBeNull();
+    expect(ensureDailyMission(40)).toBe(true); // 40 % 10 = 0 -> collect
+    expect(ensureDailyMission(40)).toBe(false);
+    expect(dailyMission()).toMatchObject({ id: 'collect', target: 180, progress: 0, done: false });
+    missionEvent('coin', 179);
+    const done = missionEvent('coin', 5);
+    expect(done.filter((d) => d.daily)).toEqual([
+      { daily: true, id: 'collect', text: 'Sammle 180 Blitze', target: 180, reward: DAILY_MISSION_REWARD },
+    ]);
+    expect(s.data.blitz).toBe(MISSION_REWARD + DAILY_MISSION_REWARD); // Set-Mission "collect" wurde nebenbei auch fertig
+    expect(missionEvent('coin', 500)).toEqual([]);
+    expect(ensureDailyMission(41)).toBe(true);
+    expect(dailyMission()).toMatchObject({ id: 'dodge', progress: 0, done: false });
+  });
+
+  it('Run-Art fällt am Run-Ende zurück', () => {
+    ensureDailyMission(47); // distance
+    expect(dailyMission()!.id).toBe('distance');
+    missionEvent('distance', 300);
+    expect(dailyMission()!.progress).toBe(300);
+    missionsEndRun();
+    expect(dailyMission()!.progress).toBe(0);
   });
 });

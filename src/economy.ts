@@ -47,8 +47,11 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
 export const SUITS: Record<SuitId, SuitDef> = {
   classic: { id: 'classic', name: 'Classic Speedster', price: 0, main: '#B94336', accent: '#CFA04C' },
   solar: { id: 'solar', name: 'Solar Leaf Suit', price: 450, main: '#10B981', accent: '#FACC15' },
+  aqua: { id: 'aqua', name: 'Aqua Dash Suit', price: 650, main: '#0E9AA7', accent: '#FDE68A' },
   shadow: { id: 'shadow', name: 'Shadow Volt Suit', price: 900, main: '#1E293B', accent: '#06B6D4' },
   nova: { id: 'nova', name: 'Hyper Nova Suit', price: 1600, main: '#F8FAFC', accent: '#F59E0B' },
+  royal: { id: 'royal', name: 'Royal Thunder Suit', price: 2400, main: '#6D28D9', accent: '#FBBF24' },
+  neon: { id: 'neon', name: 'Neon Pulse Suit', price: 3200, main: '#151A2E', accent: '#F472B6' },
 };
 
 export const GADGETS: Record<GadgetId, GadgetDef> = {
@@ -85,6 +88,13 @@ export function suitEffects(id: SuitId): SuitEffects {
   } else if (id === 'nova') {
     e.powerupSpawnMult = 1 / 1.25;
     e.multBonus = 1;
+  } else if (id === 'aqua') {
+    e.payoutMult = 1.1;
+    e.laneTimeMult = 0.92;
+  } else if (id === 'royal') e.payoutMult = 1.4;
+  else if (id === 'neon') {
+    e.multBonus = 2;
+    e.dangerT = 5.0;
   }
   return e;
 }
@@ -146,6 +156,8 @@ export function useGadget(id: GadgetId): boolean {
 export interface RunResult {
   payout: number;
   newBest: boolean;
+  /** Highscore vor diesem Run */
+  prevBest: number;
 }
 
 /** Run-Ende: Blitze auszahlen (Solar-Bonus, aufgerundet), Highscore und Statistik. */
@@ -157,11 +169,89 @@ export function creditRun(runBlitz: number, score: number, dist: number): RunRes
   const payout = Math.max(0, Math.ceil(raw - 1e-9));
   d.blitz += payout;
   const sc = Math.max(0, Math.floor(score));
+  const prevBest = d.best;
   const newBest = sc > d.best;
   if (newBest) d.best = sc;
+  d.bestDist = Math.max(d.bestDist, Math.max(0, Math.floor(dist)));
   d.stats.runs++;
   d.stats.totalDist += Math.max(0, Math.floor(dist));
   d.stats.totalBlitz += payout;
   s.save();
-  return { payout, newBest };
+  return { payout, newBest, prevBest };
+}
+
+export interface Goal {
+  name: string;
+  price: number;
+  /** fehlende Blitze (0 = jetzt kaufbar) */
+  missing: number;
+}
+
+/**
+ * Nächstes Kaufziel für die Game-Over-Anzeige: das günstigste, was noch offen ist
+ * (nächste Upgrade-Stufe oder Anzug). null = alles gekauft.
+ */
+export function nextGoal(): Goal | null {
+  const d = getSave().data;
+  let best: Goal | null = null;
+  const take = (name: string, price: number): void => {
+    if (!best || price < best.price) best = { name, price, missing: Math.max(0, price - d.blitz) };
+  };
+  for (const id of Object.keys(UPGRADES) as UpgradeId[]) {
+    const lvl = d.upgrades[id];
+    if (lvl < MAX_LEVEL) take(UPGRADES[id].name + ' Stufe ' + (lvl + 1), upgradeCost(lvl));
+  }
+  for (const id of Object.keys(SUITS) as SuitId[]) {
+    if (!d.suits.owned.includes(id)) take(SUITS[id].name, SUITS[id].price);
+  }
+  return best;
+}
+
+// ---- Zweite Chance: einmal pro Run nach einem Crash weiterlaufen ----
+export const REVIVE_COST = 100;
+/** Erst ab dieser Strecke (m) lohnt sich das Angebot. */
+export const REVIVE_MIN_DIST = 120;
+
+export function canRevive(used: boolean, dist: number): boolean {
+  return !used && dist >= REVIVE_MIN_DIST && getSave().data.blitz >= REVIVE_COST;
+}
+
+export function buyRevive(): BuyResult {
+  const s = getSave();
+  if (s.data.blitz < REVIVE_COST) return { ok: false, reason: 'funds' };
+  s.data.blitz -= REVIVE_COST;
+  s.save();
+  return { ok: true };
+}
+
+// ---- Glückskiste: kleine Überraschung am Run-Ende (kostet nichts, kein Kauf) ----
+export const CHEST_MIN_DIST = 250; // erst ab dieser Strecke
+export const CHEST_P = 0.25;
+export const CHEST_PITY = 4; // nach so vielen Nieten kommt sicher eine
+
+export interface Chest {
+  blitz: number;
+  gadget: GadgetId | null;
+}
+
+/** Am Run-Ende aufrufen. `rnd` liefert 0..1 (Tests: fest). null = diesmal keine Kiste. */
+export function rollChest(dist: number, rnd: () => number = Math.random): Chest | null {
+  if (dist < CHEST_MIN_DIST) return null;
+  const s = getSave();
+  const d = s.data;
+  if (d.chestMiss < CHEST_PITY && rnd() >= CHEST_P) {
+    d.chestMiss++;
+    s.save();
+    return null;
+  }
+  d.chestMiss = 0;
+  const r = rnd();
+  const chest: Chest = { blitz: 0, gadget: null };
+  if (r < 0.2 && d.gadgets.emergencyShield < MAX_GADGETS) chest.gadget = 'emergencyShield';
+  else if (r < 0.3 && d.gadgets.headstart < MAX_GADGETS) chest.gadget = 'headstart';
+  else chest.blitz = 30 + Math.floor(rnd() * 8) * 10; // 30..100
+  if (chest.gadget) d.gadgets[chest.gadget]++;
+  d.blitz += chest.blitz;
+  s.save();
+  return chest;
 }

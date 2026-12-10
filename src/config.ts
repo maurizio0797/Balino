@@ -1,7 +1,7 @@
 // Alle Konstanten und Typen (SPEC §4 / §11)
 
 // SPEC_V2 §8: Menü/Shop/Missionen + Startfahrt
-export type GameState = 'MENU' | 'SHOP' | 'MISSIONS' | 'STARTING' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
+export type GameState = 'MENU' | 'SHOP' | 'MISSIONS' | 'STARTING' | 'PLAYING' | 'PAUSED' | 'REVIVE' | 'GAME_OVER';
 export type Action = 'left' | 'right' | 'up' | 'down';
 // Bali: idle…caught, Bösewicht: lurk/chase/catch (SPEC_V2 §5)
 export type RigState =
@@ -62,6 +62,17 @@ export const CFG = {
     vis: { w: 2.0, h: 3.0, d: 12 },
     hit: { w: 1.75, h: 3.0, d: 11.6 },
   },
+  // Späte Hindernisse (ab LATE_DIST): Sperrgitter = nur seitlich vorbei, Störfeld = langer Sprung
+  PYLON: {
+    vis: { w: 1.95, h: 3.0, d: 0.5 },
+    hit: { w: 1.7, h: 3.0, d: 0.8 },
+  },
+  FIELD: {
+    vis: { w: 1.95, h: 0.35, d: 4.0 },
+    hit: { w: 1.7, h: 0.4, d: 3.6 },
+  },
+  LATE_DIST: 6000,
+  LATE_RAMP: 1200, // über diese Strecke werden die späten Muster häufiger
   TRAIN_ONCOMING_V: 6,
   // Zugdach & Rampe (SPEC_V2 §6.5)
   ROOF_H: 3.0,

@@ -20,7 +20,11 @@ export type SfxId =
   | 'mission'
   | 'ui'
   | 'zone'
-  | 'start';
+  | 'start'
+  | 'near'
+  | 'record'
+  | 'reward'
+  | 'tick';
 
 // ---- Münz-Combo (reine Logik) ----
 /** Dur-Pentatonik in Halbtönen: steigt in Stufen, klingt nie schief. */
@@ -341,6 +345,20 @@ function play(c: BaseAudioContext, id: SfxId, t: number, arg: number): void {
       tone(c, 'sine', NOTE(0), NOTE(0), t, 0.6, 0.1, 0.02);
       tone(c, 'sine', NOTE(7), NOTE(7), t + 0.1, 0.6, 0.08, 0.02);
       break;
+    case 'near':
+      noise(c, t, 0.14, 0.26, bp(1800, 5200, 1.6), 0.01);
+      tone(c, 'triangle', NOTE(12), NOTE(19), t, 0.11, 0.16, 0.004);
+      break;
+    case 'record':
+      notes(c, t, [NOTE(0), NOTE(4), NOTE(7), NOTE(12), NOTE(16)], 0.07, 0.08, 0.5, 0.18);
+      break;
+    case 'reward':
+      notes(c, t, [NOTE(7), NOTE(12), NOTE(14), NOTE(19), NOTE(24)], 0.08, 0.09, 0.55, 0.17);
+      noise(c, t + 0.3, 0.3, 0.08, bp(5000, 9000, 1.2), 0.02);
+      break;
+    case 'tick':
+      tone(c, 'square', 880, 880, t, 0.04, 0.07, 0.002, lp(2400, 1600));
+      break;
     case 'start':
       noise(c, t, 0.42, 0.3, bp(300, 3200, 1.2), 0.06);
       tone(c, 'sine', 180, 620, t, 0.35, 0.1, 0.04);
@@ -419,6 +437,179 @@ export function hum(on: boolean): void {
     humSrc = null;
     humGain = null;
   }
+}
+
+// =====================================================================
+// Musik: kleine Schleife aus Bass, Akkord-Läufen und Schlagwerk, alles synthetisiert.
+// Jedes Frame mit dem Soll-Zustand aufrufen. Im Run wird sie mit dem Tempo schneller und dichter.
+// =====================================================================
+export type MusicMode = 'off' | 'menu' | 'run';
+
+/** Schritte (16tel) je Takt und Takte je Runde */
+export const MUSIC_STEPS = 16;
+export const MUSIC_BARS = 4;
+const MUSIC_AHEAD = 0.18; // so weit voraus wird geplant (s)
+const MUSIC_VOL: Record<MusicMode, number> = { off: 0, menu: 0.75, run: 0.7 };
+// C – G – Am – F: Grundton (Bass) und Akkordtöne in Halbtönen über C3
+const CHORDS: readonly (readonly number[])[] = [
+  [0, 12, 16, 19, 24],
+  [-5, 11, 14, 19, 23],
+  [-3, 12, 16, 21, 24],
+  [-7, 12, 17, 21, 24],
+];
+const ARP: readonly number[] = [1, 2, 3, 2, 4, 3, 2, 3, 1, 3, 2, 4, 3, 2, 3, 2];
+// Melodie (Halbtöne über C5, -1 = Pause): zwei Runden à 16 Achtel
+const LEAD: readonly number[] = [4, -1, 7, 4, 2, -1, 0, -1, 2, -1, 7, -1, 4, 2, -1, -1, 0, -1, 4, 0, -3, -1, 0, -1, 5, -1, 4, 0, 2, -1, -1, -1];
+const C3 = 130.81;
+const semi = (n: number): number => C3 * Math.pow(2, n / 12);
+
+/** Tempo in Schlägen pro Minute: Menü ruhig, Run 112 -> 150 mit dem Lauftempo. */
+export function musicBpm(mode: MusicMode, intensity: number): number {
+  if (mode === 'menu') return 86;
+  return 112 + 38 * Math.max(0, Math.min(1, intensity));
+}
+
+let musicBus: GainNode | null = null;
+let musicCtx: BaseAudioContext | null = null;
+let musicMode: MusicMode = 'off';
+let musicNext = 0;
+let musicStep = 0;
+
+/** Musik-Ton ohne Voice-Zähler (die Musik nimmt den Effekten keine Stimmen weg). */
+function mtone(c: BaseAudioContext, bus: AudioNode, type: OscillatorType, f0: number, f1: number, t: number, dur: number, peak: number, cut = 0): void {
+  const o = c.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = c.createGain();
+  env(g, t, 0.006, peak, dur);
+  const nodes: AudioNode[] = [o, g];
+  if (cut > 0) {
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = cut;
+    o.connect(f).connect(g);
+    nodes.push(f);
+  } else o.connect(g);
+  g.connect(bus);
+  o.onended = done(nodes, false);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+
+function mhat(c: BaseAudioContext, bus: AudioNode, t: number, peak: number, dur: number): void {
+  if (!noiseBuf) return;
+  const s = c.createBufferSource();
+  s.buffer = noiseBuf;
+  const f = c.createBiquadFilter();
+  f.type = 'highpass';
+  f.frequency.value = 6500;
+  const g = c.createGain();
+  env(g, t, 0.002, peak, dur);
+  s.connect(f).connect(g).connect(bus);
+  s.onended = done([s, f, g], false);
+  s.start(t, Math.random() * 0.5);
+  s.stop(t + dur + 0.03);
+}
+
+/** Einen 16tel-Schritt setzen. `x` = Dichte 0..1 (Run: Lauftempo). */
+function musicAt(c: BaseAudioContext, bus: AudioNode, step: number, t: number, mode: MusicMode, x: number, sd: number): void {
+  const bar = Math.floor(step / MUSIC_STEPS) % MUSIC_BARS;
+  const s = step % MUSIC_STEPS;
+  const ch = CHORDS[bar];
+  if (mode === 'menu') {
+    // ruhig: Bass auf 1 und 3, sanfter Lauf in Achteln
+    if (s % 8 === 0) mtone(c, bus, 'triangle', semi(ch[0]), semi(ch[0]), t, sd * 7, 0.2);
+    if (s % 2 === 0) mtone(c, bus, 'sine', semi(ch[ARP[s]]), semi(ch[ARP[s]]), t, sd * 3, 0.09);
+    return;
+  }
+  // Bass: Achtel, auf dem Offbeat die Oktave
+  if (s % 2 === 0) {
+    const f = semi(ch[0] + (s % 4 === 2 ? 12 : 0));
+    mtone(c, bus, 'triangle', f, f, t, sd * 1.7, 0.24);
+  }
+  // Akkord-Lauf: erst Achtel, mit dem Tempo 16tel
+  if (s % 2 === 0 || x > 0.35) {
+    const f = semi(ch[ARP[s]] + 12);
+    mtone(c, bus, 'square', f, f, t, sd * 1.1, 0.045, 1800 + 2200 * x);
+  }
+  // Bassdrum auf die Viertel, Hi-Hat dazwischen (dichter mit dem Tempo)
+  if (s % 4 === 0) mtone(c, bus, 'sine', 150, 46, t, 0.13, 0.42);
+  if (s % 4 === 2) mhat(c, bus, t, 0.09, 0.04);
+  else if (x > 0.5 && s % 2 === 1) mhat(c, bus, t, 0.045, 0.025);
+  // Klatscher auf 2 und 4 ab mittlerem Tempo
+  if (x > 0.2 && s % 8 === 4) mhat(c, bus, t, 0.11, 0.09);
+  // Melodie in Achteln
+  if (s % 2 === 0) {
+    const n = LEAD[(Math.floor(step / 2)) % LEAD.length];
+    if (n >= 0) mtone(c, bus, 'triangle', semi(n + 24), semi(n + 24), t, sd * 1.8, 0.075);
+  }
+}
+
+export function music(mode: MusicMode, intensity = 0): void {
+  const c = ctx;
+  if (!c || !master || c.state !== 'running') return;
+  try {
+    if (!musicBus || musicCtx !== c) {
+      musicBus = c.createGain();
+      musicBus.gain.value = 0;
+      musicBus.connect(master);
+      musicCtx = c;
+      musicMode = 'off';
+    }
+    const now = c.currentTime;
+    if (mode !== musicMode) {
+      const g = musicBus.gain;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(g.value, now);
+      g.linearRampToValueAtTime(MUSIC_VOL[mode], now + (mode === 'off' ? 0.25 : 0.5));
+      if (mode !== 'off') {
+        musicNext = now + 0.06;
+        musicStep = 0;
+      }
+      musicMode = mode;
+    }
+    if (mode === 'off') return;
+    const sd = 60 / musicBpm(mode, intensity) / 4;
+    if (musicNext < now - 0.3) musicNext = now + 0.03; // nach einem Hänger: nicht nachholen
+    while (musicNext < now + MUSIC_AHEAD) {
+      if (musicNext >= now) musicAt(c, musicBus, musicStep, musicNext, mode, intensity, sd);
+      musicNext += sd;
+      musicStep = (musicStep + 1) % (MUSIC_STEPS * MUSIC_BARS * 2);
+    }
+  } catch {
+    /* stumm weiter */
+  }
+}
+
+/** Nur DEV: Musik offline rendern (Stille/Übersteuern prüfen). */
+export async function devRenderMusic(mode: MusicMode, intensity: number, sec = 4): Promise<{ peak: number; rms: number }> {
+  const sr = 44100;
+  const oc = new OfflineAudioContext(1, Math.floor(sr * sec), sr);
+  const keep = { master, noiseBuf, st };
+  st = { voices: 0, live: 0 };
+  try {
+    attach(oc, oc.destination);
+    if (master) master.gain.value = VOL;
+    const bus = oc.createGain();
+    bus.gain.value = MUSIC_VOL[mode];
+    bus.connect(master as GainNode);
+    const sd = 60 / musicBpm(mode, intensity) / 4;
+    for (let i = 0, t = 0.02; t < sec - 0.3; i++, t += sd) musicAt(oc, bus, i, t, mode, intensity, sd);
+  } finally {
+    master = keep.master;
+    noiseBuf = keep.noiseBuf;
+    st = keep.st;
+  }
+  const d = (await oc.startRendering()).getChannelData(0);
+  let peak = 0;
+  let sum = 0;
+  for (let i = 0; i < d.length; i++) {
+    const v = Math.abs(d[i]);
+    if (v > peak) peak = v;
+    sum += d[i] * d[i];
+  }
+  return { peak, rms: Math.sqrt(sum / d.length) };
 }
 
 // ---- Nur DEV: Messung ----

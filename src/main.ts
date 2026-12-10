@@ -69,10 +69,13 @@ import {
   takeDangerSurvived,
   lurkChaser,
   lungeChaser,
+  releaseChaser,
 } from './collision';
 import {
   initUI,
   setHud,
+  setRecord,
+  setHint,
   loadBest,
   setPowers,
   setGadgets,
@@ -81,6 +84,9 @@ import {
   showGameOver,
   wipe,
   wiping,
+  modalOpen,
+  showRevive,
+  setReviveBar,
 } from './ui';
 import { getSave, type SuitId, type UpgradeId, type GadgetId } from './save';
 import {
@@ -107,7 +113,8 @@ import {
 } from './powerups';
 import * as economy from './economy';
 import * as missions from './missions';
-import { initAudio, sfx, hum, suspendAudio, resumeAudio, devAudio, devRender, type SfxId } from './audio';
+import { buzz } from './haptics';
+import { initAudio, sfx, hum, music, suspendAudio, resumeAudio, devAudio, devRender, devRenderMusic, type SfxId, type MusicMode } from './audio';
 
 const frame = document.getElementById('frame') as HTMLDivElement;
 initAudio(getSave().data.settings.mute); // Kontext entsteht erst beim ersten Tap/Tastendruck
@@ -223,6 +230,52 @@ const chaser = proceduralFactory.chaser();
 scene.add(chaser.root);
 initChaser(chaser);
 
+// ---- Rekord-Marke: Zielband quer über die Straße an der weitesten Strecke ----
+const recordMark = ((): THREE.Group => {
+  const g = new THREE.Group();
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 96;
+  const c2 = cv.getContext('2d');
+  if (c2) {
+    c2.fillStyle = '#ffc93c';
+    c2.fillRect(0, 0, 512, 96);
+    c2.fillStyle = '#253139';
+    for (let i = 0; i < 16; i++) {
+      c2.fillRect(i * 32, i % 2 ? 0 : 84, 32, 12);
+      c2.fillRect(i * 32, i % 2 ? 84 : 0, 0, 0);
+    }
+    c2.font = '900 58px system-ui, sans-serif';
+    c2.textAlign = 'center';
+    c2.textBaseline = 'middle';
+    c2.fillText('DEIN REKORD', 256, 50);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const band = new THREE.Mesh(new THREE.PlaneGeometry(CFG.ROAD_W, 1.3), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+  band.position.y = 4.4;
+  const poleM = new THREE.MeshToonMaterial({ color: 0x253139 });
+  const poleG = new THREE.CylinderGeometry(0.09, 0.09, 5.05, 8);
+  for (const sx of [-1, 1]) {
+    const p = new THREE.Mesh(poleG, poleM);
+    p.position.set((sx * CFG.ROAD_W) / 2, 2.52, 0);
+    g.add(p);
+  }
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(CFG.ROAD_W, 0.5), new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.85 }));
+  line.rotation.x = -Math.PI / 2;
+  line.position.y = 0.02;
+  g.add(band, line);
+  g.visible = false;
+  scene.add(g);
+  return g;
+})();
+/** Marke an die Rekord-Strecke setzen (nur sichtbar, wenn sie voraus im Bild liegt). */
+function placeRecordMark(): void {
+  const z = dist - runBestDist; // < 0 = voraus
+  recordMark.visible = runBestDist >= 150 && z < 6 && z > -CFG.FOG_FAR;
+  if (recordMark.visible) recordMark.position.z = z;
+}
+
 // Gradient-Map + Horizont-Krümmung auf alles in der Szene (Partikel krümmen sich selbst)
 toonify(scene);
 const groundShadow = GFX_SHADOW ? createGroundShadow(renderer, scene, sun) : null; // nach dem Aufbau: sammelt alle Werfer
@@ -269,10 +322,27 @@ let lastPayout = 0;
 let evCoin = 0;
 let evPowerup = 0;
 let evSmash = 0;
+let evZone = 0;
 let evT = 0;
 let lastDistEv = 0;
 let lastScoreEv = 0;
 const EV_T = 0.25;
+const NEAR_BONUS = 40; // Score je Knapp-vorbei (× Multiplikator)
+let runBest = 0; // Highscore zu Run-Beginn (Rekord-Zeile, REKORD!-Moment)
+let runBestDist = 0; // Rekord-Marke auf der Straße
+let recordHit = false;
+const REVIVE_T = 5; // Bedenkzeit (s)
+const REVIVE_INV_T = 2.5; // Schutz nach dem Weiterlaufen
+let lateWarned = false; // Hinweis auf die Sperrzone (späte Hindernisse) kam schon
+let reviveUsed = false;
+let reviveT = 0;
+// Einführung im allerersten Run: Strecke bleibt frei, bis links/rechts, Sprung und Rolle einmal geklappt haben
+let tutStep = -1; // -1 = aus, 0 Spur, 1 Sprung, 2 Rolle, 3 Lob
+let tutT = 0;
+const TUT_DONE_T = 1.8;
+const TUT_CLEAR = 60;
+let nearSeen = 0;
+let nearRun = 0; // Knapp-vorbei in diesem Run (Game-Over-Anzeige)
 // Task 11: Ton je Spieler-Aktion, Zonenwechsel
 const ACT_SFX: Record<Action, SfxId> = { left: 'swipe', right: 'swipe', up: 'jump', down: 'slide' };
 let zoneSnd = 0;
@@ -288,6 +358,7 @@ let yawTarget = 0;
 let dragId = -1;
 let dragX = 0;
 const YAW_BACK_DAMP = 6;
+let musicX = 0; // Dichte der Musik: Lauftempo 0..1 (im Boost voll)
 let timeScale = 1; // nur DEV: Zeitlupe für Standbilder der Startfahrt
 
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -310,6 +381,10 @@ initUI(ui, {
   menu: () => toMenu(),
   shield: () => tryEmergencyShield(),
   headstart: () => tryHeadstart(),
+  revive: () => doRevive(),
+  giveUp: () => {
+    if (state === 'REVIVE') gameOver(true);
+  },
   preview: (id) => {
     preview = id;
   },
@@ -459,6 +534,7 @@ if (import.meta.env.DEV) {
     /** Sound offline rendern: { peak, tail, rms } */
     render: (id: SfxId, arg = 0) => devRender(id, arg),
     sfx: (id: SfxId) => sfx(id),
+    renderMusic: (mode: MusicMode, x: number) => devRenderMusic(mode, x),
     /** Power-Ups im Spawner aus (Balancing ohne Power-Up-Glück) */
     noPower: (on = true) => devNoPower(on),
     /** aktive Münzen (Bot) + Zahl gespawnter Münzen */
@@ -502,6 +578,7 @@ function startBoost(dur: number): void {
 function onPickup(k: PowerId): void {
   const dur = economy.upgradeValue(k, getSave().data.upgrades[k]);
   sfx('pickup');
+  buzz('pickup');
   if (k === 'boost') startBoost(dur); // Brummen folgt aus dem Boost-Timer
   else {
     activatePower(pw, k, dur);
@@ -538,12 +615,19 @@ function tryHeadstart(): void {
 
 /** Missions-Ereignisse melden (gebündelt), Abschlüsse als Toast; Set-Wechsel hebt den Multiplikator. */
 function reportMissions(force: boolean): void {
-  if (evCoin > 0) showDone(missions.missionEvent('coin', evCoin));
+  if (evCoin > 0) {
+    showDone(missions.missionEvent('coin', evCoin));
+    showDone(missions.missionEvent('coinRun', coins));
+  }
   evCoin = 0;
+  if (passes.near > 0) showDone(missions.missionEvent('near', passes.near));
+  if (evZone > 0) showDone(missions.missionEvent('zone', evZone));
+  evZone = 0;
   if (passes.dodge > 0) showDone(missions.missionEvent('dodge', passes.dodge));
   if (passes.barrierJump > 0) showDone(missions.missionEvent('barrierJump', passes.barrierJump));
   if (passes.gateRoll > 0) showDone(missions.missionEvent('gateRoll', passes.gateRoll));
-  passes.dodge = passes.barrierJump = passes.gateRoll = 0;
+  passes.dodge = passes.barrierJump = passes.gateRoll = passes.near = 0;
+  nearSeen = 0;
   const ds = takeDangerSurvived();
   if (ds > 0) showDone(missions.missionEvent('dangerSurvived', ds));
   if (evPowerup > 0) showDone(missions.missionEvent('powerup', evPowerup));
@@ -565,7 +649,11 @@ function reportMissions(force: boolean): void {
 function showDone(done: missions.CompletedMission[]): void {
   if (done.length === 0) return;
   sfx('mission');
-  for (let i = 0; i < done.length; i++) toast('MISSION!', done[i].text, '+' + done[i].reward);
+  buzz('reward');
+  for (let i = 0; i < done.length; i++) {
+    if (done[i].daily) toast('TAGES-MISSION!', done[i].text, '+' + done[i].reward, '#8fd3ff');
+    else toast('MISSION!', done[i].text, '+' + done[i].reward);
+  }
   const m = missions.missionMultiplier();
   if (m !== missionMult) {
     missionMult = m;
@@ -595,6 +683,7 @@ function menuScene(menuFog: boolean): void {
   clearToasts();
   clearInput();
   updateSpeedlines(0, false);
+  recordMark.visible = false;
   baliYaw = yawTarget = CFG.MENU_YAW;
   bali.root.rotation.y = baliYaw;
   dist = 0;
@@ -672,6 +761,7 @@ function startRun(): void {
 
 /** Run-Zustände zurücksetzen (Szene steht bereits im Startbild, nichts neu erzeugen). */
 function resetRun(): void {
+  missions.ensureDailyMission(); // neuer Tag -> neue Tages-Mission
   // Anzug-Vorteile (SPEC_V2 §3.2) gelten ab Run-Start
   suitFx = economy.suitEffects(getSave().data.suits.active);
   player.laneTime = CFG.LANE_TIME * suitFx.laneTimeMult;
@@ -696,38 +786,86 @@ function resetRun(): void {
   hsUsed = false;
   hsEnv = 0;
   hsInvT = 0;
-  evCoin = evPowerup = evSmash = 0;
+  evCoin = evPowerup = evSmash = evZone = 0;
   evT = 0;
   lastDistEv = lastScoreEv = 0;
   zoneSnd = 0;
-  passes.dodge = passes.barrierJump = passes.gateRoll = 0;
+  passes.dodge = passes.barrierJump = passes.gateRoll = passes.near = 0;
+  nearSeen = nearRun = 0;
   takeDangerSurvived();
   newBest = false;
   overT = 0;
+  runBest = getSave().data.best;
+  runBestDist = getSave().data.bestDist;
+  recordHit = false;
+  reviveUsed = false;
+  lateWarned = false;
+  tutStep = getSave().data.tutorialDone ? -1 : 0;
+  tutT = 0;
+  setHint(-1);
 }
 
 let lastGround = 0;
 
-function gameOver(): void {
+/** Crash: Zweite Chance anbieten (einmal pro Run, nur wenn bezahlbar), sonst Game Over. */
+function crashed(): void {
+  if (!economy.canRevive(reviveUsed, dist)) return gameOver();
   sfx('crash');
+  buzz('crash');
   hum(false);
   shake(CFG.SHAKE_CRASH);
   catchPlayer();
+  reviveT = REVIVE_T;
+  overT = 0;
+  clearInput();
+  showRevive(economy.REVIVE_COST, runBest <= 0 ? -1 : Math.max(0, runBest - score));
+  setState('REVIVE');
+}
+
+/** Zweite Chance angenommen: bezahlen, Strecke frei, Verfolger fällt zurück, kurz geschützt. */
+function doRevive(): void {
+  if (state !== 'REVIVE' || !economy.buyRevive().ok) return;
+  reviveUsed = true;
+  clearAhead(dist, 45, 25);
+  releaseChaser();
+  hsInvT = REVIVE_INV_T;
+  player.state = 'run';
+  clearInput();
+  swallowT = SWALLOW_T;
+  sfx('shieldOn');
+  buzz('pickup');
+  popup('WHOOSH!');
+  powerFx.shock();
+  setState('PLAYING');
+}
+
+/** `quiet`: Crash-Ton und Fang liefen schon (aus der Zweiten Chance heraus). */
+function gameOver(quiet = false): void {
+  if (!quiet) {
+    sfx('crash');
+    buzz('crash');
+    shake(CFG.SHAKE_CRASH);
+    catchPlayer();
+  }
+  hum(false);
   // letzte Missions-Ereignisse, dann Münzen als Blitze gutschreiben (Solar ×1.2), run-Missionen zurücksetzen
   reportMissions(true);
+  showDone(missions.missionEvent('run', 1));
   const res = economy.creditRun(coins, score, dist);
   newBest = res.newBest;
   lastPayout = res.payout;
   missions.missionsEndRun();
+  const chest = economy.rollChest(dist);
+  if (chest) sfx('reward');
   best = loadBest();
   overT = 0;
   setCamMode('over', CFG.CAM_OVER_T);
-  showGameOver({ score, dist, coins, payout: lastPayout, newBest, best });
+  showGameOver({ score, dist, coins, payout: lastPayout, newBest, best, prevBest: res.prevBest, near: nearRun, chest });
   setState('GAME_OVER');
 }
 
 function onMeta(k: MetaKey): void {
-  if (wiping()) return;
+  if (wiping() || modalOpen()) return;
   if (k === 'shield') return tryEmergencyShield();
   if (k === 'headstart') return tryHeadstart();
   switch (state) {
@@ -746,6 +884,9 @@ function onMeta(k: MetaKey): void {
       break;
     case 'PAUSED':
       if (k === 'pause' || k === 'back' || k === 'start') resume();
+      break;
+    case 'REVIVE':
+      if (k === 'back') gameOver(true);
       break;
     case 'GAME_OVER':
       if ((k === 'restart' || k === 'start' || k === 'tap') && overT >= RESTART_LOCK_T) restart();
@@ -785,6 +926,7 @@ function autoPause(): void {
     clearInput();
     setState('PAUSED');
   }
+  if (state === 'REVIVE') gameOver(true); // Angebot läuft nicht ungesehen ab
   hum(false);
   suspendAudio();
 }
@@ -924,6 +1066,25 @@ function loop(now: number): void {
       }
       updatePlayer(player, dt);
       if (player.act !== null) sfx(ACT_SFX[player.act]);
+      if (tutStep >= 0) {
+        // Einführung: Hindernisse fernhalten, Schritt für Schritt weiter
+        const a = player.act;
+        if (tutStep < 3) {
+          clearAhead(dist, TUT_CLEAR);
+          if ((tutStep === 0 && (a === 'left' || a === 'right')) || (tutStep === 1 && a === 'up') || (tutStep === 2 && a === 'down')) {
+            tutStep++;
+            sfx('pickup');
+            buzz('pickup');
+          }
+        } else {
+          tutT += dt;
+          if (tutT >= TUT_DONE_T) {
+            tutStep = -1;
+            getSave().data.tutorialDone = true;
+            getSave().save();
+          }
+        }
+      }
 
       const turbo = hs.active || hsEnv > 0;
       const shielded = pw.invulnT > 0 || turbo || hsInvT > 0;
@@ -937,6 +1098,7 @@ function loop(now: number): void {
         const o = smashedObstacle();
         if (o) smashObstacle(o);
         sfx('smash');
+        buzz('smash');
         burst(player.x, player.y + 0.7, -0.9, HIT_ZONE[zoneAt(dist) % 3], 'smash');
         shake(CFG.SHAKE_SMASH);
         popup('ZAP!');
@@ -952,6 +1114,7 @@ function loop(now: number): void {
         powerFx.shock();
         burst(player.x, player.y + 0.7, -0.7, FX_COL.shield, 'smash');
         sfx('shieldBreak');
+        buzz('stumble');
         hitstop(CFG.HITSTOP_T);
         shake(CFG.SHAKE_STUMBLE);
         popup('SHIELD!');
@@ -959,6 +1122,7 @@ function loop(now: number): void {
         stumblePlayer(player);
         burst(player.x, player.y + 0.6, -0.6, HIT_ZONE[zoneAt(dist) % 3], 'hit');
         sfx('stumble');
+        buzz('stumble');
         triggerDanger(suitFx.dangerT);
         hitstop(CFG.HITSTOP_T);
         shake(CFG.SHAKE_STUMBLE);
@@ -966,15 +1130,26 @@ function loop(now: number): void {
       } else if (hit === 'crash') {
         player.state = 'stumble';
         burst(player.x, player.y + 0.6, -0.6, HIT_ZONE[zoneAt(dist) % 3], 'hit');
-        gameOver();
+        crashed();
       }
 
       if (state === 'PLAYING') {
-        trackPasses(player);
+        trackPasses(player, speed);
+        if (passes.near > nearSeen) {
+          // Knapp vorbei: Mut wird belohnt
+          const k = passes.near - nearSeen;
+          nearSeen = passes.near;
+          nearRun += k;
+          smashBonus += NEAR_BONUS * mult * k;
+          popup('KNAPP!');
+          sfx('near');
+          buzz('near');
+        }
         const n = collectCoins(player, dist, dz, pw.t.magnet > 0, dt);
         if (n > 0) {
           burst(player.x, player.y + 0.55, -0.35, FX_COL.coin, 'coin');
           sfx('coin'); // Combo-Tonhöhe + Drosselung in audio.ts
+          buzz('coin');
           const v = n * coinValue(pw); // 2x: doppelt (Blitze + Münz-Score)
           coins += v;
           evCoin += v;
@@ -985,9 +1160,26 @@ function loop(now: number): void {
           onPickup(k);
         }
         score = calcScore(dist, coins, mult, smashBonus);
+        if (!recordHit && runBest > 0 && score > runBest) {
+          // Rekord im Lauf gebrochen: der große Moment
+          recordHit = true;
+          popup('REKORD!');
+          sfx('record');
+          buzz('reward');
+        }
+        if (!lateWarned && dist >= CFG.LATE_DIST - 100) {
+          // ab hier stellt Graf Finster Sperrgitter und Störfelder auf
+          lateWarned = true;
+          toast('ACHTUNG!', 'Graf Finsters Sperrzone', '', '#ff8a80');
+          sfx('zone');
+          buzz('near');
+        }
         const zn = zoneAt(dist);
         if (zn !== zoneSnd) {
-          if (dist > 1) sfx('zone');
+          if (dist > 1) {
+            sfx('zone');
+            evZone++;
+          }
           zoneSnd = zn;
         }
         evT += dt;
@@ -1005,6 +1197,7 @@ function loop(now: number): void {
       }
       lastGround = player.groundY;
 
+      placeRecordMark();
       updateChaser(dt, player);
       const fast = boosting || turbo;
       bali.update(dt, fast && player.state === 'run' ? 'boost' : player.state, turbo ? 1 : speed01);
@@ -1014,14 +1207,30 @@ function loop(now: number): void {
     const turbo = hs.active || hsEnv > 0;
     const he = hs.active ? 1 : hsEnv * hsEnv * (3 - 2 * hsEnv);
     setHud(score, dist, coins, mult);
+    setRecord(runBest <= 0 ? -1 : Math.max(0, runBest - score));
+    setHint(swallowT > 0 ? -1 : tutStep);
     setPowers(power01(pw, 'boost'), power01(pw, 'magnet'), power01(pw, 'shield'), power01(pw, 'double'), pw.emergency);
     const gd = getSave().data.gadgets;
     setGadgets(gd.emergencyShield, pw.t.shield > 0);
     setHeadstart(state === 'PLAYING' && headstartAvailable(runT, gd.headstart, hsUsed) ? gd.headstart : 0);
     updateSpeedlines(speed01, pw.t.boost > 0 || turbo, hs.active);
+    musicX = pw.t.boost > 0 || turbo ? 1 : speed01;
     const fastFx = pw.t.boost > 0 || turbo;
     updateBursts(dt, (CFG.BASE_SPEED + (CFG.MAX_SPEED - CFG.BASE_SPEED) * speed01) * (fastFx ? 1.6 : 1), fastFx ? 1 : Math.max(0, speed01 - 0.25) * 0.9);
     updateCamera(dt, player.x, player.y, speed01, pw.t.boost > 0 || turbo, player.groundY, HS_FOV * he);
+  } else if (state === 'REVIVE') {
+    // Zweite Chance: Welt steht, Verfolger packt zu, Bedenkzeit läuft
+    reviveT -= rdt;
+    overT += rdt;
+    setReviveBar(reviveT / REVIVE_T);
+    if (overT < OVER_ANIM_T) {
+      updateChaser(rdt, player);
+      bali.update(rdt, 'caught', 0);
+    }
+    updateCamera(rdt, player.x, player.y, 0, false, player.groundY);
+    updateSpeedlines(0, false);
+    updateBursts(rdt, 0, 0);
+    if (reviveT <= 0) gameOver(true);
   } else if (state === 'GAME_OVER') {
     // Nachlauf: Shake klingt ab, Verfolger packt zu, Bali erstarrt vor Schreck
     overT += rdt;
@@ -1037,6 +1246,12 @@ function loop(now: number): void {
 
   // Boost-/Turbo-Brummen nur im laufenden Run (Pause, Game Over, Menü: Fade-out)
   hum(state === 'PLAYING' && !frozen && (pw.t.boost > 0 || hs.active || hsEnv > 0));
+
+  // Musik: Menü ruhig, Run treibend; Pause und Game Over still
+  music(
+    state === 'PLAYING' && !frozen ? 'run' : state === 'STARTING' ? 'run' : state === 'MENU' || state === 'SHOP' || state === 'MISSIONS' ? 'menu' : 'off',
+    state === 'PLAYING' ? musicX : 0,
+  );
 
   if (bootFrames < 150 && ++bootFrames === 150) lsSet(GFX_BOOT, 'ok'); // Bild steht stabil
   groundShadow?.update();
