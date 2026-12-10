@@ -1494,7 +1494,7 @@ export const PATTERNS: Pattern[] = [
   pattern('slalom', 2, [row(0, 'TG.'), row(1.5, '.BT'), row(1.5, 'TG.')], 'line'),
   // Rampen (Task 8, SPEC_V2 §6.5)
   pattern('rampe-muenzen', 0, [row(0, '.R.')], 'roof'),
-  pattern('rampe-blockade', 1, [row(0, 'TRT')], 'roof'),
+  pattern('rampe-blockade', 2, [row(0, 'TRT')], 'roof'), // schwer: nur die Rampe führt durch, man muss früh in ihre Spur
   pattern('rampe-dachsprung', 1, [row(0, 'R..'), rowM(4, '.T.')], 'roof'),
   pattern('rampe-neben-zug', 1, [row(0, 'RT.'), row(1.5, '..G')], 'roof'),
   pattern('rampen-treppe', 2, [row(0, 'R..'), rowM(4, '.T.'), rowM(4, '..T')], 'roof'),
@@ -1923,7 +1923,12 @@ export const devStats = { rests: 0, widened: 0, flipped: 0 }; // nur Messung
 /** Spuren am Musteranfang, die keine Wand sind (Bit 0 = links). */
 function entryMask(p: Pattern, mirror: number): number {
   let m = 0;
-  for (let c = 0; c < 3; c++) if (!isTrain(p.rows[0].cells[c])) m |= 1 << ((c - 1) * mirror + 1);
+  for (let c = 0; c < 3; c++) {
+    let free = !isTrain(p.rows[0].cells[c]);
+    // dicht folgende Zug-Reihen (Meter-Abstand) sperren die Spur gleich mit
+    for (let i = 1; i < p.rows.length && p.rows[i].dm !== undefined; i++) if (isTrain(p.rows[i].cells[c])) free = false;
+    if (free) m |= 1 << ((c - 1) * mirror + 1);
+  }
   return m;
 }
 
