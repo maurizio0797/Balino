@@ -5,7 +5,7 @@ Festgelegt aus dem Bestand: Android, HTML5 (Three.js + Capacitor). Zielgruppe no
 | Nr | Schritt | Stand |
 |---|---|---|
 | 1 | Bestand | erledigt |
-| 2 | Markt | offen |
+| 2 | Markt | erledigt |
 | 3 | Einstieg | offen |
 | 4 | Runde und Tempo | offen |
 | 5 | Spielgefühl | offen |
@@ -26,6 +26,12 @@ Festgelegt aus dem Bestand: Android, HTML5 (Three.js + Capacitor). Zielgruppe no
 - Geändert: nichts am Spiel. Neu: AUFGABEN.md, FORTSCHRITT.md, BESTAND.md.
 - Offen: Plattform (iOS?) und Zielgruppe hat der Nutzer nicht ausgefüllt.
 - Messung hier nur mit Software-Grafik (2–3 Bilder/s). Echte Werte brauchen ein Handy.
+
+## Schritt 2 – Markt
+- Erledigt: MARKT.md (5 Spiele, 3 Kritikpunkte, 3 Chancen, 1 Satz). Jede Zahl mit Quelle.
+- Geändert: nichts am Spiel.
+- Offen: Zahlen sind Schätzungen von Trackern. Umsatz-Zahlen nicht gefunden, nur die Art der Einnahmen.
+- Folge für später: keine Pflicht-Werbung, offline spielbar, faire Preise (Schritte 6 und 14).
 
 ## Notizen für später (nicht jetzt beheben)
 - Schritt 3: 2 Pflicht-Fenster vor dem ersten Lauf, Einführung mit Text.
