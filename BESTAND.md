@@ -3,9 +3,7 @@
 Technik: HTML5 (Three.js, TypeScript, Vite), als Android-App über Capacitor. iOS fehlt.
 
 ## Ordner und Dateien
-- `index.html`, `src/style.css` – Seite und Aussehen der Oberfläche
-- `src/main.ts` – Spielablauf, Zustände, Schleife
-- `src/config.ts` – alle Stellwerte (Tempo, Kamera, Abstände)
+- `index.html`, `src/style.css`, `src/main.ts`, `src/config.ts` – Seite, Aussehen, Spielablauf, Stellwerte
 - `src/input.ts`, `src/player.ts` – Wischen/Tippen/Tasten, Bewegung der Figur
 - `src/world.ts`, `src/collision.ts` – Strecke, Hindernis-Muster, Blitze, Treffer
 - `src/powerups.ts`, `src/economy.ts` – Power-ups, Shop, Preise, Zweite Chance, Glückskiste
@@ -13,10 +11,8 @@ Technik: HTML5 (Three.js, TypeScript, Vite), als Android-App über Capacitor. iO
 - `src/audio.ts`, `src/haptics.ts` – Ton (erzeugt, ohne Dateien), Vibration
 - `src/ui.ts` – HUD, Menüs, Shop, Game Over
 - `src/rigs.ts`, `src/fx.ts`, `src/visuals/` – Figuren, Kamera, Effekte, Grafik
-- `src/*.test.ts` – 82 Tests der Logik (alle grün)
-- `android/` – Android-Projekt, `.github/workflows/` – baut Test-APK
-- `SPEC.md`, `SPEC_V2.md`, `TASKS.md`, `README.md` – alte Planung
-- `AUFGABEN.md`, `FORTSCHRITT.md` – dieser Plan
+- `src/*.test.ts` – 82 Tests (alle grün); `android/`, `.github/` – Android-Projekt, baut Test-APK
+- `SPEC*.md`, `TASKS.md`, `README.md` – alte Planung; `AUFGABEN.md`, `FORTSCHRITT.md` – dieser Plan
 
 ## Funktionen
 | Funktion | Stand | Hinweis |
