@@ -102,7 +102,7 @@ function drawWorldGL(dt){if(GL.area!==A)glBuild();const b=A.b,B_=BIO[b],px=P.mv>
    if(l)for(const[m,i,x,z,s]of l){T_.e.set(-LEAN-(e.dy||0)*a*.45,0,e.dx?-e.dx*a:0);T_.q.setFromEuler(T_.e);T_.p.set(x,0,z);T_.s.set(s,s*(1-Math.abs(a)*.22),s);T_.m.compose(T_.p,T_.q,T_.s);m.setMatrixAt(i,T_.m);m.instanceMatrix.needsUpdate=true}
    if(done)GL.bend.splice(k,1)}}
  if(GL.gm){const rn=raining();if(GL._rn!==rn){GL._rn=rn;GL.gm.material.color.set(rn?'#b9c6e2':'#ffffff')}}
- const fr=P.mv>0&&P.mv<.6?(P.stp%2?1:2):0;GL.pm.material.map=glTex('h'+P.dir+fr,charImg(PAL.hero,P.dir,fr));GL.pm.position.set(px+.5,P.mv>=.6&&!RM()?.031:0,py+.8);GL.pm.userData.sh.position.set(px+.55,.02,py+.83);GL.pg.material.map=GL.pm.material.map;GL.pg.position.copy(GL.pm.position);
+ const fr=P.mv>0?(P.mv<.5?(P.stp%2?1:2):(P.stp%2?3:4)):0;GL.pm.material.map=glTex('h'+P.dir+fr,charImg(PAL.hero,P.dir,fr));GL.pm.position.set(px+.5,0,py+.8);GL.pm.userData.sh.position.set(px+.55,.02,py+.83);GL.pg.material.map=GL.pm.material.map;GL.pg.position.copy(GL.pm.position);
  A.npcs.forEach((n,i)=>{const m=GL.nm[i];m.userData.sh.visible=m.visible=vis(n);if(!m.visible)return;m.userData.sh.position.set(n.x+.55,.02,n.y+.83);let id=n.pal._gl;if(!id)id=n.pal._gl=++glTex.n;m.material.map=glTex('n'+id+'_'+n.dir,charImg(n.pal,n.dir,0));m.position.set(n.x+.5,0,n.y+.8);m.scale.y=1+Math.sin(tick/640+n.x*1.7)*.012});
  GL.chests.forEach(c=>c.m.visible=A.o[c.i]=='c');
  if(CFG.bloom&&glPost())glPostRun(cam);else{GL.r.setRenderTarget(null);GL.r.render(GL.scene,cam)}

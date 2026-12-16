@@ -68,7 +68,7 @@ function paintChar(g,p,d,fr){g.lineJoin='round';g.lineCap='round';
  g.save();g.translate(16,37.2);g.scale(1,.3);const sg=g.createRadialGradient(0,0,0,0,0,9.5);sg.addColorStop(0,'rgba(18,14,28,.45)');sg.addColorStop(.55,'rgba(18,14,28,.26)');sg.addColorStop(1,'rgba(18,14,28,0)');g.fillStyle=sg;g.beginPath();g.arc(0,0,9.5*(p.sz||1),0,7);g.fill();g.restore();
  g.save();if(p.sz){g.translate(16,37);g.scale(p.sz,p.sz);g.translate(-16,-37)}
  if(d==1){g.translate(32,0);g.scale(-1,1)}
- const st=fr==1?1:fr==2?-1:0,by=st?.4:0;
+ const st=fr==1?1:fr==2?-1:fr==3?.42:fr==4?-.42:0,by=st?(fr>2?-.5:.4):0;
  if(d==1||d==2)_cSide(g,p,st,by);else _cFB(g,p,d==3,st,by);
  g.restore()}
 
@@ -453,6 +453,6 @@ function _cHat(g,p,v){const ht=p.ht;if(!ht)return;const c=p.hat||'#5a4a3a',ol=_c
   if(v!=0){const x=v==2?9:16;_cS(g,[x,8.6,x-2.6,10.2,x-3.6,13.6,x-2.4,12,x-.8,10.6]);_cF(g,c,ol,.45);_cS(g,[x,8.8,x-1.2,11.6,x-1.4,15.4,x-.2,13,x+.6,10.6]);_cF(g,sh(c,-.1),ol,.45)}return}
  if(ht=='beret'){_cE(g,v==2?14.4:15,3.6,8.2,3.2,_cG(g,c,7,1,23,7,.25,-.3),ol,.65,-.08);_cE(g,v==2?14.4:15,1,.5,.6,sh(c,-.2),ol);_cK(g,()=>{});return}}
 
-const _ci=new Map();function charImg(p,d,fr){let m=_ci.get(p);if(!m)_ci.set(p,m={});const k=d*3+fr;return m[k]||(m[k]=PX.sprite(FX.relight(mk(32,44,g=>{g.translate(0,4);paintChar(g,p,d,fr)}),{u:S*.42,mat:'soft',rim:'#fff3cc',rimS:.5,tex:.2,form:.8}),{gw:42,gh:58}))}
+const _ci=new Map();function charImg(p,d,fr){let m=_ci.get(p);if(!m)_ci.set(p,m={});const k=d*8+fr;return m[k]||(m[k]=PX.sprite(FX.relight(mk(32,44,g=>{g.translate(0,4);paintChar(g,p,d,fr)}),{u:S*.42,mat:'soft',rim:'#fff3cc',rimS:.5,tex:.2,form:.8}),{gw:42,gh:58}))}
 // große, scharfe Fassung für den Kampf
 const _chi=new Map();function charImgHi(p){if(_chi.has(p))return _chi.get(p);const K=Math.ceil(S*2.7),c=document.createElement('canvas');c.width=32*K;c.height=44*K;const g=c.getContext('2d');g.scale(K,K);g.translate(0,4);paintChar(g,p,1,0);FX.relight(c,{u:K*.42,mat:'soft',rim:'#fff3cc',rimS:.5,tex:.2,form:.8});const x=PX.sprite(c,{gw:64,gh:88});_chi.set(p,x);return x}

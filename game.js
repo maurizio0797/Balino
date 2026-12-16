@@ -374,7 +374,7 @@ function drawWorld(dt){const b=A.b,B_=BIO[b],w=A.w,h=A.h,px=P.mv>0?P.x+(P.tx-P.x
    else{g.drawImage(timg(o+b,32,34,q=>{q.translate(0,2);pMisc(q,o,b)}),x*32,y*32-2,32,34);if(o=='l')glows.push([x*32+16,y*32+4])}}
   for(const bl of A.blds)if(bl.y+2==y){g.drawImage(timg('B'+bl.type+b+(bl.gym||0)+'_'+bl.v%3,160,140,q=>{q.translate(0,4);pBuild(q,bl.type,b,bl.type=='gym'?GYMS[bl.gym].t:0,bl.v)}),bl.x*32,(bl.y+3)*32-136,160,140);glows.push([bl.x*32+33,bl.y*32+52],[bl.x*32+127,bl.y*32+52])}
   for(const n of A.npcs)if(n.y==y&&vis(n)){const bb=Math.sin(tick/640+n.x*1.7)*.5;g.drawImage(charImg(n.pal,n.dir,0),n.x*32,n.y*32-16-bb,32,44+bb)}
-  if(prow==y){g.drawImage(charImg(PAL.hero,P.dir,P.mv>0&&P.mv<.6?(P.stp%2?1:2):0),px*32,py*32-16,32,44);
+  if(prow==y){g.drawImage(charImg(PAL.hero,P.dir,P.mv>0?(P.mv<.5?(P.stp%2?1:2):(P.stp%2?3:4)):0),px*32,py*32-16,32,44);
    if(!P.mv&&A.o[P.y*w+P.x]=='g'){const im=timg('G'+b+gf+'0',32,32,q=>pGrass(q,b,gf,0));g.drawImage(im,0,16*S,32*S,16*S,P.x*32,P.y*32+16,32,16)}}}
  for(const e of wfx)if(e.k){const k=(tick-e.t)/520;g.globalAlpha=1-k;el(g,e.x+e.vx*k,e.y-Math.sin(k*3.14)*12,2.4,1.3,e.c,null,k*6+e.vx);g.globalAlpha=1}
  if(alertN){const x=alertN.x*32+16,y=alertN.y*32-24;g.fillStyle='#fff';rr(g,x-8,y-10,16,20,5);g.fill();g.strokeStyle='#1b1830';g.lineWidth=1.5;g.stroke();g.fillStyle='#e8556a';g.font='900 15px Nunito,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('!',x,y+1);g.textAlign='left'}
