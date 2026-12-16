@@ -791,4 +791,4 @@ function pProp(g,b,v,town){const B=BIO[b],R=rng(v*61+b.length*17+(town?999:3)),s
  if(B.snow&&type=='house'){for(const[x,w,d]of[[2,34,7],[40,22,4],[96,26,5],[124,34,9]]){g.fillStyle='#a8c0e0';g.beginPath();g.ellipse(x+w/2,74,w/2,d+1.6,0,0,Math.PI);g.fill();g.fillStyle='#ffffff';g.beginPath();g.ellipse(x+w/2,72.4,w/2,d,0,0,Math.PI);g.fill()}
   for(let r=0;r<3;r++)for(let i=0;i<4-r;i++){const x=136+i*5.6+r*2.8,y=131-r*4.6;el(g,x,y,2.7,2.5,'#7a5034');el(g,x,y,1.5,1.4,'#c89a62')}}
  // 10 Waldhaus: unregelmäßige Grassäume nur am Dachrand
- if(m=='swamp'&&type=='house')for(let x=4;x<156;x+=3+R()*4){const h=3+R()*6;g.fillStyle=R()<.5?'#6f8f3e':'#4f7436';poly(g,[x-1.6,72,x,72+h,x+1.8,72])}}}
+ if(m=='swamp'&&type=='house'){g.fillStyle='#4f7436';g.fillRect(2,69,156,4);for(let x=3;x<157;x+=4+R()*5){const h=5+R()*9;g.fillStyle=R()<.5?'#86a84a':'#5f8a3c';poly(g,[x-2.6,71,x,71+h,x+2.8,71])}}}}

@@ -26,6 +26,8 @@ const PX=(()=>{
  function grid(src,gw,gh,o){o=o||{};const t=small(src,gw,gh),q=t.getContext('2d');let id;try{id=q.getImageData(0,0,gw,gh)}catch(e){return null}
   const d=new Uint32Array(id.data.buffer),n=gw*gh,steps=o.steps||7,cut=o.cut==null?112:o.cut,opq=!!o.opaque;
   for(let i=0;i<n;i++){const v=d[i],a=v>>>24;if(!opq&&a<cut){d[i]=0;continue}let r=v&255,g=v>>8&255,b=v>>16&255;d[i]=o.raw?((255<<24)|(b<<16)|(g<<8)|r)>>>0:qcol(r,g,b,steps)}
+  // lose Inseln bis zur Größe o.isl entfernen (Schattenreste, verstreute Punkte); die Figur selbst bleibt unberührt
+  if(o.isl&&!opq){const lab=new Int32Array(n),st=[];let L=0;for(let i=0;i<n;i++){if(!d[i]||lab[i])continue;L++;const mem=[i];lab[i]=L;st.push(i);while(st.length){const c=st.pop(),x=c%gw,y=(c/gw)|0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=gw||yy>=gh)continue;const j=yy*gw+xx;if(d[j]&&!lab[j]){lab[j]=L;st.push(j);mem.push(j)}}}if(mem.length<=o.isl)for(const j of mem)d[j]=0}}
   // Einzelpunkte: ein Punkt ohne gleichfarbigen Nachbarn nimmt die häufigste Nachbarfarbe an
   if(o.clean!==0){const c=new Uint32Array(d),nb=[0,0,0,0,0,0,0,0];for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const i=y*gw+x,v=c[i];if(!v)continue;let same=0,k=0;
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=gw||yy>=gh)continue;const u=c[yy*gw+xx];if(u==v)same++;else if(u)nb[k++]=u}

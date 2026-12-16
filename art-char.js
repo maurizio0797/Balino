@@ -83,7 +83,7 @@ function _cFB(g,p,bk,st,by){const H=(p.len||28)+by,y=17.3+by;
  for(const s of[-1,1])_cLegFB(g,p,16+s*2.05-(st==-s?s*.25:0),28+by,37-(st==-s?2.4:0),bk);
  if(p.cape&&bk)0;
  _cTorsoFB(g,p,bk,y,H,st);
- if(bk&&p.bp)_cPackBack(g,p,y);
+ if(bk&&p.bp)_cPackBack(g,p,y+(st?(Math.abs(st)==1?-.55:.55):0));
  hands=[];for(const s of[-1,1]){const r=-s*.08+st*.3;hands.push(_cArm(g,p,16+s*6.15,y+1.7,r,0,bk,s))}
  if(p.cape)_cCapeFB(g,p,y,bk);
  if(!bk&&p.bp)_cStraps(g,p,y);
@@ -225,7 +225,7 @@ function _cSide(g,p,st,by){const H=(p.len||28)+by,y=17.3+by,o=p.o;
  if(p.hs=='pony'||p.hs=='long'||p.hs=='twin'||p.hs=='braid')0;
  _cGrp(g,p,0,()=>{const farArm=_cArmS(g,p,15.1,y+1.7,-st*.75,1);
  _cLegS(g,p,15.3,28+by,-st*.52,1);
- if(p.bp)_cPackSide(g,p,y);
+ if(p.bp)_cPackSide(g,p,y+(st?(Math.abs(st)==1?-.55:.55):0));
  if(p.sc)_cScarfSide(g,p,y,st);
  _cLegS(g,p,16.7,28+by,st*.52,0);
  _cTorsoS(g,p,y,H,st);
