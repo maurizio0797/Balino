@@ -71,6 +71,10 @@ function genOut(id){
  if(town)for(const b of blds)for(const x of[b.x,b.x+4]){const i=I(x,b.fy);if(g[i]=='.'&&(!o[i]||o[i]=='f')&&!used.has(i)&&hsh(x,b.fy,id+3)<.7){o[i]='P';used.add(i)}}
  for(let y=4;y<h-4;y++)for(let x=4;x<w-4;x++){const i=I(x,y);if(g[i]!='.'||(o[i]&&o[i]!='f')||used.has(i)||dp[i]<1||hsh(x,y,id+41)>(town?.05:.014))continue;
   let ok=1;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if((dx||dy)&&(!open(I(x+dx,y+dy))||npcs.some(n=>n.x==x+dx&&n.y==y+dy)))ok=0;if(ok)o[i]='P'}
+ if(!town&&!cave){const wk=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&open(I(x,y)),ring=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]];let best=-1,bv=9;
+  for(let k=6;k<path.length-6;k++){const[px,py]=path[k];for(const[dx,dy]of[[0,-1],[1,0],[-1,0],[0,1]]){const x=px+dx,y=py+dy;if(!inner(x,y))continue;const i=I(x,y);if(g[i]!='.'||o[i]&&o[i]!='f'||used.has(i)||npcs.some(n=>Math.abs(n.x-x)<2&&Math.abs(n.y-y)<2))continue;
+    let tr_=0;for(let r=0;r<8;r++)if(wk(x+ring[r][0],y+ring[r][1])!=wk(x+ring[(r+1)%8][0],y+ring[(r+1)%8][1]))tr_++;if(tr_>2)continue;const v=hsh(x,y,id+77)+Math.abs(k/path.length-.22)*4;if(v<bv){bv=v;best=i}}}
+  if(best>=0)o[best]='S'}
  return{id,def:a,b:a.b,w,h,g,o,npcs,blds,doors,gates,chests,path,cave}}
 
 function genGym(n){const L=GYMS[n],w=11,h=12,g=new Array(w*h).fill('F'),o=new Array(w*h).fill(''),I=(x,y)=>y*w+x;

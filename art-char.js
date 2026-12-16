@@ -7,7 +7,7 @@
 // mo Mund, gl Brille, gv Handschuhe, ep Epauletten, tr Saumbesatz, sh Schuh, so Sohle, sz Groesse, ms Schnurrbart, bd Bart,
 // stb Bartschatten, pr Requisit (cane|rod|basket|book), sht kurze Hose, cape Umhang, slw weite Aermel, bl2 Wangenroete
 const PAL={
- hero:{sk:'#f3cba6',hc:'#3a2620',hs:'spiky',t:'#1f9e9a',t2:'#e6f3ee',b:'#2f3a55',a:'#ff8a3a',bp:'#d39a3a',o:'jacket',len:27,col:'stand',sc:'#ff7a2e',bl:'#3b2a22',bk:'#d8d0c0',cap:1,ec:'#7a4a26',sh:'#eceae4',so:'#3a3440',sa:'#ff7a2e',gv:'#2b2a33',ey:'cool',mo:'smirk'},
+ hero:{sk:'#f3cba6',hc:'#7a4526',hs:'spiky',t:'#12898a',t2:'#e6f3ee',b:'#2e3470',a:'#f2b02e',bp:'#c98f32',o:'jacket',len:27,col:'stand',sc:'#f2b02e',bl:'#3b2a22',bk:'#d8d0c0',cap:1,ec:'#5a3a22',sh:'#7a4a2c',so:'#3a2418',sa:'#f2b02e',gv:'#2b2a33',ey:'cool',mo:'smirk'},
  kira:{sk:'#f6d6b6',hc:'#d23e33',hs:'pony',t:'#f1ece2',t2:'#3a86d8',b:'#2a2c48',a:'#3a86d8',o:'jacket',len:27,open:1,in:'#3a86d8',col:'stand',bl:'#2a2c48',bk:'#e8e0d0',ec:'#2f8a64',sh:'#f2f0ea',so:'#3a86d8',ey:'bold',mo:'grin',bl2:1},
  linde:{sk:'#e8c09a',hc:'#c4cad2',hs:'bun',t:'#f3f5f7',b:'#4e5a68',a:'#58b848',o:'lab',len:33,open:1,in:'#4f9e44',col:'lapel',ec:'#4a6a58',gl:'#2e2e3a',sh:'#5a4034',so:'#2a2220',ey:'soft',mo:'smile',stb:0},
  mom:{sk:'#f3cba6',hc:'#6a4030',hs:'bob',t:'#d96f7e',b:'#8a5462',a:'#fff2d6',o:'apron',len:33,fl:1.2,ap:'#fff4dc',col:'round',ec:'#6a4a30',sh:'#7a4a3a',so:'#3a2a24',ey:'soft',mo:'smile',bl2:1},
@@ -74,7 +74,7 @@ function paintChar(g,p,d,fr){g.lineJoin='round';g.lineCap='round';
 
 // ---- Front / Ruecken ----
 // Kopf- und Körpergruppe: Kinder bleiben kindlich, alle anderen bekommen längere Körper und kleinere Köpfe
-function _cGrp(g,p,head,fn){const kid=(p.sz||1)<.95,by=kid?1.08:1.2,hk=kid?.94:.86,ny=37.6-20.3*by;g.save();
+function _cGrp(g,p,head,fn){const kid=(p.sz||1)<.95,by=kid?.96:1,hk=kid?1.16:1.13,ny=37.6-20.3*by+(kid?.5:.9);g.save();
  if(head){g.translate(0,ny-17.3);g.translate(16,17.3);g.scale(hk,hk);g.translate(-16,-17.3)}else{g.translate(16,37.6);g.scale(kid?1:.97,by);g.translate(-16,-37.6)}fn();g.restore()}
 function _cFB(g,p,bk,st,by){const H=(p.len||28)+by,y=17.3+by;
  if(!bk)_cGrp(g,p,1,()=>{_cHair(g,p,0,'back',st,by);if(p.ht=='hood')_cHoodBack(g,p,by)});
@@ -453,6 +453,6 @@ function _cHat(g,p,v){const ht=p.ht;if(!ht)return;const c=p.hat||'#5a4a3a',ol=_c
   if(v!=0){const x=v==2?9:16;_cS(g,[x,8.6,x-2.6,10.2,x-3.6,13.6,x-2.4,12,x-.8,10.6]);_cF(g,c,ol,.45);_cS(g,[x,8.8,x-1.2,11.6,x-1.4,15.4,x-.2,13,x+.6,10.6]);_cF(g,sh(c,-.1),ol,.45)}return}
  if(ht=='beret'){_cE(g,v==2?14.4:15,3.6,8.2,3.2,_cG(g,c,7,1,23,7,.25,-.3),ol,.65,-.08);_cE(g,v==2?14.4:15,1,.5,.6,sh(c,-.2),ol);_cK(g,()=>{});return}}
 
-const _ci=new Map();function charImg(p,d,fr){let m=_ci.get(p);if(!m)_ci.set(p,m={});const k=d*3+fr;return m[k]||(m[k]=FX.relight(mk(32,44,g=>{g.translate(0,4);paintChar(g,p,d,fr)}),{u:S*.42,mat:'soft',rim:'#fff3cc',rimS:.5,tex:.5,form:.8}))}
+const _ci=new Map();function charImg(p,d,fr){let m=_ci.get(p);if(!m)_ci.set(p,m={});const k=d*3+fr;return m[k]||(m[k]=PX.sprite(FX.relight(mk(32,44,g=>{g.translate(0,4);paintChar(g,p,d,fr)}),{u:S*.42,mat:'soft',rim:'#fff3cc',rimS:.5,tex:.2,form:.8}),{gw:42,gh:58}))}
 // große, scharfe Fassung für den Kampf
-const _chi=new Map();function charImgHi(p){if(_chi.has(p))return _chi.get(p);const K=Math.ceil(S*2.7),c=document.createElement('canvas');c.width=32*K;c.height=44*K;const g=c.getContext('2d');g.scale(K,K);g.translate(0,4);paintChar(g,p,1,0);FX.relight(c,{u:K*.42,mat:'soft',rim:'#fff3cc',rimS:.5,tex:.5,form:.8});_chi.set(p,c);return c}
+const _chi=new Map();function charImgHi(p){if(_chi.has(p))return _chi.get(p);const K=Math.ceil(S*2.7),c=document.createElement('canvas');c.width=32*K;c.height=44*K;const g=c.getContext('2d');g.scale(K,K);g.translate(0,4);paintChar(g,p,1,0);FX.relight(c,{u:K*.42,mat:'soft',rim:'#fff3cc',rimS:.5,tex:.2,form:.8});const x=PX.sprite(c,{gw:64,gh:88});_chi.set(p,x);return x}

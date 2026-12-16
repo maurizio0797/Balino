@@ -1090,4 +1090,7 @@ const _mi={};
 const MMAT={blob:'wet',quad:'fur',snake:'scale',bird:'feather',bug:'scale',rock:'rock',biped:'wet',ghost:'ghost',fish:'scale',dragon:'scale'};
 const MMT={1:'leaf',5:'rock',6:'ice',8:'ghost'},MGLOW=[0,.12,.6,.1,.55,0,.25,.1,.3,.6,.2];
 function monMat(id){const sp=SP[id],k=sp.k;if(k=='quad'||k=='bird')return sp.t1==6?'fur':k=='bird'?'feather':'fur';if(k=='blob'||k=='biped')return MMT[sp.t1]||(sp.t1==2?'rock':sp.t1==7||sp.t1==9||sp.t1==4?'soft':'wet');if(k=='rock')return sp.t1==6?'ice':'rock';return MMAT[k]||'soft'}
-function monImg(id){if(_mi[id])return _mi[id];const sp=SP[id],c=mk(96,96,g=>paintMon(g,sp,id));return _mi[id]=FX.relight(c,{mat:monMat(id),rim:sh(TC[sp.t1],.55),rimS:.6,glow:Math.max(MGLOW[sp.t1],sp.t2>=0?MGLOW[sp.t2]*.8:0),seed:id*13})}
+// gemaltes Bild einer Art (beleuchtet), danach ins gemeinsame Raster gesetzt: groß (112 Punkte) für Kampf und Karte, klein (40 Punkte) als Symbol
+function monRaw(id,fr){const sp=SP[id],X=typeof MONX!='undefined'&&MONX.D[id],c=mk(96,96,g=>X?X(g,fr||0):paintMon(g,sp,id));return FX.relight(c,{mat:X?'soft':monMat(id),rim:sh(TC[sp.t1],.55),rimS:X?.35:.6,tex:X?.12:.3,form:X?.7:1,glow:X?0:Math.max(MGLOW[sp.t1],sp.t2>=0?MGLOW[sp.t2]*.8:0)*.6,seed:id*13})}
+function monImg(id,fr){const k=fr?id+'_'+fr:id;if(_mi[k])return _mi[k];const r=monRaw(id,fr);if(!fr)_mico[id]=PX.grid(r,40,40,{steps:6});return _mi[k]=PX.sprite(r,{gw:112,gh:112})}
+const _mico={};function monIco(id){if(!_mico[id])monImg(id);return _mico[id]}

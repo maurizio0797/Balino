@@ -254,6 +254,12 @@ function pTree(g,b,v){const B=BIO[b],st=B.tr[v%B.tr.length],R=rng(v*37+b.length*
   const tc=st=='cloud'?'#e8e2f0':st=='lamp'?'#3a2e3e':b=='swamp'?'#5a4a3a':'#7a5034';eTrunk(g,24,30,60,3.6,tc,R);
   if(st!='cloud'){g.strokeStyle=sh(tc,-.15);g.lineWidth=2.2;g.beginPath();g.moveTo(24,40);g.quadraticCurveTo(18,36,15,31);g.moveTo(24.5,38);g.quadraticCurveTo(30,34,33,30);g.stroke()}
   const sx=[1,.9,1.06,.95,1,.88][v],sy=[1,1.1,.9,1,1.05,.94][v];let CL=[[11,30,9,-.12],[37,30,9,-.15],[17,33,10,-.08],[31,33,10,-.1],[24,35,9,-.06],[13,21,10,-.02],[35,21,10,-.05],[24,24,13,.02],[18,13,10,.06],[30,13,10,.04],[24,9,8,.1]].map(([x,y,r,l])=>[24+(x-24)*sx,40+(y-40)*sy,r*(sx+sy)/2,l]);
+  // drei gut unterscheidbare Laubkronen: schiefe Spitze, breite Krone mit seitlicher Lücke, kompakte Krone mit sichtbarer Astgabel
+  if(st=='oak'){const ov=[0,1,1,2,0,2][v],fl=v==4||v==2?-1:1,O=[
+    [[12,31,8,-.14],[36,31,8.5,-.16],[18,34,9,-.1],[30,34,9,-.12],[24,35,8,-.08],[14,23,9,-.04],[34,24,9.5,-.07],[25,25,12,0],[21,15,9,.05],[31,16,8,.03],[30,8,6.5,.1]],
+    [[8,30,8,-.14],[41,32,6.5,-.18],[16,33,9.5,-.1],[30,34,9.5,-.12],[23,35,8,-.08],[9,22,8.5,-.03],[18,21,11,0],[28,20,11,.02],[39,17,6.5,.02],[21,12,8.5,.07],[30,11,7,.09]],
+    [[15,26,8,-.14],[33,26,8,-.16],[24,28,8,-.1],[16,18,9,-.03],[32,18,9,-.05],[24,19,11,.02],[20,10,8,.07],[28,10,8,.05],[24,6,6,.1]]][ov];
+   CL=O.map(([x,y,r,l])=>[24+(x-24)*fl*sx,40+(y-40)*sy,r*(sx+sy)/2,l])}
   if(st=='cloud'&&v%3==2)CL=[[24,35,9],[16,29,8.5],[32,29,8.5],[24,24,10],[18,15,8],[30,15,8],[24,7,7]].map(a=>[a[0],a[1],a[2],0]);
   if(st=='cloud'&&v==4)CL=[[12,32,7.5],[12,24,7],[17,18,6],[35,30,8],[35,21,7.5],[30,14,6.5],[24,33,7]].map(a=>[a[0],a[1],a[2],0]);
   let cc=st=='cloud'?'#f2eefa':sh(lf,[0,.07,-.07,.03,-.04,.1][v]);if(st=='oak'&&b=='forest'&&v==5)cc='#86973a';if(st=='oak'&&b=='meadow'&&v==4)cc='#5aa850';
@@ -332,9 +338,13 @@ function pTree(g,b,v){const B=BIO[b],st=B.tr[v%B.tr.length],R=rng(v*37+b.length*
     g.strokeStyle=eRGBA(sh(c,.45),.45);g.lineWidth=.55;g.beginPath();for(let k=0;k<9;k++){const y=8+k*5.6,w=3+Math.abs(k-4)*.9;g.moveTo(24-w,y);g.quadraticCurveTo(24,y+1.4,24+w*.6,y)}g.stroke();el(g,24,30,3,1.4,eRGBA(cc,.4));for(const x of[21,27]){el(g,x,31,.6,1,'rgba(180,220,255,.85)')}el(g,24,59,6,1.4,'rgba(120,160,220,.35)');spike(10,59,4,12,sh(c,-.05));spike(39,59,4,15,sh(c,-.05))}
    else if(v==4){eFacetRock(g,24,44,16,16,c,R,8);for(const[x,y,sz,mc]of[[14,50,4,'#6ae0ff'],[20,47,5,'#b090ff'],[30,50,4.4,'#6ae0ff'],[35,52,3,'#8af0d0'],[25,52,3.2,'#b090ff']]){el(g,x,y-sz*.3,sz*2.2,sz*1.8,eRGBA(mc,.2));rr(g,x-sz*.28,y-sz*.2,sz*.56,sz*1.2,sz*.25);g.fillStyle='#e8f0ff';g.fill();g.beginPath();g.ellipse(x,y,sz*1.15,sz*.9,0,Math.PI,E_TAU);g.fillStyle=eLG(g,x-sz,y-sz,x+sz,y,[sh(mc,.4),mc]);g.fill()}vein([[18,34],[24,28],[30,34]])}
    else{spike(15,58,8,40,c);spike(31,58,7,26,sh(c,.05));eFacetRock(g,36,54,7,6,sh(c,-.05),R,6);crystal(g,30,48,3,.3,cc);vein([[14,48],[16,40],[14,32]]);el(g,15,20,.8,1.2,'rgba(180,220,255,.85)')}}
-  else if(b=='volcano'){const c='#45383a';eShadow(g,26,58,19,5.5,.5);eFacetRock(g,14,48,9,10,sh(c,-.05),R,7);eFacetRock(g,34,47,9,11,c,R,7);eFacetRock(g,24,40,13,17,sh(c,.05),R,8);
-   for(const[x0,y0]of[[20,30],[30,40],[13,44]]){g.strokeStyle='rgba(255,110,30,.3)';g.lineWidth=2.2;g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+2,y0+5);g.lineTo(x0+1,y0+10);g.stroke();g.strokeStyle='#ffa040';g.lineWidth=.6;g.stroke()}
-   el(g,24,24,1.6,1,'rgba(255,190,120,.4)')}
+  else if(b=='volcano'){// Felsgruppe: hohe Hauptplatte, versetzter Keil, niedriges Bruchstück; durchgehende Sockelkante, sichtbare Schattenseite
+   const c='#4b3c42',fl=v%2?-1:1,hh=[1,.8,1.14,.9,1.06,.72][v],X=x=>24+(x-24)*fl,sl=p=>{const q=[];for(let i=0;i<p.length;i+=2)q.push(X(p[i]),58-(58-p[i+1])*hh);return q};eShadow(g,26,58,19,5.5,.5);
+   poly(g,sl([27,58,30,38,36,30,40,44,41,58]),sh(c,-.08));poly(g,sl([27,58,30,38,36,30,33,46,32,58]),sh(c,.1));
+   poly(g,sl([12,58,14,30,18,14,26,10,30,26,31,58]),c);poly(g,sl([12,58,14,30,18,14,21,32,20,58]),sh(c,.18));poly(g,sl([26,10,30,26,31,58,27,58,25,30]),sh(c,-.32));
+   poly(g,[X(4),58,X(6),50,X(11),47,X(16),52,X(16),58],sh(c,-.14));poly(g,[X(4),58,X(6),50,X(11),47,X(9),58],sh(c,.08));
+   g.fillStyle=sh(c,-.5);g.fillRect(5,56.6,37,1.6);
+   for(const[x0,y0]of[[20,34],[34,44]]){const x=X(x0),y=58-(58-y0)*hh;g.strokeStyle='rgba(255,110,30,.3)';g.lineWidth=2.2;g.beginPath();g.moveTo(x,y);g.lineTo(x+2*fl,y+5);g.lineTo(x+1*fl,y+10);g.stroke();g.strokeStyle='#ffa040';g.lineWidth=.7;g.stroke()}}
   else if(b=='desert'){const c='#cf8e58';eShadow(g,26,58,19,5.5,.42);g.save();const P1=eFacetRock(g,14,48,9,9,sh(c,-.04),R,7),P2=eFacetRock(g,34,47,10,10,c,R,7),P3=eFacetRock(g,24,39,14,16,sh(c,.04),R,8);
    for(const P of[P1,P2,P3]){g.save();g.beginPath();P.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.clip();for(let k=0;k<12;k++){const y=24+k*3.2;g.fillStyle=k%2?'rgba(120,60,30,.16)':'rgba(255,230,190,.12)';g.fillRect(0,y,48,1.4)}g.restore()}g.restore()}
   else{const c=b=='mountain'?'#9a98a2':b=='snow'?'#a8b4c8':b=='swamp'?'#7a806e':'#a89a86';eShadow(g,26,58,18,5.5,.45);
@@ -590,11 +600,11 @@ function pMisc(g,k,b){const B=BIO[b];g.lineJoin='round';g.lineCap='round';
   poly(g,[11.2,1,20.8,1,19.6,9,12.4,9],eLG(g,12,0,20,0,['#fffbe0','#ffe08a','#f8b84a']),ir);g.strokeStyle=ir;g.lineWidth=.6;g.beginPath();g.moveTo(16,1);g.lineTo(16,9);g.stroke();
   el(g,16,4.5,2.4,2.8,'#fffef0');poly(g,[10,1.4,16,-2,22,1.4],'#3a3448',ir);el(g,16,-2,1,1,'#5a5468');g.fillStyle=ir;g.fillRect(12,8.6,8,1.4);
   if(B.snow){el(g,16,-1.4,5,1.2,'#ffffff');el(g,16,27,4.4,1,'#ffffff')}}
- else if(k=='S'){eShadow(g,17,30,8,2.4,.38);g.fillStyle=eLG(g,14,0,18,0,['#a87a4e','#6a4426']);g.fillRect(14.2,15,3.6,15);
-  rr(g,3.5,4,25,13,2);g.fillStyle='#4a2c16';g.fill();rr(g,4.5,5,23,11,1.5);g.fillStyle=eLG(g,0,5,0,16,['#e8c08a','#c89a62']);g.fill();
-  g.strokeStyle='rgba(120,80,40,.35)';g.lineWidth=.5;g.beginPath();g.moveTo(5,8.5);g.lineTo(27,8.5);g.moveTo(5,12.5);g.lineTo(27,12.5);g.stroke();
-  g.fillStyle='#5a3418';rr(g,8,7.4,14,1.6,.8);g.fill();rr(g,8,11,10,1.6,.8);g.fill();poly(g,[22,10.4,25,11.8,22,13.2],'#5a3418');
-  for(const[x,y]of[[6,6.4],[26,6.4],[6,14.6],[26,14.6]])el(g,x,y,.6,.6,'#8a8a96');if(B.snow)el(g,16,4.2,12,1.4,'#ffffff')}
+ else if(k=='S'){// alter Wegstein: dunkler Stein, darauf die offene Klangraute (reine Zierde, kein Ziel)
+  eShadow(g,17,30,10,2.8,.42);poly(g,[8,31,7,14,10,6,15,2.5,21,4,24,11,25,31],'#48405d');poly(g,[8,31,7,14,10,6,15,2.5,15,31],'#5a5272');poly(g,[21,4,24,11,25,31,21,31],'#352e4a');
+  g.fillStyle='#6d6588';g.fillRect(10,8,3,1.2);g.fillRect(9,15,2,1);g.fillStyle='#2a2440';g.fillRect(18,22,4,1);g.fillRect(11,26,3,1);
+  klang(g,16,17,.78,{c:'#f4bb55',w:1.5});
+  for(const[x,w]of[[6,6],[19,7],[11,4]]){g.fillStyle=sh(BIO[b].en,-.1);g.beginPath();g.ellipse(x+w/2,30.5,w/2,2,0,0,7);g.fill()}}
  else if(k=='W'){const c=sh(B.g,b=='snow'||b=='sky'?-.2:-.32),tr=b=='sky'||b=='night'?'#e2bc52':'#c8a050';g.fillStyle=sh(c,-.5);g.fillRect(0,-2,32,34);
   const blk=(x,y,w,h,t)=>{rr(g,x+.5,y+.5,w-1,h-1,1.6);g.fillStyle=eLG(g,x,y,x+w*.6,y+h,[sh(c,.22+t),sh(c,t),sh(c,-.16+t)]);g.fill();g.fillStyle='rgba(255,255,255,.16)';g.fillRect(x+1.4,y+.9,w-2.8,.9);g.fillStyle='rgba(255,255,255,.08)';g.fillRect(x+.9,y+1.4,.9,h-2.8);g.fillStyle='rgba(0,0,0,.2)';g.fillRect(x+1.4,y+h-1.6,w-2.8,.9)};
   blk(0,-2,16,12,.02);blk(16,-2,16,12,-.03);blk(-8,10,16,13,-.02);blk(8,10,16,13,.03);blk(24,10,16,13,-.01);

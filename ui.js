@@ -16,17 +16,19 @@ const ICN={ziel:SV('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="
 const ITI=[['potion','#58b848'],['potion','#3a8ad8'],['potion','#a050c0'],['ball','#e8455c'],['ball','#3a6ad8'],['rev','#e8b020'],['herb','#3a9a5a']];
 function choose(items,o={}){return new Promise(res=>{const p=document.createElement('div');p.className='pan '+(o.cls||'side');
  if(o.title){const t=document.createElement('div');t.className='pt';t.textContent=o.title;p.appendChild(t)}
- let sel=o.sel||0;const its=items.map(it=>typeof it=='string'?{t:it}:it),back=o.cancel!==false&&!o.noback;if(back)its.push({t:'Zurück',back:1,ic:'back',c:'#8a84a8'});
+ let sel=o.sel||0,armed=null;const its=items.map(it=>typeof it=='string'?{t:it}:it),back=o.cancel!==false&&!o.noback;if(back)its.push({t:'Zurück',back:1,ic:'back',c:'#8a84a8'});
  const fin=v=>{sfx('sel');UI.splice(UI.indexOf(h),1);p.remove();res(v)};
  const bts=its.map((it,i)=>{const b=document.createElement('button');b.className='bt'+(it.d?' dis':'')+(it.back?' back':'')+(it.ic||it.mon!=null?'':' bar');if(it.c)b.style.setProperty('--c',it.c);
   if(it.ic){const e=document.createElement('span');e.className='ic';e.innerHTML=ICN[it.ic]||'';b.appendChild(e)}
   if(it.mon!=null)b.appendChild(icon(it.mon));const s=document.createElement('span');s.className='bl';const n=document.createElement('b');n.textContent=it.t;s.appendChild(n);
   if(it.s){const u=document.createElement('i');u.textContent=it.s;s.appendChild(u)}
   if(it.hp){const hb=document.createElement('div');hb.className='hpb';const d=document.createElement('div'),f=Math.max(0,it.hp[0]/it.hp[1]);d.style.width=100*f+'%';d.style.background=f>.5?'#4cc060':f>.2?'#e8b84a':'#e8455c';hb.appendChild(d);s.appendChild(hb)}
-  b.appendChild(s);b.onclick=e=>{e.stopPropagation();ainit();if(it.d)return;fin(it.back?-1:i)};p.appendChild(b);return b});
+  b.appendChild(s);b.addEventListener('pointerdown',()=>{armed=b;b.classList.add('dn')});for(const ev of['pointerup','pointercancel','pointerleave'])b.addEventListener(ev,()=>b.classList.remove('dn'));
+  // eine Geste löst nur eine Aktion aus: gezählt wird nur ein Tipp, der auf dieser Taste begonnen hat
+  b.onclick=e=>{e.stopPropagation();ainit();if(armed!==b)return;armed=null;if(it.d){sel=i;hl();toast(it.why||'Das geht gerade nicht.');return}fin(it.back?-1:i)};p.appendChild(b);return b});
  const hl=()=>bts.forEach((b,i)=>{b.classList.toggle('sel',i==sel);if(i==sel){if(b.offsetTop<p.scrollTop)p.scrollTop=b.offsetTop-6;else if(b.offsetTop+b.offsetHeight>p.scrollTop+p.clientHeight)p.scrollTop=b.offsetTop+b.offsetHeight-p.clientHeight+6}});
- const cols=o.cols||1,h={a:()=>{const it=its[sel];if(it.d)return;fin(it.back?-1:sel)},b:()=>{if(o.cancel!==false)fin(-1)},dir:(dx,dy)=>{const n=sel+(cols>1?dx:0)+dy*cols;if(n>=0&&n<bts.length){sel=n;hl()}}};
- $('menu').appendChild(p);hl();UI.push(h)})}
+ const cols=o.cols||1,h={a:()=>{const it=its[sel];if(it.d){toast(it.why||'Das geht gerade nicht.');return}fin(it.back?-1:sel)},b:()=>{if(o.cancel!==false)fin(-1)},dir:(dx,dy)=>{const n=sel+(cols>1?dx:0)+dy*cols;if(n>=0&&n<bts.length){sel=n;hl()}}};
+ ((o.cls=='act'||o.cls=='mvs')&&mode=='battle'&&document.body.classList.contains('bout')?$('bcmd'):$('menu')).appendChild(p);hl();UI.push(h)})}
 // Monster-Karte: Bild, Typen, Balken für KP/EP/Werte, Attacken
 function showMon(s,txt,m){return new Promise(res=>{const sp=SP[s],E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},p=E('div','pan full mc');p.style.setProperty('--c',TC[sp.t1]);
  const top=E('div','mc-top'),c=E('canvas');c.width=c.height=96*S;c.getContext('2d').drawImage(monImg(s),0,0);const id=E('div','mc-id');id.appendChild(E('b',0,sp.n));id.appendChild(E('span','mc-no','Nr. '+String(s+1).padStart(3,'0')+(m?' · Level '+m.l:'')));
@@ -52,16 +54,12 @@ function dexGrid(sel0){return new Promise(res=>{const N=SP.length,C=6,p=document
  $('menu').appendChild(p);UI.push(h);hl()})}
 // Porträt im Dialog
 let TALKPAL=null;const _pt=new Map();
-function portrait(pal){if(_pt.has(pal))return _pt.get(pal);const hi=charImgHi(pal),K=hi.width/32,kid=(pal.sz||1)<.95,c=document.createElement('canvas');c.width=c.height=128;const q=c.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(hi,6.5*K,(kid?5.5:1.5)*K,19*K,19*K,0,0,128,128);_pt.set(pal,c);return c}
+function portrait(pal){if(_pt.has(pal))return _pt.get(pal);const hi=charImgHi(pal),K=hi.width/32,kid=(pal.sz||1)<.95,c=document.createElement('canvas');c.width=c.height=128;const q=c.getContext('2d');q.imageSmoothingQuality='high';q.imageSmoothingEnabled=false;q.drawImage(hi,5*K,(kid?5.5:3)*K,22*K,22*K,0,0,128,128);_pt.set(pal,c);return c}
 function whoPal(who){if(!who||typeof PAL=='undefined')return null;const w=who.toLowerCase();for(const[k,n]of[['linde','linde'],['kira','kira'],['mama','mom'],['nera','nera'],['ord','ord'],['dorn','dorn'],['vael','vael'],['torwache','guard']])if(w.includes(k)&&PAL[n])return PAL[n];return TALKPAL}
 function setTxt(t,who){const d=$('dlg');d.style.display='block';$('who').style.display=who?'block':'none';$('who').textContent=who||'';$('txt').textContent=t;$('nx').style.visibility='hidden';
  const pal=mode!='battle'?whoPal(who):null,pc=$('port');if(pal){const im=portrait(pal);if(pc._p!=pal){pc._p=pal;pc.getContext('2d').clearRect(0,0,128,128);pc.getContext('2d').drawImage(im,0,0)}d.classList.add('hasp')}else d.classList.remove('hasp')}
 // Kampf-Einblendung: Balken schließen sich über dem Bild
 async function flash(){const w=document.createElement('div');w.className='bwipe';for(let i=0;i<8;i++){const b=document.createElement('i');b.style.top=i*12.5+'%';b.style.transitionDelay=i*22+'ms';if(i%2)b.classList.add('r');w.appendChild(b)}$('screen').appendChild(w);const f=$('fade');f.style.transition='none';f.style.background='#fff';f.style.opacity=.85;await sleep(70);f.style.opacity=0;await sleep(40);f.style.background='#000';void f.offsetWidth;f.style.transition='';
  w.classList.add('on');await sleep(430);setTimeout(()=>w.remove(),650)}
-// Titelbild: Polarlicht und Sternschnuppen
-function titleFx(){const t=tick/1000;g.save();g.setTransform(S,0,0,S,0,0);g.globalCompositeOperation='lighter';
- for(let k=0;k<3;k++){g.beginPath();const y0=52+k*17;g.moveTo(0,y0);for(let x=0;x<=VW;x+=16)g.lineTo(x,y0+Math.sin(x/70+t*.5+k*2)*10+Math.sin(x/31-t*.3+k)*4);for(let x=VW;x>=0;x-=16)g.lineTo(x,y0+30+Math.sin(x/60+t*.4+k)*8);g.closePath();
-  const q=g.createLinearGradient(0,y0-10,0,y0+40);q.addColorStop(0,'rgba(80,255,190,0)');q.addColorStop(.4,['rgba(90,255,200,.13)','rgba(140,160,255,.12)','rgba(255,140,220,.1)'][k]);q.addColorStop(1,'rgba(80,120,255,0)');g.fillStyle=q;g.fill()}
- const st=(t%6)/1.1;if(st<1){const x=VW*.92-st*200,y=16+st*74,q=g.createLinearGradient(x,y,x+48,y-18);q.addColorStop(0,'rgba(255,255,255,.95)');q.addColorStop(1,'rgba(255,255,255,0)');g.strokeStyle=q;g.lineWidth=1.6;g.beginPath();g.moveTo(x,y);g.lineTo(x+48,y-18);g.stroke()}
- g.restore()}
+// Titelbild: bewusst ruhig, keine zusätzlichen Lichteffekte
+function titleFx(){}

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>ANIMORA – Das verstummte Lied</title>
-<meta name="claude:search" content="ANIMORA ist ein Monster-Rollenspiel im Stil klassischer Handheld-Abenteuer. Man läuft durch Städte, Routen und Höhlen, fängt und trainiert eigene Monster (Animos), kämpft rundenbasiert gegen acht Wächter und erlebt eine Story über Lied und Stille. Hoch- oder Querformat mit Daumen-Stick und A/B-Tasten, einstellbare Steuerung, gemalte farbige Grafik. Auch: Monster sammeln, RPG, Fangspiel, Taschenmonster-Abenteuer.">
+<meta name="claude:search" content="ANIMORA ist ein Monster-Rollenspiel im Stil klassischer Handheld-Abenteuer. Man läuft durch Städte, Routen und Höhlen, fängt und trainiert eigene Monster (Animos), kämpft rundenbasiert gegen acht Wächter und erlebt eine Story über Lied und Stille. Hoch- oder Querformat mit Daumen-Stick und A/B-Tasten, einstellbare Steuerung, einheitliche Pixelgrafik. Auch: Monster sammeln, RPG, Fangspiel, Taschenmonster-Abenteuer.">
 <link href="https://fonts.googleapis.com/css2?family=Titan+One&family=Cinzel:wght@700;900&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#1b1830;--pan:#fffaf0;--gold:#e8b84a;--acc:#5b4bd6}
@@ -79,7 +79,7 @@ body.silent #gl{filter:grayscale(1) brightness(.85)}
 <div id="title"><h1>ANIMORA</h1><h2>DAS VERSTUMMTE LIED</h2>
 <button id="bCont" style="display:none">Weiterspielen</button>
 <button id="bNew">Neues Spiel</button>
-<button id="bSet">⚙ Einstellungen</button></div>
+<button id="bSet">Einstellungen</button></div>
 </div>
 <style>
 #hud{display:flex;align-items:center;gap:10px;padding:9px 8px 0;color:#cfcaf0;font-size:12.5px;font-weight:800;min-height:30px;visibility:hidden}
@@ -202,10 +202,77 @@ body.land #hud{display:none}body.land #pad{display:contents}
 body.land #zl{order:0;flex:1 1 0}body.land #screen{order:1;align-self:center;flex:none}body.land #zr{order:2;flex:1 1 0;height:auto;margin:0 0 max(10px,env(safe-area-inset-bottom))}
 body.land.left #zl{order:2}body.land.left #zr{order:0}
 body.land #bM{position:fixed;left:auto;right:10px;top:8px;bottom:auto;transform:none;padding:9px 14px}body.land.left #bM{right:auto;left:10px}
+
+/* ===== ANIMORA Pixel-Oberfläche: warmweiße Schrift auf sehr dunklem Grund, Gold für Auswahl, Violett als Fokus ===== */
+#screen{border-radius:8px;box-shadow:0 0 0 2px #f4bb55,0 0 0 5px #211c38,0 0 0 7px #151832,0 12px 30px #000c}
+.pan{background:#211c38f7;border:2px solid #f4bb55;border-radius:6px;box-shadow:inset 0 0 0 2px #151832,inset 0 0 0 3px #48405d,0 6px 0 #0007;padding:.5em;gap:.34em}
+.pt{color:#fff3d6;border-bottom:2px solid #48405d;text-shadow:0 2px 0 #151832}
+.pt::before,.pt::after{color:#f4bb55}
+.bt{position:relative;background:#2f2853;color:#fff3d6;border-radius:5px;box-shadow:inset 0 0 0 2px #48405d,0 3px 0 #151832;transition:none}
+.bl b{color:#fff3d6}.bl i{color:#cbc2e6}
+.bt.bar{border-left:.45em solid var(--c,#48405d)}
+.bt .ic{border-radius:4px;box-shadow:inset 0 0 0 1.5px #fff3d6aa,0 2px 0 #151832}
+.bt.sel{background:#6345c5;box-shadow:inset 0 0 0 2px #f4bb55,0 0 0 1px #211c38,0 3px 0 #151832;transform:none}
+.bt.sel.bar{border-left-color:var(--c,#f4bb55)}
+.bt.sel::after{content:"";position:absolute;left:-.36em;top:50%;width:.52em;height:.52em;background:#f4bb55;box-shadow:0 0 0 2px #211c38;transform:translateY(-50%) rotate(45deg)}
+.bt.dn,.bt:active{transform:translateY(2px);background:#47358f;box-shadow:inset 0 0 0 2px #f4bb55,0 1px 0 #151832}
+.bt:focus-visible{outline:2px solid #fff3d6;outline-offset:2px}
+.bt.dis{opacity:1;background:repeating-linear-gradient(135deg,#231e3c 0 7px,#2a2446 7px 14px);box-shadow:inset 0 0 0 2px #3a3352,0 3px 0 #151832}
+.bt.dis .bl b{color:#9189ad}.bt.dis .bl i{color:#7d7699}.bt.dis canvas{filter:grayscale(1) brightness(.7)}
+.bt.dis.sel{box-shadow:inset 0 0 0 2px #f4bb55aa,0 3px 0 #151832}
+.bt.back{background:#3a3360}
+.bt canvas{background:none;border-radius:0;image-rendering:pixelated}
+.hpb{background:#151832;border-radius:0;box-shadow:inset 0 0 0 1px #48405d}.hpb div{border-radius:0}
+#dlg{background:#211c38f7;border:2px solid #f4bb55;border-radius:6px;box-shadow:inset 0 0 0 2px #151832,inset 0 0 0 3px #48405d,0 6px 0 #0007}
+#txt{color:#fff3d6;text-shadow:none}#nx{color:#f4bb55}
+#who{background:#f4bb55;color:#211c38;border:2px solid #211c38;border-radius:4px;box-shadow:0 2px 0 #151832}
+#port{border-radius:4px;image-rendering:pixelated;box-shadow:0 0 0 2px #f4bb55}
+#toast{background:#211c38f2;border-radius:5px;border:2px solid #f4bb55;color:#fff3d6}
+.pan.card canvas,.mc-top canvas,.dx-c canvas,.chip canvas,.wr canvas{image-rendering:pixelated}
+.pan.mc{background:radial-gradient(circle at 22% 24%,color-mix(in srgb,var(--c) 38%,#211c38),#211c38 58%,#151832)}
+.mc-m{background:#2f2853;box-shadow:inset 0 0 0 2px #48405d;border-radius:4px}.mc-m b{color:#fff3d6}.mc-m i{color:#cbc2e6}
+.dx-c{border-radius:4px}.dx-c.sel{box-shadow:0 0 0 2.5px #f4bb55;transform:none}
+.winfo{background:#211c38f7;border:2px solid #f4bb55;border-radius:6px}
+/* Titel: helle Serifenschrift, ruhige Menüschrift */
+#title{background:linear-gradient(#0000 58%,#151832d9);padding-bottom:5%;gap:.55em}
+#title h1{font-family:Cinzel,'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;font-weight:900;font-size:3.5em;letter-spacing:.1em;top:6.5%;transform:none;animation:none;background:linear-gradient(#fff3d6 22%,#f4bb55 68%,#c58a30);background-size:auto;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 .05em 0 #211c38) drop-shadow(0 -.03em 0 #211c38) drop-shadow(.04em 0 0 #211c38) drop-shadow(-.04em 0 0 #211c38) drop-shadow(0 .14em .1em #151832)}
+#title h2{font-family:Cinzel,'Palatino Linotype',Georgia,serif;font-weight:700;top:24%;transform:none;background:none;border:0;border-radius:0;color:#fff3d6;letter-spacing:.36em;font-size:.8em;padding:0;white-space:nowrap;text-shadow:0 2px 0 #151832,0 0 .5em #151832}
+#title h2::before,#title h2::after{content:"";display:inline-block;vertical-align:middle;width:2.2em;height:2px;background:#f4bb55;margin:0 .9em;opacity:.8}
+#title button{font-family:Nunito,system-ui,sans-serif;font-size:1em;min-height:44px;border-radius:6px;border:2px solid #f4bb55;background:#6345c5;color:#fff3d6;box-shadow:inset 0 0 0 2px #211c38,0 4px 0 #151832;text-shadow:0 2px 0 #211c38;min-width:48%;padding:.3em 1.4em}
+#title button:active{transform:translateY(3px);box-shadow:inset 0 0 0 2px #211c38,0 1px 0 #151832}
+#title button:focus-visible{outline:2px solid #fff3d6;outline-offset:3px}
+#title #bSet{font-size:.9em;min-width:38%;min-height:40px;padding:.25em 1.2em;background:#2f2853;border-color:#f4bb55aa}
+#title input{border-radius:5px;border:2px solid #f4bb55;background:#fff3d6;color:#211c38;min-height:44px}
+#title p{color:#fff3d6;text-shadow:0 2px 0 #151832}
+/* Kampfbefehle am Handy (Hochformat): eigenes Raster unter dem Bild, zwei Spalten, große Tippflächen */
+#bcmd{position:absolute;left:8px;right:8px;top:8px;display:none;z-index:3;font-size:17px}
+body.bat.bout #bcmd{display:block}body.bat.bout #hud,body.bat.bout #dock{display:none}
+#bcmd .pan{position:static;width:auto;height:auto;max-height:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:10px;overflow:visible}
+#bcmd .bt{min-width:0;min-height:56px;padding:6px 10px;font-size:17px;gap:9px}#bcmd .bt .ic{width:32px;height:32px}#bcmd .bt .ic svg{width:21px;height:21px}
+#bcmd .bl i{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bcmd .bl b{white-space:normal;line-height:1.1}
+#bcmd .bt.sel::after{left:-7px;width:9px;height:9px}
+/* Hauptmenü: zwei Spalten mit großen Tippflächen */
+.pan.full.g2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:minmax(2.9em,1fr);align-content:stretch}.pan.full.g2 .pt{align-self:start}.pan.full.g2 .bt{min-width:0;font-size:1.05em}
+/* im Bild (Querformat und PC): Frage links, Befehle rechts in zwei Reihen */
+.pan.act,.pan.mvs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pan.act .bt,.pan.mvs .bt{min-width:0}
+.pan.act{width:54%;height:27%;padding:.34em;gap:.3em}.pan.mvs{height:27%;padding:.34em;gap:.3em}
+body.land .pan.act,body.land .pan.mvs{height:30%}body.land .pan.act .bt,body.land .pan.mvs .bt{min-height:48px}
+body.bat #dlg{height:25%}body.bat.bout #dlg{height:20%}
+#screen:has(#menu>.pan.act) #txt,#screen:has(#menu>.pan.mvs) #txt{max-width:41%}#screen:has(#menu>.pan.mvs) #dlg{visibility:hidden}
+/* PC: großes Bild, Tastatur und Maus, keine Daumenflächen */
+#keys{display:none}
+body.pc #app{max-width:none;align-items:center}body.pc #pad{display:contents}body.pc #zl,body.pc #zr,body.pc #dock{display:none!important}
+body.pc #hud{width:var(--sw,560px);padding:8px 4px 0}
+body.pc #bM{position:fixed;left:auto;right:14px;top:12px;bottom:auto;transform:none;border-radius:6px;background:#2f2853;box-shadow:inset 0 0 0 2px #f4bb55,0 3px 0 #151832;color:#fff3d6}
+body.pc #keys{display:block;width:var(--sw,560px);color:#a8a0cc;font-size:12.5px;font-weight:700;padding:4px 4px 0;letter-spacing:.02em}
+#keys b{color:#fff3d6;background:#2f2853;border-radius:4px;padding:1px 6px;box-shadow:inset 0 0 0 1px #48405d;font-weight:800}
+#bM{border-radius:6px}
 </style>
 <div id="hud"><div id="hudA"></div><div id="hudN"></div><div id="hudB"><i></i></div></div>
 <div id="dock"><div id="dkP"></div><div id="dkQ"><button data-q="1">Team</button><button data-q="2">Beutel</button><button data-q="3">Dex</button><button data-q="4">Karte</button><button data-q="5">Speichern</button></div></div>
+<div id="keys"><b>Pfeile</b> / <b>WASD</b> bewegen · <b>Z</b> / <b>Enter</b> bestätigen · <b>X</b> / <b>Esc</b> zurück · <b>Umschalt</b> rennen · <b>M</b> Menü</div>
 <div id="pad">
+<div id="bcmd"></div>
 <div id="zl"><div id="stk"><i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i><div id="knob"></div></div><div id="dp"><i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i></div></div>
 <button id="bM">☰ MENÜ</button>
 <div id="zr"><button id="bB">B<small id="lB">Rennen</small></button><button id="bA">A<small id="lA">Reden</small></button></div>
@@ -214,8 +281,10 @@ body.land #bM{position:fixed;left:auto;right:10px;top:8px;bottom:auto;transform:
 <script src="data.js"></script>
 <script src="art.js"></script>
 <script src="fx.js"></script>
+<script src="px.js"></script>
 <script src="art-mon.js"></script>
 <script src="art-mon2.js"></script>
+<script src="art-px.js"></script>
 <script src="art-char.js"></script>
 <script src="art-env.js"></script>
 <script src="world.js"></script>
