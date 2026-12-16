@@ -774,6 +774,21 @@ function pProp(g,b,v,town){const B=BIO[b],R=rng(v*61+b.length*17+(town?999:3)),s
  g.lineCap='butt'}
 
 // Hausvarianten bekommen eigene Anbauten (Umriss vor Fassadendetail); Bedeutung der Schilder und Grundfläche bleiben unverändert
-{const _pb=pBuild;pBuild=function(g,type,b,gt,v){_pb(g,type,b,gt,v);const m=BIO[b].mat;if(type=='house'&&v%3==0&&m!='adobe'&&m!='marble'){const rc=BIO[b].roof,wd='#4f331f';
-  g.fillStyle='rgba(33,28,56,.3)';g.fillRect(60,99,40,9);g.fillStyle=wd;g.fillRect(56,98,4,36);g.fillRect(100,98,4,36);g.fillStyle=sh(wd,.25);g.fillRect(56,98,1.4,36);g.fillRect(100,98,1.4,36);
-  poly(g,[50,100,80,82,110,100,110,104,50,104],sh(rc,-.5));poly(g,[53,99,80,84,107,99],rc);poly(g,[53,99,80,84,80,99],sh(rc,.16));g.fillStyle=sh(rc,-.3);for(let i=0;i<5;i++)g.fillRect(58+i*10,94+(i==2?-6:i==1||i==3?-3:0),7,1.2)}}}
+{const _pb=pBuild;pBuild=function(g,type,b,gt,v){_pb(g,type,b,gt,v);const B=BIO[b],m=B.mat,rc=B.roof,wd='#4f331f',R=rng(v*31+b.length*7+type.length);
+ // 02 zweites Haus: niedriges Vordach auf zwei Holzpfosten, Schatten auf der Tür
+ if(type=='house'&&v%3==0&&m!='adobe'&&m!='marble'){g.fillStyle='rgba(33,28,56,.3)';g.fillRect(60,99,40,9);g.fillStyle=wd;g.fillRect(56,98,4,36);g.fillRect(100,98,4,36);g.fillStyle=sh(wd,.25);g.fillRect(56,98,1.4,36);g.fillRect(100,98,1.4,36);
+  poly(g,[50,100,80,82,110,100,110,104,50,104],sh(rc,-.5));poly(g,[53,99,80,84,107,99],rc);poly(g,[53,99,80,84,80,99],sh(rc,.16));g.fillStyle=sh(rc,-.3);for(let i=0;i<5;i++)g.fillRect(58+i*10,94+(i==2?-6:i==1||i==3?-3:0),7,1.2)}
+ // 01 Wohnhaus: dunkle Reihe unter der Traufe, seitlicher Blumentrog
+ if(type=='home'){g.fillStyle='rgba(33,28,56,.34)';g.fillRect(12,76,136,2.4);g.fillStyle='#6b472c';g.fillRect(4,124,18,9);g.fillStyle='#4f331f';g.fillRect(4,131,18,2);for(let i=0;i<5;i++){el(g,6.5+i*3.4,122.5-(i%2),2.2,2.2,i%2?'#e8556a':'#ffd24a');el(g,6.5+i*3.4,125,2,1.4,'#3f9a48')}}
+ // 04 Herzhaus: abgerundetes Vordach, kurzer rankender Akzent
+ if(type=='heal'&&m!='adobe'){g.fillStyle='rgba(33,28,56,.26)';g.fillRect(62,100,36,6);g.beginPath();g.moveTo(56,101);g.quadraticCurveTo(80,80,104,101);g.closePath();g.fillStyle=sh(rc,-.12);g.fill();g.beginPath();g.moveTo(60,100);g.quadraticCurveTo(80,84,100,100);g.closePath();g.fillStyle=sh(rc,.22);g.fill();g.fillStyle=sh(rc,-.5);g.fillRect(56,100,48,2);
+  g.strokeStyle='#2f7a45';g.lineWidth=1.6;g.beginPath();g.moveTo(150,134);g.quadraticCurveTo(144,116,150,100);g.quadraticCurveTo(153,92,148,84);g.stroke();for(const[x,y]of[[147,122],[150,110],[151,98],[149,88]])el(g,x,y,2.4,1.6,'#58b85a',null,.6)}
+ // 06 Sandhaus: ungleich hohe Zinnen, niedrige Treppensilhouette an der Seite, zwei Tontöpfe
+ if(m=='adobe'&&type=='house'){const c=sh(B.g,-.06);for(const[x,w,h]of[[6,16,7],[28,12,4],[70,18,8],[112,12,4],[136,18,10]]){g.fillStyle=c;g.fillRect(x,12-h,w,h+2);g.fillStyle=sh(c,.2);g.fillRect(x,12-h,w,1.4);g.fillStyle=sh(c,-.3);g.fillRect(x+w-2,12-h,2,h+2)}
+  for(let i=0;i<3;i++){g.fillStyle=sh(c,-.1-i*.06);g.fillRect(146+i*4,112+i*7,14-i*4,22-i*7)}
+  for(const x of[24,134]){el(g,x,129,4.4,5,'#b0602e');g.fillStyle='#d88a4e';g.fillRect(x-3,122.5,6,2);el(g,x-1.4,127,1,2,'#e8a870')}}
+ // 07 Schneehütte: dicke, ungleiche Schneekante mit bläulichem Unterschatten, Brennholzstapel
+ if(B.snow&&type=='house'){for(const[x,w,d]of[[2,34,7],[40,22,4],[96,26,5],[124,34,9]]){g.fillStyle='#a8c0e0';g.beginPath();g.ellipse(x+w/2,74,w/2,d+1.6,0,0,Math.PI);g.fill();g.fillStyle='#ffffff';g.beginPath();g.ellipse(x+w/2,72.4,w/2,d,0,0,Math.PI);g.fill()}
+  for(let r=0;r<3;r++)for(let i=0;i<4-r;i++){const x=136+i*5.6+r*2.8,y=131-r*4.6;el(g,x,y,2.7,2.5,'#7a5034');el(g,x,y,1.5,1.4,'#c89a62')}}
+ // 10 Waldhaus: unregelmäßige Grassäume nur am Dachrand
+ if(m=='swamp'&&type=='house')for(let x=4;x<156;x+=3+R()*4){const h=3+R()*6;g.fillStyle=R()<.5?'#6f8f3e':'#4f7436';poly(g,[x-1.6,72,x,72+h,x+1.8,72])}}}

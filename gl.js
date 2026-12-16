@@ -63,8 +63,8 @@ function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<10
   else if(o=='c')GL.chests.push({i:y*w+x,x,y});
   else if(o=='Q'){const fk=a.fur[y*w+x],fv=fk=='bed'||fk=='table'?v%3:0;add('Q'+fk+fv,()=>limg('Q'+fk+fv,32,34,k=>pFurn(k,fk,fv),PO),1,1.0625,x+.5,y+.93,fk=='shelf'?1.3:fk=='chair'?.95:1.12)}
   else{add(o+b,()=>limg(o+b,32,34,k=>{k.translate(0,2);pMisc(k,o,b)},o=='R'?RO:PO),1,1.0625,x+.5,y+(o=='W'?1:.93),o=='W'?1.02:o=='l'?1.25:o=='S'?1.34:1);if(o=='l')GL.glows.push([x+.5,1.25,y+.9,0])}}
- if(a.id>=100){const WO={u:S*.55,mat:'wood',rim:'#fff0c8',rimS:.4},wd=(k,x,col)=>{add('wd'+k+col,()=>limg('wd'+k+col,32,34,q=>pWall(q,k,col),WO),1,1.0625,x+.5,2.06,1);if(k=='torch'||k=='window'||k=='starwin')GL.glows.push([x+.5,k=='torch'?.75:.6,2.1,0])};
-  if(a.gym!=null){const col=a.gym<8?TC[GYMS[a.gym].t]:'#c8a030';wd('banner',2,col);wd('banner',8,col);wd('torch',1,'');wd('torch',9,'')}
+ if(a.id>=100){const WO={u:S*.55,mat:'wood',rim:'#fff0c8',rimS:.4},wd=(k,x,col,s)=>{add('wd'+k+col,()=>limg('wd'+k+col,32,34,q=>pWall(q,k,col),WO),1,1.0625,x+.5,2.06,s||1);if(k=='torch'||k=='window'||k=='starwin')GL.glows.push([x+.5,k=='torch'?.75:.6,2.1,0])};
+  if(a.gym!=null){const col=a.gym<8?TC[GYMS[a.gym].t]:'#c8a030';wd('banner',2,col);wd('banner',8,col);wd('torch',1,'');wd('torch',9,'');wd('starwin',5,col,2.05)}
   else if(a.house){const fr=x=>a.o[2*w+x]!='Q'||a.fur[2*w+x]=='bed';[2,4,6].forEach((x,i)=>{if(fr(x))wd(i==1?'window':'frame',x,['#8ac8e8','#e8c8a0','#c8e0a8'][(a.id+i)%3])});wd('torch',fr(5)?5:3,'')}}
  if(out)for(let y=-7;y<h+5;y++)for(let x=-9;x<w+9;x++)if(x<0||y<0||x>=w||y>=h)tree(x,y);
  for(const bl of a.blds){const key='B'+bl.type+b+(bl.gym||0)+'_'+bl.v%3,bim=()=>limg(key,160,140,k=>{k.translate(0,4);pBuild(k,bl.type,b,bl.type=='gym'?GYMS[bl.gym].t:0,bl.v)},{u:S*.7,mat:'wall',rim:'#fff0c8',rimS:.45,form:.8});grp.add(bl.type=='gym'||bl.type=='hall'?temple3D(key,bim(),bl,bl.type=='gym'?TC[GYMS[bl.gym].t]:'#d6a32e'):house3D(key,bim(),bl));GL.glows.push([bl.x+1.03,1.5,bl.y+3,0],[bl.x+3.97,1.5,bl.y+3,0])}
