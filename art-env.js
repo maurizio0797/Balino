@@ -612,7 +612,7 @@ function pMisc0(g,k,b){const B=BIO[b];g.lineJoin='round';g.lineCap='round';
  g.lineCap='butt'}
 
 // ---------- Hallenboden ----------
-function pFloor(g,b,v){const B=BIO[b],base=sh(B.p,.06),c=v%2?sh(base,-.1):sh(base,.1),gold='#d8b050',R=rng(v*7+b.length*3+1);
+function pFloor0(g,b,v){const B=BIO[b],base=sh(B.p,.06),c=v%2?sh(base,-.1):sh(base,.1),gold='#d8b050',R=rng(v*7+b.length*3+1);
  g.fillStyle=sh(c,-.45);g.fillRect(0,0,32,32);rr(g,.6,.6,30.8,30.8,1.6);g.fillStyle=eLG(g,0,0,32,32,[sh(c,.14),c,sh(c,-.1)]);g.fill();
  g.save();rr(g,.6,.6,30.8,30.8,1.6);g.clip();
  for(let i=0;i<3;i++){let x=R()*32,y=-2,cx=x;g.strokeStyle=eRGBA(i?sh(c,-.22):'#ffffff',i?.32:.35);g.lineWidth=i?.45:.6;g.beginPath();g.moveTo(x,y);for(let k=0;k<5;k++){const nx=cx+(R()-.5)*14,ny=y+7+R()*3;g.quadraticCurveTo((x+nx)/2+(R()-.5)*6,(y+ny)/2,nx,ny);x=nx;y=ny;cx=nx}g.stroke()}
@@ -942,5 +942,6 @@ function pBuild(g,type,b,ti,v){pBuild0(g,type,b,ti,v);const B=BIO[b],M=B.mat||'t
 function eFoot(g,b,R,x0,x1,y){const B=BIO[b];if(B.snow){el(g,x0,y,3,1,'#ffffff');el(g,x1,y+.3,2.6,.9,'#ffffff')}
  else if(B.tuft||b=='swamp'||b=='mountain'||b=='night'){eTuft(g,x0,y+.6,1.05,B.en,R,3);eTuft(g,x1,y+.9,.95,B.en,R,3)}
  else{ePeb(g,x0,y,.8,sh(B.p,-.15));ePeb(g,x1,y+.4,.65,sh(B.p,.12))}}
-function pMisc(g,k,b){pMisc0(g,k,b);const d={c:12.5,l:6.5,S:7.5,R:13.5}[k];if(d)eFoot(g,b,rng(b.length*7+k.charCodeAt(0)),17-d,17+d,30.4);g.lineCap='butt'}
+function pFloor(g,b,v){if(b=='home'&&typeof pHomeFloor=='function')return pHomeFloor(g,v);pFloor0(g,b,v)}
+function pMisc(g,k,b){if(k=='W'&&b=='home'&&typeof pHomeWall=='function')return pHomeWall(g);pMisc0(g,k,b);const d={c:12.5,l:6.5,S:7.5,R:13.5}[k];if(d)eFoot(g,b,rng(b.length*7+k.charCodeAt(0)),17-d,17+d,30.4);g.lineCap='butt'}
 function pProp(g,b,v,town){pProp0(g,b,v,town);if(!town)eFoot(g,b,rng(v*13+b.length*7+3),3.6,29.4,30.2);g.lineCap='butt'}
