@@ -100,7 +100,7 @@ function epup(k,px,py,s,c){g.fillStyle=c;g.beginPath();
  g.fill()}
 function eyeN(x,y,r,o,E){const far=o.far,ic=E.ic||o.ic||'#3a6ad0',olc=E.ol||o.ol||'#1a1226',h=E.h??o.h??1.1,k=E.k||'iris',shp=ESH[E.s||'o'],m=E.m??o.m??0;
  let[a,b]=o.lid||E.lid||[[-1.1,-1.1],[-.62,-.62],[-.12,-.8],[-.2,-.2]][m];if(far)[a,b]=[b,a];
- const dir=a>b+.05?1:b>a+.05?-1:far?-1:1,P=()=>{g.beginPath();g.scale(dir,1);shp(h);g.scale(dir,1)};
+ const dir=o.dir||(a>b+.05?1:b>a+.05?-1:far?-1:1),P=()=>{g.beginPath();g.scale(dir,1);shp(h);g.scale(dir,1)};
  const lx=o.lx??E.lx??-.2,ly=o.ly??E.ly??.08,pc=E.pc||o.pc||'#120c1c',pk=E.pup||(o.pup=='s'?'s':'r');
  g.save();g.translate(x,y);if(o.rot)g.rotate(o.rot);r*=E.sz||1;g.scale(r*(far?.76:1),r);g.lineJoin=g.lineCap='round';
  const gl=E.glow||o.glow;if(gl){const q=g.createRadialGradient(0,0,0,0,0,2.8);q.addColorStop(0,al(gl,.6));q.addColorStop(1,al(gl,0));g.fillStyle=q;g.beginPath();g.arc(0,0,2.8,0,TAU);g.fill()}
@@ -135,23 +135,23 @@ function eyeN(x,y,r,o,E){const far=o.far,ic=E.ic||o.ic||'#3a6ad0',olc=E.ol||o.ol
 function eye(x,y,r,o={}){const E=o.st===0?null:o.st?Object.assign({},ES||{},o.st):ES;return E?eyeN(x,y,r,o,E):eyeO(x,y,r,o)}
 // EST-BEGIN
 Object.assign(EST,{
-0:{s:'wide',k:'big',ic:'#3f8a2c',hl:2,lid:[-.3,-.3],sz:1.05,ow:.28},
-1:{s:'cat',k:'iris',ic:'#f0a020',pup:'s',nolid:1,sz:.84,ow:.26,tw:.34},
-2:{s:'alm',k:'big',ic:'#7a4a20',lash:2,nolid:1,sz:1.2,ow:.24,hl:2},
-3:{s:'o',k:'big',ic:'#3a8ae0',hl:2,sz:1.12,h:1.15},
-4:{s:'tri',k:'iris',ic:'#ffb020',nolid:1,sz:1,ow:.28},
-5:{s:'tri',k:'dot',sc:'#ffd84a',ir:.3,nolid:1,brow:[-1.35,1,2.6,.5],sz:1.15,hl:0},
-6:{s:'tall',k:'solid',ic:'#5ad0ff',hl:2,sz:1.1},
-7:{s:'wide',k:'dot',sc:'#f4f0c0',ir:.34,nolid:1,sz:1.1},
-8:{s:'alm',k:'slit',ic:'#ffd040',nolid:1,glow:'#ffe890',sz:1.15,brow:[-1.5,.6,2.4,.3]},
-9:{s:'o',k:'bead',hl:2,hs:1.2,nolid:1,sz:.95},
-10:{s:'o',k:'dot',ir:.5,nolid:1,brow:[-1.45,.5,2.2,.5,'#4a3018'],sz:.9},
-11:{s:'tall',k:'bead',hl:1,nolid:1},
-12:{s:'tri',k:'dot',sc:'#ffd040',ir:.4,nolid:1,brow:[-1.3,.9,2.6,.5,'#1e2a50']},
-13:{s:'tri',k:'fill',ic:'#fff27a',pup:'dia',pr:.3,nolid:1,glow:'#fff080',brow:[-1.3,1,2.6,.45,'#1a2050']},
-14:{s:'dome',k:'big',ic:'#a050c0',hl:2,sz:1.1},
-15:{s:'slot',k:'glow',ic:'#fff4b0',nolid:1,glow:'#ffe0f0',sz:1.15},
-16:{s:'o',k:'facet',ic:'#e04aa0',nolid:1,lash:2,sz:1.2},
+0:{s:'o',k:'big',ic:'#2f7a2c',hl:2,lid:[-.25,-.25],ow:.3},
+1:{s:'cat',k:'iris',ic:'#f0a020',pup:'s',nolid:1,ow:.3,tw:.36},
+2:{s:'alm',k:'big',ic:'#7a4a20',lash:2,nolid:1,ow:.28,hl:2},
+3:{s:'o',k:'big',ic:'#3a8ae0',hl:2,h:1.15,nolid:1,ow:.3},
+4:{s:'tri',k:'iris',ic:'#ffb020',nolid:1,ow:.3},
+5:{s:'tri',k:'dot',sc:'#ffd84a',ir:.32,nolid:1,hl:0,ow:.3},
+6:{s:'tall',k:'solid',ic:'#5ad0ff',hl:2,nolid:1},
+7:{s:'wide',k:'dot',sc:'#f4f0c0',ir:.34,nolid:1,ow:.3},
+8:{s:'alm',k:'slit',ic:'#ffd040',nolid:1,glow:'#ffe890',ow:.3},
+9:{s:'o',k:'bead',hl:2,hs:1.2,nolid:1},
+10:{s:'o',k:'dot',ir:.5,nolid:1,brow:[-1.5,.6,2.2,.5,'#4a3018']},
+11:{s:'tall',k:'bead',hl:2,nolid:1},
+12:{s:'tri',k:'dot',sc:'#ffd040',ir:.4,nolid:1,ow:.3},
+13:{s:'tri',k:'fill',ic:'#fff27a',pup:'dia',pr:.3,nolid:1,glow:'#fff080',ow:.3},
+14:{s:'dome',k:'big',ic:'#a050c0',hl:2},
+15:{s:'alm',k:'glow',ic:'#fff4b0',nolid:1,glow:'#ffd0f0',ol:'#2a1638'},
+16:{s:'o',k:'facet',ic:'#ff60b8',nolid:1,lash:2,ol:'#1a0c28'},
 17:{s:'o',k:'dot',ir:.3,nolid:1,sz:1.15,hl:0},
 18:{s:'cat',k:'iris',ic:'#40c8ff',nolid:1,brow:[-1.5,.7,2.2,.3]},
 19:{s:'half',k:'dot',ir:.4,sz:1.05},
