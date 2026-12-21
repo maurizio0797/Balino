@@ -135,9 +135,9 @@ function eyeN(x,y,r,o,E){const far=o.far,ic=E.ic||o.ic||'#3a6ad0',olc=E.ol||o.ol
 function eye(x,y,r,o={}){const E=o.st===0?null:o.st?Object.assign({},ES||{},o.st):ES;return E?eyeN(x,y,r,o,E):eyeO(x,y,r,o)}
 // EST-BEGIN
 Object.assign(EST,{
-0:{s:'wide',k:'solid',ic:'#6ad040',hl:2,lid:[-.3,-.3],sz:1.05,ow:.28},
-1:{s:'cat',k:'iris',ic:'#f0a020',pup:'s',nolid:1,sz:.92,ow:.26,tw:.34},
-2:{s:'alm',k:'big',ic:'#7a4a20',lash:2,nolid:1,sz:1,ow:.24,hl:2},
+0:{s:'wide',k:'big',ic:'#3f8a2c',hl:2,lid:[-.3,-.3],sz:1.05,ow:.28},
+1:{s:'cat',k:'iris',ic:'#f0a020',pup:'s',nolid:1,sz:.84,ow:.26,tw:.34},
+2:{s:'alm',k:'big',ic:'#7a4a20',lash:2,nolid:1,sz:1.2,ow:.24,hl:2},
 3:{s:'o',k:'big',ic:'#3a8ae0',hl:2,sz:1.12,h:1.15},
 4:{s:'tri',k:'iris',ic:'#ffb020',nolid:1,sz:1,ow:.28},
 5:{s:'tri',k:'dot',sc:'#ffd84a',ir:.3,nolid:1,brow:[-1.35,1,2.6,.5],sz:1.15,hl:0},
@@ -172,7 +172,7 @@ Object.assign(EST,{
 34:{s:'o',k:'hbar',ic:'#e8d080',pr:.34,nolid:1,sz:1.05},
 35:{s:'o',k:'big',ic:'#f0a020',pup:'star',pc:'#fff8d0',hl:0,nolid:1,sz:1.1},
 36:{s:'alm',k:'big',ic:'#ff80b0',lash:3,nolid:1},
-37:{s:'alm',k:'iris',ic:'#e05a90',lash:2,nolid:1,sz:1.05,ow:.24},
+37:{s:'alm',k:'iris',ic:'#e05a90',lash:2,nolid:1,sz:1.3,ow:.24},
 38:{s:'o',k:'bead',hl:2,hs:1.1,nolid:1,sz:.9},
 39:{s:'tri',k:'dot',sc:'#ffe4d8',pc:'#b01828',ir:.42,nolid:1,brow:[-1.35,.9,2.6,.55,'#2a3a1a']},
 40:{s:'o',k:'dot',sc:'#fff4a0',ir:.26,nolid:1,sz:1.15,hl:0},
@@ -2151,11 +2151,11 @@ function foldWing(x,y,len,a,c,ct,o={}){const w=len*.24;
 // Platzhalter für noch nicht gezeichnete Arten
 function fallback(sp){gsh(48,20);S(pE(48,66,18,20),sp.c1,{d:3});eye(40,62,4,{far:1});eye(50,62,4.4,{})}
 const FIT={2:[0.8,0,0],4:[0.95,0,0],5:[0.86,-2,0],7:[1,-3,0],8:[0.979,-4.9,-3],10:[0.958,-1.0,0],13:[0.8,-1,0],16:[0.9,-2,-1],20:[0.9,3,-5],27:[0.92,0,-2],33:[0.88,-3,-4],36:[0.92,0,0],18:[1,-3,0],30:[0.892,2.2,0],34:[0.979,0,0],37:[0.925,0,0],39:[0.86,3,0],43:[0.92,0,0],45:[0.93,0,0],47:[0.985,0.8,0],51:[0.915,-3.8,0],53:[1,-1.5,0],54:[0.93,0,0],55:[0.95,0,0],56:[0.929,0,0],57:[0.833,0,0]};
-function paint(G,sp,id){g=G;R=rng(id*7919+13);ES=EST[id]||null;g.save();g.lineJoin=g.lineCap='round';const f=FIT[id];if(f){g.translate(48+f[1],88+f[2]);g.scale(f[0],f[0]);g.translate(-48,-88)}(D[id]||fallback)(sp,id);g.restore()}
+function paint(G,sp,id){g=G;R=rng(id*7919+13);ES=EST[id]||null;g.save();g.lineJoin=g.lineCap='round';const f=FIT[id];if(f){g.translate(48+f[1],88+f[2]);g.scale(f[0],f[0]);g.translate(-48,-88)}(D[id]||fallback)(sp,id);g.restore();ES=null}
 return{paint,D,FIT,EST,K:{S,L,F,pE,pC,pT,pP,pM,tr,samp,tube,soft,gsh,glow,spark,hl,eye,claw,fang,leg,paw,hleg,fleg,haunch,horn,crys,fire,leafS,feather,strands,furTex,scales,spots,nose,blush,beastHead,birdHead,dragonHead,serpHead,serpBody,batWing,tatWing,fwing,foldWing,quills,ghostP,mix,al,OL,LIT,get g(){return g},get R(){return R}}}})();
 function paintMon(g,sp,id){_AM.paint(g,sp,id)}
 const _mi={};
 const MMAT={blob:'wet',quad:'fur',snake:'scale',bird:'feather',bug:'scale',rock:'rock',biped:'wet',ghost:'ghost',fish:'scale',dragon:'scale'};
 const MMT={1:'leaf',5:'rock',6:'ice',8:'ghost'},MGLOW=[0,.12,.6,.1,.55,0,.25,.1,.3,.6,.2];
 function monMat(id){const sp=SP[id],k=sp.k;if(k=='quad'||k=='bird')return sp.t1==6?'fur':k=='bird'?'feather':'fur';if(k=='blob'||k=='biped')return MMT[sp.t1]||(sp.t1==2?'rock':sp.t1==7||sp.t1==9||sp.t1==4?'soft':'wet');if(k=='rock')return sp.t1==6?'ice':'rock';return MMAT[k]||'soft'}
-function monImg(id){if(_mi[id])return _mi[id];const sp=SP[id],c=mk(96,96,g=>paintMon(g,sp,id));return _mi[id]=FX.relight(c,{mat:monMat(id),rim:sh(TC[sp.t1],.55),rimS:.6,glow:Math.max(MGLOW[sp.t1],sp.t2>=0?MGLOW[sp.t2]*.8:0),seed:id*13})}
+function monImg(id){if(_mi[id])return _mi[id];const sp=SP[id],c=mk(96,96,g=>paintMon(g,sp,id));return _mi[id]=FX.relight(c,{mat:monMat(id),tex:.45,rim:sh(TC[sp.t1],.55),rimS:.6,glow:Math.max(MGLOW[sp.t1],sp.t2>=0?MGLOW[sp.t2]*.8:0),seed:id*13})}
