@@ -109,13 +109,14 @@ function quad(sp,o){o={...QP[o.plan||'wolf'],...o};const{c1,c2,c3}=sp,dk=sh(c1,-
  else if(o.wing=='feather')fwing(cx-6,top+3,-2.2,18,22,dk,sh(c2,-.15),7,{side:-1,fan:1.2,tilt:.1});
  hleg(hx+4,hy,lw*.92,dk,lf);fleg(fX+4.5,hy+1,lw*.85,dk,lf);
  tail(o.tail,cx+Ln*.92,cy-D*.25,sp,o);
- const bpat=()=>{if(o.under!==0)F(pC([cx-Ln*1.6,cy+D*.3,cx-Ln*.3,cy+D*.5,cx+Ln*.5,cy+D*.45,cx+Ln,cy+D*.3,cx+Ln,cy+D*1.3,cx-Ln*1.6,cy+D*1.3]),al(bl,.92));qpat(o.pat,sp,cx,cy,Ln,D)};
- S(pT(spn.J,PW,40),c1,{d:3,in:()=>{bpat();for(let i=8;i<19;i++){const p=spn.P[i];L([p[0]+1,p[1]-D*.62,p[0]+2,p[1],p[0],p[1]+D*.7],al(OL(c1),.1),.7)}if(o.fur!==0)furTex(cx-Ln,top,cx+Ln,cy+D,26,sh(c1,-.35),.28,3,.3)}});BN+=26+4*13+4;
+ const hpat=()=>qpat(o.pat,sp,cx,cy,Ln,D),bpat=()=>{if(o.under!==0)F(pC([cx-Ln*1.6,cy+D*.3,cx-Ln*.3,cy+D*.5,cx+Ln*.5,cy+D*.45,cx+Ln,cy+D*.3,cx+Ln,cy+D*1.3,cx-Ln*1.6,cy+D*1.3]),al(bl,.92));qpat(o.pat,sp,cx,cy,Ln,D)};
+ const X=Ln*.82+D*.6,tk=o.tuck??({lamb:.95,sheep:.95,ram:.95,boar:.95,kit:.75,pup:.75,drake:.8,dragon:.8}[o.plan||'wolf']||.5),bodyP=[cx+X,cy-D*.15,cx+X*.72,cy-D*.92,cx+X*.1,cy-D*.9,cx-X*.55,cy-D*1.03,cx-X*.95,cy-D*.55,cx-X*1.02,cy+D*.2,cx-X*.7,cy+D*.98,cx-X*.1,cy+D*(.62+.36*tk),cx+X*.45,cy+D*(.2+.75*tk),cx+X*.8,cy+D*(.3+.62*tk),cx+X*.98,cy+D*.4];
+ S(pC(bodyP),c1,{d:3,in:()=>{bpat();for(let i=8;i<19;i++){const p=spn.P[i];L([p[0]+1,p[1]-D*.62,p[0]+2,p[1],p[0],p[1]+D*.7],al(OL(c1),.1),.7)}if(o.fur!==0)furTex(cx-Ln,top,cx+Ln,cy+D,26,sh(c1,-.35),.28,3,.3)}});BN+=26+4*13+4;
  if(o.wool){const n=13;for(let i=0;i<n;i++){const a=i/n*TAU+.2;S(pE(cx+1+cos(a)*Ln*.84,cy-D*.12+sin(a)*D*.8,Ln*.3,D*.42),c2,{d:1.5,lw:1.6})}F(pE(cx+1,cy-D*.12,Ln*.86,D*.82),c2);
   for(let i=0;i<9;i++){const x=cx-Ln*.6+(i%5)*Ln*.3+(i>4?Ln*.15:0),y=cy-D*.4+(i>4?D*.5:0);g.save();g.strokeStyle=al(sh(c2,-.3),.55);g.lineWidth=.8;g.beginPath();g.arc(x,y,2.6,PI*.9,PI*2.1);g.stroke();g.restore()}}
  back(o.back,o.bn||6,u=>[cx-Ln*.6+u*Ln*1.45,top+.8-sin(u*3)*1.2,-1.95+u*.7],sp,o);
  hleg(hx,hy,lw*1.08,c1,lo);fleg(fX,hy+1,lw,c1,lo);
- if(!o.wool){haunch(hx+1.5,hy-1,lw*1.5,D*.82,c1,{in:bpat});S(pE(fX+.6,hy-.5,lw*1.15,D*.72,.15),c1,{d:lw*.3,e:lw*.15,lw:1.1,in:bpat})}
+ if(!o.wool){haunch(hx+1.5,hy-1,lw*1.5,D*.82,c1,{in:hpat});haunch(fX+.6,hy-.5,lw*1.15,D*.72,c1,{r:.15,in:hpat})}
  S(pT(nk.J,[D*.9,hs*.68,hs*.58]),c1,{d:2.2,in:bpat});BN+=2;
  if(o.ruff){const X=cx-Ln*.82,Y=cy-D*.25;S(pC([X-4,Y-7,'k',X-6,Y+3,X-2,Y+1,'k',X-1,Y+8,X+3,Y+2,'k',X+8,Y+6,X+7,Y-5]),o.rc||bl,{d:1,lw:1.4})}
  if(o.wing=='bat')batWing(cx+3,top+2,cx+17,top-28,[[cx+31,top-33],[cx+34,top-18],[cx+31,top-3]],sh(c1,-.1),c2,{end:[cx+14,top+6]});
