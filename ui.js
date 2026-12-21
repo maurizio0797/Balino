@@ -52,7 +52,7 @@ function dexGrid(sel0){return new Promise(res=>{const N=SP.length,C=6,p=document
  $('menu').appendChild(p);UI.push(h);hl()})}
 // Porträt im Dialog
 let TALKPAL=null;const _pt=new Map();
-function portrait(pal){if(_pt.has(pal))return _pt.get(pal);const hi=charImgHi(pal),K=hi.width/32,kid=(pal.sz||1)<.95,c=document.createElement('canvas');c.width=c.height=128;const q=c.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(hi,6.5*K,(kid?5.5:1.5)*K,19*K,19*K,0,0,128,128);_pt.set(pal,c);return c}
+function portrait(pal){if(_pt.has(pal))return _pt.get(pal);const hi=charImgHi(pal),K=hi.width/32,kid=(pal.sz||1)<.95,c=document.createElement('canvas');c.width=c.height=128;const q=c.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(hi,9*K,(kid?9.6:2.4)*K,14*K,14*K,0,0,128,128);_pt.set(pal,c);return c}
 function whoPal(who){if(!who||typeof PAL=='undefined')return null;const w=who.toLowerCase();for(const[k,n]of[['linde','linde'],['kira','kira'],['mama','mom'],['nera','nera'],['ord','ord'],['dorn','dorn'],['vael','vael'],['torwache','guard']])if(w.includes(k)&&PAL[n])return PAL[n];return TALKPAL}
 function setTxt(t,who){const d=$('dlg');d.style.display='block';$('who').style.display=who?'block':'none';$('who').textContent=who||'';$('txt').textContent=t;$('nx').style.visibility='hidden';
  const pal=mode!='battle'?whoPal(who):null,pc=$('port');if(pal){const im=portrait(pal);if(pc._p!=pal){pc._p=pal;pc.getContext('2d').clearRect(0,0,128,128);pc.getContext('2d').drawImage(im,0,0)}d.classList.add('hasp')}else d.classList.remove('hasp')}
