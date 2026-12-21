@@ -133,6 +133,32 @@ function beastHead(x,y,s,c,o={}){const sn=o.sn??.45,ol=o.ol||OL(c),el2=o.el??.9,
  if(o.fang)fang(x-s*(.5+sn*.6),y+s*.46,s*.2,s*.07,.1);if(o.fang2)fang(x-s*(.25+sn*.4),y+s*.45,s*.22,s*.08,-.1);
  if(o.whisk){g.save();g.strokeStyle=al('#ffffff',.55);g.lineWidth=.4;for(let i=0;i<3;i++){g.beginPath();g.moveTo(x-s*(.5+sn),y+s*.3);g.quadraticCurveTo(x-s*(1.1+sn),y+s*(.15+i*.12),x-s*(1.5+sn),y+s*(.05+i*.22));g.stroke()}g.restore()}}
 
+// ---------- Vierbeiner-Rig: ein Umriss für Rumpf+Hals, Beine mit Gelenken, versetzter Stand ----------
+let _tc;
+// zeichnet fn auf eine Hilfsleinwand und blendet es nach oben weich aus (y0 unsichtbar, y1 voll)
+function fadeTop(fn,y0,y1){const m=g,cv=_tc||(_tc=document.createElement('canvas'));cv.width=m.canvas.width;cv.height=m.canvas.height;const t=cv.getContext('2d');t.setTransform(m.getTransform());t.lineJoin=t.lineCap='round';g=t;try{fn()}finally{g=m}
+ t.globalCompositeOperation='destination-in';const q=t.createLinearGradient(0,y0,0,y1);q.addColorStop(0,'rgba(0,0,0,0)');q.addColorStop(1,'#000');t.fillStyle=q;t.fillRect(-30,-30,160,160);
+ g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(cv,0,0);g.restore()}
+const shr=(p,y,H,dx)=>{for(let i=0;i<p.length;i++){if(p[i]==='k')continue;p[i]+=dx*Math.pow(max(0,(p[i+1]-y)/H),1.4);i++}return p};
+function hindP(x,y,w,H,T,f,dx){const fx=x+w*.45,ay=y+H-min(f,H*.15);
+ return shr([x-T*.25,y-T*.9,x+T*.7,y-T*.6,x+T,y+T*.15,x+T*.72,y+H*.36,x+w*.7,y+H*.52,'k',x+w*1.2,y+H*.7,fx+f*.55,ay,fx-f*.55,ay,x+w*.3,y+H*.74,x-w*.25,y+H*.6,x-T*.72,y+H*.42,x-T,y+H*.16,x-T*.85,y-T*.5],y,H,dx)}
+function foreP(x,y,w,H,T,f,dx){const fx=x-w*.15,ay=y+H-min(f,H*.15);
+ return shr([x-T*.4,y-T*.9,x+T*.65,y-T*.65,x+T,y+T*.1,x+T*.8,y+H*.26,'k',x+w*1.15,y+H*.4,x+w*.5,y+H*.54,x+w*.45,y+H*.76,fx+f*.55,ay,fx-f*.55,ay,x-w*.62,y+H*.78,x-w*.7,y+H*.56,x-T*.8,y+H*.3,x-T*.95,y+T*.05,x-T*.8,y-T*.55],y,H,dx)}
+// ein Bein: hind=1 Hinterbein; dx = Fußversatz (Schrittstellung); fade = Schenkel/Schulter geht weich in den Rumpf über
+function qleg(hind,x,y,w,c,o={}){const gy=o.gy??88,H=gy-y,T=min(o.t??w*(hind?1.5:1.2),H*.48),f=o.f??w*(o.hoof?.52:.66),dx=o.dx||0,P=(hind?hindP:foreP)(x,y,w,H,T,f,dx),fx=(hind?x+w*.45:x-w*.15)+dx;
+ const dr=()=>{S(pC(P),c,{d:w*.34,e:w*.24,lw:o.lw??1.8,ol:o.ol,in:o.in});
+  if(o.mus!==0){const m=hind?[x+T*.55,y+T*.2,x+T*.35,y+H*.34,x+w*.5,y+H*.5]:[x+T*.5,y+T*.1,x+T*.4,y+H*.25,x+w*.4,y+H*.42];L(m,al(o.ol||OL(c),.28),.6)}
+  if(o.hoof)hoofF(fx-f*.1,gy,f,o.hoof);else paw(fx-f*.2,gy,f,c,o)};
+ if(o.fade)fadeTop(dr,y-T*.8,y+T*.2);else dr()}
+function quadRig(c,o){const Ln=o.len,D=o.dep,G=o.leg,lw=o.lw,cx=o.cx??54,gy=o.gy??88,cy=gy-G-D*.7,top=cy-D,X=Ln*.82+D*.6,tk=o.tuck??.5,hs=o.hs,HX=o.hx??cx-Ln-(o.nf||0)+3,HY=o.hy??cy-D*.45-(o.nu||0),nk=o.nk??1,st=o.st??1,dk=o.dk||sh(c,-.28),
+  hipX=cx+Ln*.55,hipY=cy+D*.05,shX=cx-Ln*.62,shY=cy+D*.15,lo=o.lo||{},lf=o.lf||lo,wx=cx-X*.5,wy=top-D*.04,nx=HX+hs*.8*nk,ny=HY+hs*.1,tx=HX-hs*.25*nk,ty=HY+hs*.75,chx=cx-X*1.02,chy=cy+D*.15;
+ const body=[cx+X,cy-D*.15,cx+X*.72,top+D*.08,cx+X*.1,top+D*.12,wx,wy,(wx+nx)/2+1,(wy+ny)/2-1.2,nx,ny,HX+hs*.1,HY-hs*.2,tx,ty,(tx+chx)/2+1.6,(ty+chy)/2+.4,chx,chy,cx-X*.72,cy+D*.98,cx-X*.1,cy+D*(.62+.36*tk),cx+X*.45,cy+D*(.2+.75*tk),cx+X*.8,cy+D*(.3+.62*tk),cx+X*.98,cy+D*.4];
+ return{cx,cy,top,X,D,Ln,HX,HY,hs,hipX,hipY,shX,shY,body,tail:[cx+X*.9,cy-D*.3],chest:[cx-X*.85,cy-D*.1],
+  P:u=>[cx-Ln*.6+u*Ln*1.45,top+.9-sin(u*3)*1.1,-1.95+u*.7],
+  far(){qleg(1,hipX+2.5,hipY,lw*.95,dk,{...lf,dx:st*G*.3,gy:gy-.8});qleg(0,shX+3,shY,lw*.88,dk,{...lf,dx:-st*G*.34,gy:gy-.8})},
+  torso(inn,so={}){S(pC(body),c,{d:3,...so,in:inn})},
+  under(col,a=.9){F(pC([HX-hs,HY+hs*.6,cx-Ln*1.1,cy+D*.25,cx-Ln*.3,cy+D*.5,cx+Ln*.5,cy+D*.45,cx+Ln*1.3,cy+D*.3,cx+Ln*1.3,cy+D*1.4,HX-hs*1.5,cy+D*1.4]),al(col,a))},
+  near(){qleg(1,hipX,hipY,lw*1.08,c,{...lo,fade:1,dx:-st*G*.07});qleg(0,shX,shY,lw,c,{...lo,fade:1,dx:st*G*.05})}}}
 // Vogelfuß: drei Zehen nach vorn/seitlich, eine nach hinten, mit Krallen
 function bfoot(x,y,s,c,o={}){const cc=o.cc||'#3a3040';[[1.6,.1],[-2.9,-.05],[-2.1,.8]].forEach(([dx,dy])=>{const tx=x+dx*s,ty=y+dy*s-s*.3,d=dx<0?-1:1;
  poly(g,[tx,ty-s*.32,tx+d*s*1,ty+s*.3,tx,ty+s*.25],cc);S(pT([x,y-s*.45,x+dx*s*.5,y-s*.5+dy*s*.5,tx,ty],[s*.5,s*.42,s*.32]),c,{d:.4,e:.3,lw:1.2,ol:o.ol})})}
@@ -155,30 +181,29 @@ D[0]=({c1,c2,c3})=>{gsh(48,22);
  eye(33,69,4.2,{far:1,ic:'#4a8a2a',m:0,sk:c1});eye(43,70,4.6,{ic:'#4a8a2a',m:0,sk:c1});
  S(pE(26.5,74,2.2,1.6),sh(c1,-.3),{d:.6,lw:1});L([30,77,33,78.5,36,77.6],OL(c1),.9);blush(29,75,2.6);blush(48,76,3)};
 // 1 Farnox – Farnfuchs mit Farnwedel-Rückenkamm und eingerolltem Farnschweif
-D[1]=({c1,c2,c3})=>{gsh(52,28);const dk=sh(c1,-.28),cr='#e4f6c8';
- hleg(68,62,4.6,dk,{});fleg(40,62,4,dk,{});
- const tl=[70,58,82,52,88,40,84,28,76,24,72,30,76,34];S(pT(tl,[4.5,4.5,3.6,2.8,2,1.6,1.3]),c2,{d:1.6});
- const ts=samp(tl,10);for(let i=1;i<10;i++){const s=ts[i],a=-.8+i*.5;leafS(s[0],s[1],6.5-i*.4,2.1,a-1.3,c1,{lw:1});leafS(s[0],s[1],6-i*.4,1.9,a+.25,sh(c1,.12),{lw:1})}
- S(pC([78,59,73,50.5,58,48.5,44,46.5,31,53,31,62,38,69,50,68.5,61,64.5,70,66,77,64]),c1,{d:3,in:()=>{soft(44,68,14,5,cr,.45);furTex(36,50,74,66,34,sh(c1,-.35),.35,3,.3)}});
- for(let i=0;i<6;i++)leafS(42+i*5.4,48.5-sin(i*.5)*1.4,7.5-abs(i-2.5)*.6,2.3,-1.95+i*.13,i%2?c2:sh(c2,.15),{lw:1});
- hleg(64,62,5.2,c1,{cl:1.3});fleg(40,62,4.6,c1,{cl:1.3});haunch(66,59,7,8.5,c1,{in:()=>furTex(60,52,72,66,8,sh(c1,-.35),.35)});haunch(41,60,5,7,c1,{r:.15});
- S(pT([40,60,32,50,27,42],[8,6.5,5.6]),c1,{d:2.2,in:()=>furTex(26,40,40,58,10,sh(c1,-.35),.3)});
- S(pC([30,50,'k',28,58,33,56,'k',33,63,37,57,'k',40,62,40,52]),cr,{d:1,lw:1.4});
+D[1]=({c1,c2,c3})=>{gsh(54,30);const dk=sh(c1,-.28),cr='#e4f6c8';
+ const q=quadRig(c1,{len:20,dep:10,leg:23,lw:4.8,cx:55,hs:10.5,hx:24,hy:37,dk,lo:{cl:1.5},lf:{cl:1.1}});
+ q.far();
+ const tl=[74,56,85,51,91,40,87,28,79,24,75,30,79,34];S(pT(tl,[4.8,4.6,3.8,2.9,2.1,1.6,1.3]),c2,{d:1.6});
+ const ts=samp(tl,10);for(let i=1;i<10;i++){const s=ts[i],a=-.8+i*.5;leafS(s[0],s[1],6.8-i*.4,2.2,a-1.3,c1,{lw:1});leafS(s[0],s[1],6.2-i*.4,2,a+.25,sh(c1,.12),{lw:1})}
+ q.torso(()=>{q.under(cr,.75);furTex(24,30,80,70,46,sh(c1,-.35),.33,3,.3)});
+ for(let i=0;i<7;i++){const[x,y]=q.P(i/6);leafS(x,y+.5,8-abs(i-3)*.6,2.4,-1.95+i*.12,i%2?c2:sh(c2,.15),{lw:1})}
+ q.near();
+ S(pC([28,50,'k',27,60,32,57,'k',33,65,37,58,'k',41,63,40,52]),cr,{d:1,lw:1.4});
  beastHead(24,37,10.5,c1,{sn:.55,el:1.3,ec:c1,ei:c2,ic:'#e0a818',m:1,mz:cr,cheek:.3,cc:cr,
   top:()=>{leafS(27,28,9,2.4,-2.3,c2,{lw:1});leafS(28,29,7,2,-1.7,sh(c2,.15),{lw:1})}})};
 // 2 Sylvaron – Waldhirsch, Hüter alter Wälder, Lichtblüten im Geweih
-D[2]=({c1,c2,c3})=>{glow(42,34,38,c3,.38);gsh(54,32);const dk=sh(c1,-.3),bark='#7a5a3a';
- hleg(74,58,5.4,dk,{hoof:'#4a3a2a'});fleg(38,58,4.6,dk,{hoof:'#4a3a2a'});
- const tl=[78,52,88,46,92,34];S(pT(tl,[5,4,2.5]),c2,{d:2});for(let i=0;i<5;i++){const s=samp(tl,5)[i+1];leafS(s[0],s[1],8,2.6,-.5+i*.12,i%2?c1:c2,{lw:1})}
- S(pC([28,50,42,42,60,43,76,46,85,54,82,62,74,65,62,62,50,67,38,68,29,60]),c1,{d:3.5,in:()=>{soft(48,64,18,6,'#eaffd0',.35);furTex(30,42,82,64,50,sh(c1,-.35),.3,3,.25)}});
- S(pC([44,44,58,40,74,43,82,50,76,54,66,50,54,51,44,49]),'#3f8a3e',{d:1.5,lw:1.4,in:()=>{for(let i=0;i<34;i++)el(g,44+R()*38,40+R()*12,1.3,1,al(R()>.5?'#7ad06a':'#2a6a30',.85))}});
- for(let i=0;i<6;i++){const x=50+i*5;S(pC([x-2,51,x,55+R()*5,x+2,51]),'#3f8a3e',{lw:1,d:.6,e:0})}
- [[56,42],[70,44],[62,41]].forEach(([x,y])=>{for(let i=0;i<5;i++){const a=i/5*TAU;S(pE(x+cos(a)*1.4,y+sin(a)*1.4,1.4,1,a),'#fff4c8',{d:.3,e:0,lw:.5,rim:0})}el(g,x,y,.8,.8,'#ffb03a')});
- hleg(70,60,6,c1,{hoof:'#5a4836'});fleg(40,60,5.2,c1,{hoof:'#5a4836'});haunch(72,56,8,9.5,c1,{in:()=>furTex(64,48,80,64,10,sh(c1,-.35),.35)});
- haunch(38,56,6,8,c1,{r:.2});
- S(pT([38,54,30,40,26,30],[8.5,6.5,5.5]),c1,{d:2.2});
- for(let i=0;i<8;i++){const s=samp([42,52,34,40,28,30],8)[i];leafS(s[0]+2,s[1],10,3,.7+i*.14,i%2?c2:'#3a7a3a',{lw:1})}
- S(pC([26,40,'k',24,52,30,48,'k',31,58,35,50,'k',38,56,36,42]),'#e8f8d0',{d:1,lw:1.4});
+D[2]=({c1,c2,c3})=>{glow(42,34,38,c3,.38);gsh(55,32);const dk=sh(c1,-.3),bark='#7a5a3a';
+ const q=quadRig(c1,{len:21,dep:10,leg:27,lw:4,cx:56,hs:9.5,hx:21,hy:30,nk:.82,tuck:.4,dk,lo:{hoof:'#5a4836'},lf:{hoof:'#4a3a2a'}});
+ q.far();
+ const tl=[77,51,87,46,91,34];S(pT(tl,[5,4,2.5]),c2,{d:2});for(let i=0;i<5;i++){const s=samp(tl,5)[i+1];leafS(s[0],s[1],8,2.6,-.5+i*.12,i%2?c1:c2,{lw:1})}
+ q.torso(()=>{q.under('#eaffd0',.6);furTex(16,24,82,68,56,sh(c1,-.35),.3,3,.25)});
+ S(pC([45,45.5,58,43,72,44.5,80,51,74,55,64,51,54,52,45,50]),'#3f8a3e',{d:1.5,lw:1.4,in:()=>{for(let i=0;i<34;i++)el(g,44+R()*38,41+R()*13,1.3,1,al(R()>.5?'#7ad06a':'#2a6a30',.85))}});
+ for(let i=0;i<6;i++){const x=50+i*5;S(pC([x-2,51.5,x,56+R()*5,x+2,51.5]),'#3f8a3e',{lw:1,d:.6,e:0})}
+ [[56,44],[69,46],[62,43]].forEach(([x,y])=>{for(let i=0;i<5;i++){const a=i/5*TAU;S(pE(x+cos(a)*1.4,y+sin(a)*1.4,1.4,1,a),'#fff4c8',{d:.3,e:0,lw:.5,rim:0})}el(g,x,y,.8,.8,'#ffb03a')});
+ q.near();
+ for(let i=0;i<8;i++){const s=samp([45,46,36,38,29,30],8)[i];leafS(s[0]+1,s[1],10,3,.7+i*.14,i%2?c2:'#3a7a3a',{lw:1})}
+ S(pC([24,40,'k',25,52,30,49,'k',31,60,35,52,'k',39,58,36,44]),'#e8f8d0',{d:1,lw:1.4});
  const ant=(bx,by,dir,sc,c)=>{const m=[bx,by,bx+dir*2*sc,by-7*sc,bx+dir*0*sc,by-14*sc,bx+dir*4*sc,by-21*sc];horn(m,1.8*sc,c,{rs:4});
   [[.3,-6,-4],[.55,6,-5],[.8,-5,-4]].forEach(([t,dx,dy])=>{const s=samp(m,10)[Math.round(t*10)];horn([s[0],s[1],s[0]+dx*sc*.5,s[1]+dy*sc*.6,s[0]+dx*sc,s[1]+dy*sc],1.2*sc,c,{rs:5})});return samp(m,10)};
  const a1=ant(20,22,-1,.95,bark),a2=ant(28,21,1,1.1,sh(bark,.2));
@@ -187,46 +212,48 @@ D[2]=({c1,c2,c3})=>{glow(42,34,38,c3,.38);gsh(54,32);const dk=sh(c1,-.3),bark='#
  beastHead(21,30,9.5,c1,{sn:.75,el:.6,elean:-.6,ec:c1,ei:'#e8d8a8',ic:'#f0c838',m:2,mz:'#e8f8d0',nc:'#2a2a20'});
  for(let i=0;i<7;i++)spark(12+R()*72,6+R()*44,.8+R()*1.4,'#fff8c0')};
 // 3 Glimmko – frecher Glutfuchs-Welpe, Schweifglut wie ein Lagerfeuer
-D[3]=({c1,c2,c3})=>{gsh(50,22);const dk=sh(c1,-.28),cr='#ffe8cc';
- hleg(62,74,3.8,dk,{});fleg(46,75,3.2,dk,{});
- const tl=[64,74,74,72,80,64,78,56];S(pT(tl,[3.6,4.4,4.2,3]),c1,{d:1.6,in:()=>furTex(66,54,82,72,10,sh(c1,-.35),.35)});
- S(pC([74,60,'k',77,50,82,58]),c3,{lw:1,d:0});fire(79,56,4.8,14,-.15);
- S(pC([42,72,52,66,64,67,70,74,66,81,52,81,42,79]),c1,{d:2.6,in:()=>{soft(48,80,10,4,cr,.6);furTex(44,64,68,80,20,sh(c1,-.35),.3,2.5,.3)}});
- hleg(60,75,4,c1,{cl:1});fleg(46,76,3.6,c1,{cl:1,f:2.4});haunch(62,73,5,5.5,c1);
+D[3]=({c1,c2,c3})=>{gsh(52,22);const dk=sh(c1,-.28),cr='#ffe8cc';
+ const q=quadRig(c1,{len:12,dep:7.5,leg:10,lw:3.8,cx:56,hs:12,hx:36,hy:59,tuck:.8,st:.8,dk,lo:{cl:1,pc:cr},lf:{pc:sh(cr,-.2)}});
+ q.far();
+ const tl=[67,71,76,70,81,63,79,55];S(pT(tl,[3.6,4.4,4.2,3]),c1,{d:1.6,in:()=>furTex(66,54,84,72,10,sh(c1,-.35),.35)});
+ S(pC([75,59,'k',78,49,83,57]),c3,{lw:1,d:0});fire(80,55,4.8,14,-.15);
+ q.torso(()=>{q.under(cr,.8);furTex(30,50,72,84,24,sh(c1,-.35),.3,2.5,.3)});
+ q.near();
  S(pC([40,70,'k',37,77,43,75,'k',43,81,48,74]),cr,{d:.8,lw:1.4});
  beastHead(36,59,12,c1,{sn:.28,el:1.15,ec:c1,ei:'#ffc898',ic:'#3a90c8',m:0,er:.26,mz:cr,cheek:.35,cc:cr,fang:1,earTuft:1,
   mo:[24.5,64.5,27,66,30,64.8],top:()=>{for(let i=0;i<3;i++)S(pC([31+i*3.6,49,'k',30+i*4,45,34+i*3.6,48.5]),c2,{lw:0,d:0,e:0,rim:0})}});
- for(let i=0;i<3;i++)spark(74+R()*12,40+R()*10,.8,'#ffd860')};
+ for(let i=0;i<3;i++)spark(75+R()*12,39+R()*10,.8,'#ffd860')};
 // 4 Brandur – junger Glutwolf mit knisternder Flammenmähne
-D[4]=({c1,c2,c3})=>{gsh(52,30);const dk=sh(c1,-.3),cr='#ffe0c0';
- hleg(70,60,5,dk,{cl:1.3});fleg(40,60,4.2,dk,{cl:1.3});
- const tl=[74,56,84,54,89,44,87,34];S(pT(tl,[4,4.6,3.8,2]),c2,{d:1.6});fire(87,40,6,20,-.1);
- S(pC([31,52,46,45.5,62,47,74,50,80,58,77,65,70,66,61,63.5,48,69,37,68,31,60]),c1,{d:3.2,in:()=>{soft(46,66,14,5,cr,.45);furTex(36,46,76,66,40,sh(c1,-.4),.3,3,.2);for(let i=0;i<4;i++)L([54+i*5,48,52+i*5,55,55+i*5,61],al(c2,.75),1.5)}});
- hleg(66,61,5.6,c1,{cl:1.5});fleg(40,60,5,c1,{cl:1.5});haunch(68,57,7.5,9,c1,{in:()=>furTex(60,50,76,66,10,sh(c1,-.4),.35)});haunch(41,58,5.5,7.5,c1,{r:.15});
+D[4]=({c1,c2,c3})=>{gsh(54,30);const dk=sh(c1,-.3),cr='#ffe0c0';
+ const q=quadRig(c1,{len:20,dep:10.5,leg:23,lw:5.2,cx:55,hs:10.5,hx:24,hy:38,tuck:.42,dk,lo:{cl:1.6},lf:{cl:1.2}});
+ q.far();
+ const tl=[75,55,85,54,90,44,88,34];S(pT(tl,[4.2,4.6,3.8,2]),c2,{d:1.6});fire(88,40,6,20,-.1);
+ q.torso(()=>{q.under(cr,.7);furTex(20,30,80,70,50,sh(c1,-.4),.3,3,.2);for(let i=0;i<4;i++)L([54+i*5.5,47,52+i*5.5,55,55+i*5.5,62],al(c2,.75),1.6)});
+ q.near();
  for(let i=0;i<7;i++){const a=-2.6+i*.5;fire(37+cos(a)*13,47+sin(a)*12,4.5,15,cos(a)*.35+.25,{gl:i%2})}
- S(pT([40,58,34,48,30,42],[8,7,6]),c1,{d:2.2});
  S(pC([30,44,42,40,46,52,40,62,'k',36,67,34,60,'k',30,65,28,56]),c2,{d:1.8,in:()=>furTex(28,40,46,62,14,'#ffb060',.5,3,1.4)});
  beastHead(24,38,10.5,c1,{sn:.6,el:1,ec:c1,ei:'#ffd060',ic:'#ffd030',m:2,mz:cr,cheek:.35,cc:cr,fang:1,fang2:1,pup:'s',earTuft:1,
   mo:[11,44,15.5,45.5,21,43.5]})};
 // 5 Pyrathos – Magmalöwe mit Felspanzer, Hörnern und Flammenmähne
-D[5]=({c1,c2,c3})=>{glow(46,46,38,'#ff7a2a',.3);gsh(52,38);const rk=c2,lava='#ffb02a';
+D[5]=({c1,c2,c3})=>{glow(46,46,38,'#ff7a2a',.3);gsh(54,38);const rk=c2,lava='#ffb02a';
  const crack=(p,w=1.6)=>{L(p,al('#ff5a10',.7),w+1.4);L(p,lava,w);L(p,'#fff0a0',w*.35)};
- hleg(76,56,6.4,sh(c1,-.3),{cl:2,cc:'#2a1a1a'});fleg(40,58,5.6,sh(c1,-.3),{cl:2,cc:'#2a1a1a'});
- const tl=[78,52,88,50,93,40,90,26];S(pT(tl,[4.5,4,3,2]),c1,{d:1.6});S(pC([86,36,92,24,'k',91,19,95,27,93,38]),rk,{d:1});fire(91,28,5.5,22,-.05);
- S(pC([30,48,50,40,70,42,84,50,86,60,81,67,71,65.5,54,71,38,70,30,60]),c1,{d:4,in:()=>{soft(48,68,16,6,'#ffd080',.35);furTex(34,42,82,66,40,sh(c1,-.4),.3,3,.2)}});
+ const q=quadRig(c1,{len:22,dep:14,leg:21,lw:6.6,cx:57,hs:11,hx:22,hy:36,tuck:.7,st:.8,dk:sh(c1,-.3),lo:{cl:2.3,cc:'#2a1a1a'},lf:{cl:2,cc:'#2a1a1a'}});
+ q.far();
+ const tl=[80,53,89,50,93,40,90,26];S(pT(tl,[4.8,4,3,2]),c1,{d:1.6});S(pC([86,36,92,24,'k',91,19,95,27,93,38]),rk,{d:1});fire(91,28,5.5,22,-.05);
+ q.torso(()=>{q.under('#ffd080',.55);furTex(20,30,86,74,46,sh(c1,-.4),.3,3,.2);crack([50,58,56,64,62,62,66,68])},{d:4});
+ g.save();g.translate(0,3);
  [[46,40,56,37,62,44,54,49,46,47],[60,39,71,39,77,46,67,51,62,47],[73,43,83,47,85,57,77,57,73,51]].forEach(p=>{S(pP(p),rk,{d:2,ol:'#1a0e0e'});crack([p[0]+3,p[1]+3,p[4]-1,p[5]+1,p[6],p[7]-1],.9)});
  for(let i=0;i<5;i++){const x=48+i*8,y=40-sin(i*.7)*2;S(pC([x-3,y,'k',x+1,y-9-i%2*3,x+4,y]),sh(rk,-.1),{d:1,lw:1.5,ol:'#1a0e0e'})}
- crack([50,54,56,60,62,58,66,64]);
- hleg(72,58,7,c1,{cl:2.2,cc:'#2a1a1a'});fleg(40,60,6.6,c1,{cl:2.2,cc:'#2a1a1a'});haunch(74,55,9,10.5,c1,{in:()=>crack([70,52,74,58,72,62],.9)});haunch(41,58,6.5,8.5,c1,{r:.15});
- S(pC([70,48,80,47,84,54,74,56]),rk,{d:1.5,ol:'#1a0e0e'});
- S(pC([34,79,'k',34.5,72,42.5,72,43,79]),rk,{d:1,lw:1.4,ol:'#1a0e0e'});crack([37,74,38,78],.7);
+ g.restore();
+ q.near();
+ S(pC([38,80,'k',38.5,72.5,47,72.5,47.5,80]),rk,{d:1,lw:1.4,ol:'#1a0e0e'});crack([41.5,74.5,42.5,78.5],.7);
+ S(pC([64,80,'k',64.5,73,72,73,72.5,80]),rk,{d:1,lw:1.4,ol:'#1a0e0e'});crack([67,75,68,78.5],.7);
  for(let i=0;i<11;i++){const a=-3+i*.43,r=17;fire(29+cos(a)*r*.75,41+sin(a)*r*.9,6,18,cos(a)*.45+.2,{gl:i%3?0:1})}
  const mn=[];for(let i=0;i<16;i++){const an=i/16*TAU-PI/2,r=i%2?12.5:17+((i*7)%3);mn.push(...(i%2?[]:['k']),25+cos(an)*r,40+sin(an)*r*1.05)};S(pC(mn),'#c8401e',{d:2.5,in:()=>{furTex(8,20,44,62,34,'#ffc060',.55,4,1.3);soft(25,40,10,10,'#7a1a0a',.4)}});
  horn([20,26,17,16,22,7],2.3,c3,{rs:3});horn([30,25,33,15,40,9],2.6,sh(c3,.1),{rs:3});
  beastHead(22,36,11,c1,{sn:.32,el:.4,ec:'#c8401e',ei:'#ff8a3a',ic:'#ffe040',m:2,er:.21,mz:'#ffc890',fang:1,fang2:1,pup:'s',nc:'#3a1410',
   mo:[11,42,16,44.5,22,42],pat:()=>{crack([23,27,26,31,24,34],.8)}});
  for(let i=0;i<8;i++)spark(10+R()*80,8+R()*40,.8+R()*1.2,R()>.5?'#ffd060':'#ff8a3a')};
-
 // 6 Tropfli – verspielter Wassertropfen mit Rückenflosse und Tropfenlocke
 D[6]=({c1,c2,c3})=>{gsh(47,19);const body=[57,40,'k',57,42,63,55,66,68,62,80,50,87,36,85,29,74,31,62,40,53,52,46];
  S(pE(38,85.5,5,2.6),c2,{d:1,lw:1.4});S(pE(56,85.5,5,2.6),c2,{d:1,lw:1.4});
@@ -297,15 +324,15 @@ D[9]=({c1,c2,c3})=>{gsh(50,20);const cr='#fff2dc',dk=sh(c1,-.25);
  S(pC([30,68,'k',36,63,40,69,38,76,'k',32,78,29,73]),'#b07038',{d:1.4,lw:1.5,in:()=>{for(let i=0;i<4;i++)L([31+i*2,66,32+i*2,77],al('#5a3010',.5),.5)}});S(pC([30,67,35,62,'k',40,63,40,68]),'#7a5030',{d:.8,lw:1.4});
  arm(51,66,42.5,71.5,2.7,c1,{b:.3});arm(31,68,28.5,72,2,dk,{b:-.2,fing:0})};
 // 10 Knabbrax – kräftiger Nagerkoloss mit Meißelzähnen und Kellenschweif
-D[10]=({c1,c2,c3})=>{gsh(50,36);const dk=sh(c1,-.3),cr='#f0dcc0',st=c2;
- hleg(72,62,6.5,dk,{cl:2});fleg(36,64,5.5,dk,{cl:2});
- S(pC([76,64,'k',94,56,96,64,'k',92,78,78,76]),'#6a5040',{d:2,ol:'#2a1a10',in:()=>{g.save();g.strokeStyle=al('#2a1a10',.45);g.lineWidth=.5;for(let i=0;i<8;i++){g.beginPath();g.moveTo(76+i*3,54);g.lineTo(70+i*3,80);g.stroke();g.beginPath();g.moveTo(74,56+i*3);g.lineTo(98,54+i*3);g.stroke()}g.restore()}});
- S(pC([26,58,40,44,58,40,74,44,84,56,82,70,70,74,52,74,36,72,28,66]),c1,{d:4,in:()=>{soft(46,72,16,5,cr,.4);furTex(28,40,84,74,60,sh(c1,-.4),.35,3.5,.2);
-  for(let i=0;i<5;i++)S(pC([44+i*8,42-sin(i)*1.5,48+i*8,44,46+i*7.6,56,42+i*7.4,50]),st,{lw:0,d:1,e:0,rim:0})}});
- for(let i=0;i<8;i++){const x=40+i*5.5;S(pC([x-2.5,43-sin(i*.4)*2,'k',x+2,38-sin(i*.4)*2-(i%2)*2,x+2.5,44]),c1,{d:.8,e:0,lw:1.2})}
- hleg(68,64,7,c1,{cl:2.4,f:4});fleg(36,64,6.6,c1,{cl:2.4,f:4});haunch(70,60,10,11,c1,{in:()=>furTex(60,50,80,70,14,sh(c1,-.4),.35)});haunch(37,62,6.5,8.5,c1,{r:.15});
- S(pC([30,54,'k',26,66,32,62,'k',32,70,38,62]),cr,{d:1,lw:1.4});
- // Kopf
+D[10]=({c1,c2,c3})=>{gsh(52,36);const dk=sh(c1,-.3),cr='#f0dcc0',st=c2;
+ const q=quadRig(c1,{len:22,dep:17,leg:14,lw:6.5,cx:57,hs:12,hx:34,hy:46,tuck:.95,st:.75,dk,lo:{cl:2.4,f:4.4},lf:{cl:2,f:4}});
+ q.far();
+ S(pC([78,64,'k',95,57,96,65,'k',93,79,80,77]),'#6a5040',{d:2,ol:'#2a1a10',in:()=>{g.save();g.strokeStyle=al('#2a1a10',.45);g.lineWidth=.5;for(let i=0;i<8;i++){g.beginPath();g.moveTo(76+i*3,54);g.lineTo(70+i*3,80);g.stroke();g.beginPath();g.moveTo(74,56+i*3);g.lineTo(98,54+i*3);g.stroke()}g.restore()}});
+ q.torso(()=>{q.under(cr,.6);furTex(24,36,86,78,64,sh(c1,-.4),.35,3.5,.2);
+  for(let i=0;i<5;i++)S(pC([45+i*8,44-sin(i)*1.5,49+i*8,46,47+i*7.6,59,43+i*7.4,53]),st,{lw:0,d:1,e:0,rim:0})},{d:4});
+ for(let i=0;i<8;i++){const[x,y]=q.P(i/7*.95+.02);S(pC([x-2.6,y+1,'k',x+2,y-5-(i%2)*2,x+2.6,y+1]),c1,{d:.8,e:0,lw:1.2})}
+ q.near();
+ S(pC([30,56,'k',27,68,33,64,'k',33,72,39,64]),cr,{d:1,lw:1.4});
  S(pE(32,34,4.5,4.2),dk,{d:1.2,in:()=>el(g,32,34.6,2.6,2.4,'#d08a7a')});S(pE(43,34,5,4.6),c1,{d:1.2,in:()=>el(g,43,34.8,3,2.8,'#e09a8a')});
  S(pC([12,46,16,38,26,32,40,32,48,40,46,52,36,58,24,58,14,54]),c1,{d:2.6,in:()=>{S(pC([11,47,18,44,28,48,32,56,22,58,14,54]),cr,{lw:0,d:1,e:0,rim:0});S(pC([26,34,36,32,44,36,40,40,30,38]),st,{lw:0,d:.6,e:0,rim:0});furTex(18,32,46,54,16,sh(c1,-.4),.35)}});
  S(pC([12,49,15,58,'k',18,62,22,58,22,50]),'#3a1a18',{d:0,e:0,lw:1.6,ol:OL(c1)});
@@ -313,7 +340,7 @@ D[10]=({c1,c2,c3})=>{gsh(50,36);const dk=sh(c1,-.3),cr='#f0dcc0',st=c2;
  nose(12.5,44,2,'#2a1a1a');strands([12,46,2,44,12,47,2,48,13,48,4,52],'#ffffff',.4,.6);
  eye(20,40,2.8,{far:1,ic:'#c03a20',m:2,sk:c1});eye(29,39.5,3.3,{ic:'#c03a20',m:2,sk:c1});
  S(pC([46,42,'k',52,40,48,46,'k',53,48,46,50]),cr,{d:.8,lw:1.2});
- S(pC(['k',3,84.5,8,81,20,81,'k',20,88,8,88]),'#8a623c',{d:1,lw:1.3,in:()=>{for(let i=0;i<4;i++)L([9+i*3,82,10+i*3,87.5],al('#3a2410',.5),.4);F(pC(['k',3,84.5,8,81,9,88]),'#e8c890')}});S(pE(20,84.5,1.8,3.5),'#e8c890',{d:.4,e:0,lw:1.1,ol:'#3a2410',in:()=>el(g,20,84.5,.9,1.8,0,'#a8783c')})};
+ S(pC(['k',3,84.5,8,81,18,81,'k',18,88,8,88]),'#8a623c',{d:1,lw:1.3,in:()=>{for(let i=0;i<3;i++)L([9+i*3,82,10+i*3,87.5],al('#3a2410',.5),.4);F(pC(['k',3,84.5,8,81,9,88]),'#e8c890')}});S(pE(18,84.5,1.8,3.5),'#e8c890',{d:.4,e:0,lw:1.1,ol:'#3a2410',in:()=>el(g,18,84.5,.9,1.8,0,'#a8783c')})};
 // Federflügel als geschlossene Silhouette: Schulter (x,y), Armrichtung a, Armlänge len, Federlänge fl
 function fwing(x,y,a,len,fl,c,ct,n=7,o={}){const sd=o.side??1,fan=o.fan??1.4,ol=o.ol||OL(c),Fe=[];
  for(let i=0;i<n;i++){const t=i/(n-1),r=len*(.12+.88*t),bx=x+cos(a)*r,by=y+sin(a)*r,fa=a+sd*(fan*(1-t)+(o.tilt??.25)),l=fl*(.5+.6*t*t);Fe.push([bx,by,l,fa,bx+cos(fa)*l,by+sin(fa)*l])}
@@ -439,18 +466,19 @@ D[17]=({c1,c2,c3})=>{glow(48,66,30,c1,.45);gsh(48,16);const fur=[];for(let i=0;i
  S(pC([30,70,'k',33,67,32,70,'k',35,70,32,74]),'#ffffff',{d:0,e:0,lw:.8,ol:c2});S(pC([54,72,'k',57,69,56,72,'k',59,72,56,76]),'#ffffff',{d:0,e:0,lw:.8,ol:c2});
  for(let i=0;i<5;i++)spark(26+R()*44,48+R()*34,.7+R()*.9,'#ffffff')};
 // 18 Blitzar – Blitzgepard, schneller als der Donner
-D[18]=({c1,c2,c3})=>{glow(50,52,44,c1,.22);gsh(52,32);const dk=sh(c1,-.3),nv=c2;
+D[18]=({c1,c2,c3})=>{glow(50,52,44,c1,.22);gsh(54,32);const dk=sh(c1,-.3),nv=c2,ol=OL(nv);
  const bolt=(p,w=1.2)=>{g.save();g.shadowColor=c1;g.shadowBlur=5;L(p,c1,w+.8);L(p,'#ffffff',w*.45);g.restore()};
- hleg(72,58,5.4,dk,{cl:1.4});fleg(36,58,4.6,dk,{cl:1.4,fx:1.2});
- S(pC([76,54,84,50,88,40,'k',84,36,92,34,'k',90,24,'k',96,26,94,36,'k',90,40,92,48,80,60]),c1,{d:1.6,ol:OL(nv)});
- S(pC([28,50,42,44,58,46,72,48,82,54,81,61,74,63,62,59.5,48,66,36,66,28,58]),c1,{d:3,ol:OL(nv),in:()=>{soft(46,62,14,4,'#ffffff',.5);
-  for(let i=0;i<5;i++)S(pC(['k',44+i*8,44,48+i*8,47,'k',44+i*8,51,47+i*8,55,'k',42+i*8,58,43+i*8,52,40+i*8,49]),nv,{lw:0,d:.6,e:0,rim:0})}});
- hleg(68,58,6,c1,{cl:1.6,ol:OL(nv)});fleg(38,56,5.2,c1,{cl:1.6,ol:OL(nv),fx:1.5});haunch(70,55,7.5,9,c1,{ol:OL(nv),in:()=>{S(pC(['k',66,48,70,52,'k',66,56,71,60]),nv,{lw:0,d:0,e:0,rim:0})}});haunch(39,56,5.5,7.5,c1,{r:.15,ol:OL(nv)});
- S(pT([38,54,32,46,28,40],[8,7,6]),c1,{d:2,ol:OL(nv)});
- for(let i=0;i<5;i++){const x=32+i*4.5,y=36+i*2.5;S(pC([x-2,y+3,'k',x+3+i,y-6-i%2*2,x+4,y+4]),nv,{d:.6,lw:1.2})}
- beastHead(22,36,10,c1,{sn:.5,el:1.2,elean:.4,ec:c1,ei:nv,ic:'#40c0ff',m:2,mz:'#ffffff',cheek:.4,cc:'#fff8d8',pup:'s',ol:OL(nv),fang:1,
+ const q=quadRig(c1,{len:21,dep:9,leg:26,lw:4.6,cx:55,hs:10,hx:22,hy:36,tuck:.25,st:1.35,nk:.9,dk,lo:{cl:1.6,ol},lf:{cl:1.3,ol}});
+ q.far();
+ S(pC([75,54,84,50,88,40,'k',84,36,92,34,'k',90,24,'k',96,26,94,36,'k',90,40,92,48,79,60]),c1,{d:1.6,ol});
+ q.torso(()=>{q.under('#fffbe0',.8);
+  for(let i=0;i<5;i++)S(pC(['k',45+i*7.5,46,49+i*7.5,49,'k',45+i*7.5,53,48+i*7.5,57,'k',43+i*7.5,60,44+i*7.5,54,41+i*7.5,51]),nv,{lw:0,d:.6,e:0,rim:0});
+  S(pC(['k',30,42,34,45,'k',31,49,35,52,'k',30,50]),nv,{lw:0,d:0,e:0,rim:0})},{ol});
+ q.near();
+ for(let i=0;i<5;i++){const x=32+i*4.6,y=36.5+i*2.6;S(pC([x-2,y+3,'k',x+3+i,y-6-i%2*2,x+4,y+4]),nv,{d:.6,lw:1.2})}
+ beastHead(22,36,10,c1,{sn:.5,el:1.2,elean:.4,ec:c1,ei:nv,ic:'#40c0ff',m:2,mz:'#ffffff',cheek:.4,cc:'#fff8d8',pup:'s',ol,fang:1,
   pat:()=>{S(pC(['k',22,27,26,30,'k',24,33,27,36]),nv,{lw:0,d:0,e:0,rim:0});S(pC(['k',30,30,32,34,'k',29,36]),nv,{lw:0,d:0,e:0,rim:0})}});
- bolt([90,58,86,64,92,66,86,74]);bolt([14,60,18,66,12,68,18,76],1);bolt([60,30,56,36,62,38,58,44],1)};
+ bolt([90,58,86,64,92,66,86,74]);bolt([10,60,14,66,8,68,14,76],1);bolt([60,26,56,32,62,34,58,40],1)};
 // 19 Kieselin – es sieht aus wie ein Stein, bis es blinzelt
 D[19]=({c1,c2,c3})=>{gsh(48,20);
  [[22,86,2.2],[72,86,1.8],[76,84.5,1.2]].forEach(([x,y,r])=>S(pE(x,y,r*1.3,r),sh(c1,-.1),{d:.6,e:.3,lw:1,rim:0}));
@@ -696,22 +724,22 @@ D[33]=({c1,c2,c3})=>{gsh(50,20);const sd=sh(c2,-.1);
  nose(28.5,61,1.3,c3);L([28,63,30,64.5,33,63.5],OL(c2),.8);blush(46,63,2.6);
  for(let i=0;i<8;i++)el(g,14+R()*70,60+R()*24,.5+R()*.6,.5+R()*.6,al('#ffffff',.9))};
 // 34 Firnbock – mit seinen Hörnern bricht es Eisplatten wie Zwieback
-D[34]=({c1,c2,c3})=>{gsh(52,32);const dk=sh(c1,-.2),hc=mix(c3,'#a8c8e8',.35);
- hleg(70,60,5,sh(c2,.05),{hoof:'#3a4a5a'});fleg(38,60,4.4,sh(c2,.05),{hoof:'#3a4a5a'});
- S(pC([74,50,'k',82,46,80,52,'k',86,52,78,58]),'#ffffff',{d:1,ol:OL(c2)});
- S(pC([30,50,44,44,62,44,76,48,82,58,76,66,60,66,44,66,34,62]),c1,{d:3.2,sc:c2,in:()=>{furTex(32,44,82,66,46,c2,.5,3,.4);soft(50,64,16,4,c2,.4);S(pC([48,44,62,43,74,47,70,50,58,48,48,48]),sh(c2,-.05),{lw:0,d:.6,e:0,rim:0})}});
- hleg(66,60,5.8,c1,{hoof:'#4a5a6a',ol:OL(c2)});fleg(40,60,5,c1,{hoof:'#4a5a6a',ol:OL(c2)});haunch(68,56,7.5,9,c1,{ol:al(OL(c2),.6),in:()=>furTex(60,48,76,64,8,c2,.5)});
+D[34]=({c1,c2,c3})=>{gsh(54,32);const dk=sh(c1,-.2),hc=mix(c3,'#a8c8e8',.35),ol=OL(c2);
+ const q=quadRig(c1,{len:20,dep:10.5,leg:23,lw:4.8,cx:56,hs:9,hx:28,hy:38,nk:.95,tuck:.55,st:.9,dk:sh(c2,.05),lo:{hoof:'#4a5a6a',ol},lf:{hoof:'#3a4a5a'}});
+ q.far();
+ S(pC([77,52,'k',85,48,83,54,'k',89,54,81,60]),'#ffffff',{d:1,ol});
+ q.torso(()=>{furTex(22,30,82,70,56,c2,.5,3,.4);q.under(c2,.35);S(pC([49,47,62,46,75,50,71,53,59,51,49,51]),sh(c2,-.05),{lw:0,d:.6,e:0,rim:0})},{sc:c2,ol,d:3.2});
+ q.near();
  S(pC([28,34,38,30,48,38,52,52,46,64,'k',42,72,40,62,'k',34,70,33,60,'k',26,64,25,48]),'#ffffff',{d:2,sc:c2,in:()=>furTex(26,30,52,66,30,c2,.6,4,1.3)});
- // gewaltige, nach hinten geschwungene Hörner mit Wülsten
- const hn=(sp,w,c)=>{S(pT(sp,[w,w*.92,w*.75,w*.5,.3],40),c,{d:w*.5,e:w*.35,lw:1.6,ol:OL(c2),post:()=>{const t=tube(sp,[w,w*.92,w*.75,w*.5,.3],40);g.strokeStyle=al(OL(c2),.5);g.lineWidth=.6;
+ const hn=(sp,w,c)=>{S(pT(sp,[w,w*.92,w*.75,w*.5,.3],40),c,{d:w*.5,e:w*.35,lw:1.6,ol,post:()=>{const t=tube(sp,[w,w*.92,w*.75,w*.5,.3],40);g.strokeStyle=al(ol,.5);g.lineWidth=.6;
   for(let i=1;i<34;i+=2){g.beginPath();g.moveTo(t.L[i][0],t.L[i][1]);g.quadraticCurveTo(t.s[i][0]-(t.s[i+1][1]-t.s[i][1])*1.5,t.s[i][1]+(t.s[i+1][0]-t.s[i][0])*1.5,t.R[i][0],t.R[i][1]);g.stroke()}}})};
  hn([28,30,30,18,40,8,54,6,64,14,66,26],3.6,sh(hc,-.18));
  hn([34,30,38,16,50,6,64,6,74,16,74,30],4.2,hc);
  S(pC([20,32,30,25,38,30,38,40,32,46,26,50,19,48,15,42]),c1,{d:2,sc:c2,in:()=>{furTex(18,26,38,48,12,c2,.5,2.5,.4);S(pC([15,42,19,40,24,44,22,48,17,47]),'#e8eef8',{lw:0,d:.5,e:0,rim:0})}});
- S(pC([18,46,'k',19,58,23,51,'k',25,60,28,48]),'#ffffff',{d:1,lw:1.3,ol:OL(c2),in:()=>furTex(18,46,28,58,6,c2,.5,3,1.5)});
+ S(pC([18,46,'k',19,58,23,51,'k',25,60,28,48]),'#ffffff',{d:1,lw:1.3,ol,in:()=>furTex(18,46,28,58,6,c2,.5,3,1.5)});
  S(pC([31,28,'k',37,24,36,31]),dk,{d:.6,lw:1.2});
  eye(21.5,35,2.4,{far:1,ic:'#4aa8f0',m:2,sk:c1,pup:'s'});eye(28.5,34.5,2.8,{ic:'#4aa8f0',m:2,sk:c1,pup:'s'});
- nose(15.5,42,1.3,'#3a4a5a');L([16,45,19,46,23,44.5],OL(c2),.8);
+ nose(15.5,42,1.3,'#3a4a5a');L([16,45,19,46,23,44.5],ol,.8);
  for(let i=0;i<8;i++)spark(10+R()*80,10+R()*50,.5+R()*.6,'#ffffff')};
 // 35 Lumi – ein kleines Licht, das Menschen in der Nacht nach Hause führt
 D[35]=({c1,c2,c3})=>{glow(48,66,24,c1,.65);soft(48,87,12,2.6,'#1a1028',.25);
@@ -765,14 +793,14 @@ D[38]=({c1,c2,c3})=>{gsh(50,22);
  S(pC([22,78,'k',20,76,28,72,34,74,34,80]),'#f4e8c8',{d:1,lw:1.3});nose(21,76.5,1.4,'#e05a6a');
  eye(29,73,2.6,{far:1,ic:'#4a2a1a',m:0,sk:c1});eye(36,72.5,3,{ic:'#4a2a1a',m:0,sk:c1});L([23,79,26,80,29,79.2],OL(c1),.7);blush(37,78,2.2)};
 // 39 Stachelord – gepanzerter Dornenkeiler mit Felsstacheln
-D[39]=({c1,c2,c3})=>{gsh(52,36);const dk=sh(c1,-.3),st=sh(c2,.25);
- hleg(72,66,6,dk,{hoof:'#3a2a20'});fleg(36,68,5.4,dk,{hoof:'#3a2a20'});
- quills(56,62,28,22,PI*1.02,PI*2.12,14,22,st,{lv:.35,w:3.4,lw:1.5,sweep:.45});
- quills(56,62,24,18,PI*1.1,PI*2.05,11,15,sh(st,.15),{lv:.3,w:3,lw:1.4,sweep:.4});
- S(pC([22,60,32,48,52,44,72,46,84,56,84,70,72,76,50,76,32,74,24,68]),c1,{d:4,in:()=>{furTex(26,46,84,76,50,sh(c1,-.35),.4,3,.4);soft(50,74,16,4,'#e8f0c0',.3)}});
- [[50,44],[64,46],[40,48],[74,50]].forEach(([x,y])=>{for(let i=0;i<5;i++){const a=i/5*TAU;S(pE(x+cos(a)*1.6,y+sin(a)*1.6,1.6,1.1,a),c3,{d:.3,e:0,lw:.5,rim:0})}el(g,x,y,.9,.9,'#ffe27a');leafS(x+2,y+1,4,1.4,.4,'#3a7a3a',{lw:.6})});
- hleg(68,68,6.6,c1,{hoof:'#4a3a2a'});fleg(36,68,6.2,c1,{hoof:'#4a3a2a'});haunch(70,64,9,10,c1,{in:()=>furTex(62,56,80,72,10,sh(c1,-.35),.4)});
- // Kopf
+D[39]=({c1,c2,c3})=>{gsh(54,36);const dk=sh(c1,-.3),st=sh(c2,.25);
+ const q=quadRig(c1,{len:22,dep:15.5,leg:15,lw:6.2,cx:57,hs:12,hx:27,hy:56,tuck:.95,st:.75,dk,lo:{hoof:'#4a3a2a'},lf:{hoof:'#3a2a20'}});
+ q.far();
+ quills(57,63,28,22,PI*1.02,PI*2.12,14,22,st,{lv:.35,w:3.4,lw:1.5,sweep:.45});
+ quills(57,63,24,18,PI*1.1,PI*2.05,11,15,sh(st,.15),{lv:.3,w:3,lw:1.4,sweep:.4});
+ q.torso(()=>{furTex(20,44,86,80,56,sh(c1,-.35),.4,3,.4);q.under('#e8f0c0',.4)},{d:4});
+ [[50,47],[64,48.5],[40,51],[74,52]].forEach(([x,y])=>{for(let i=0;i<5;i++){const a=i/5*TAU;S(pE(x+cos(a)*1.6,y+sin(a)*1.6,1.6,1.1,a),c3,{d:.3,e:0,lw:.5,rim:0})}el(g,x,y,.9,.9,'#ffe27a');leafS(x+2,y+1,4,1.4,.4,'#3a7a3a',{lw:.6})});
+ q.near();
  S(pC([8,58,12,48,24,42,36,46,40,58,34,68,20,70,10,66]),c1,{d:2.6,in:()=>{furTex(12,44,38,66,14,sh(c1,-.35),.4);S(pC([6,60,10,56,18,58,20,66,10,67]),'#d8c8a8',{lw:0,d:.8,e:0,rim:0})}});
  S(pE(9,61.5,3.6,4),'#c8a888',{d:1.2,lw:1.4,in:()=>{el(g,8,60.5,.8,1.1,'#3a2018');el(g,10.5,61,.8,1.1,'#3a2018')}});
  horn([18,66,12,62,8,54],2.2,'#f4ecd8',{rs:3});horn([24,66,20,58,20,50],2.4,'#fff8e8',{rs:3});
@@ -969,24 +997,25 @@ serpBody(sp,w,c1,mix(c1,'#ffffff',.5),{sc:0,ss:4,pat:t=>{g.save();g.shadowColor=
  bolt([12,30,16,36,10,38,16,46]);bolt([70,86,76,82,80,88],1);bolt([84,20,80,26,86,28,82,34],1)};
 
 // 54 Dämmerfux – erscheint, wenn die Sonne untergeht
-D[54]=({c1,c2,c3})=>{gsh(50,24);const dk=sh(c1,-.3),dusk='#f08a5a';
- hleg(62,72,4,dk,{});fleg(44,73,3.4,dk,{});
- const tl=[62,72,74,70,84,60,84,46,78,40];S(pT(tl,[4,7,8,6.5,2]),c1,{d:2.4,sc:c2,in:()=>{const q=g.createLinearGradient(66,72,80,40);q.addColorStop(0,al(c1,0));q.addColorStop(.5,al('#c86aa0',.6));q.addColorStop(1,al(dusk,.95));g.fillStyle=q;g.fillRect(56,34,40,42);furTex(66,40,90,72,20,c2,.5,3,-1.2)}});
- spark(78,40,3,c3);
- S(pC([40,70,52,64,64,65,70,72,66,80,52,80,42,78]),c1,{d:2.6,sc:c2,in:()=>{soft(48,79,10,4,'#d8c8f0',.5);furTex(44,64,68,80,18,c2,.5,2.5,.3)}});
- hleg(58,74,4.2,c1,{cl:1});fleg(44,74,3.8,c1,{cl:1,f:2.4});haunch(60,71,5.4,6,c1);
- S(pC([40,68,'k',37,76,43,74,'k',43,80,48,72]),'#d8c8f0',{d:.8,lw:1.4});
- beastHead(34,56,12,c1,{sn:.4,el:1.35,ec:c1,ei:dusk,ic:c3,m:3,er:.25,mz:'#d8c8f0',cheek:.4,cc:'#d8c8f0',pup:'s',earTuft:1,
+D[54]=({c1,c2,c3})=>{gsh(52,24);const dk=sh(c1,-.3),dusk='#f08a5a',cr='#d8c8f0';
+ const q=quadRig(c1,{len:12,dep:7.5,leg:12,lw:3.8,cx:55,hs:12,hx:34,hy:56,tuck:.7,st:.85,dk,lo:{cl:1,pc:cr},lf:{pc:sh(cr,-.25)}});
+ q.far();
+ const tl=[64,70,76,68,86,58,86,44,80,38];S(pT(tl,[4,7,8,6.5,2]),c1,{d:2.4,sc:c2,in:()=>{const qg=g.createLinearGradient(68,72,82,38);qg.addColorStop(0,al(c1,0));qg.addColorStop(.5,al('#c86aa0',.6));qg.addColorStop(1,al(dusk,.95));g.fillStyle=qg;g.fillRect(56,30,40,46);furTex(66,38,94,72,20,c2,.5,3,-1.2)}});
+ spark(80,38,3,c3);
+ q.torso(()=>{q.under(cr,.7);furTex(28,46,72,84,22,c2,.5,2.5,.3)},{sc:c2});
+ q.near();
+ S(pC([39,67,'k',36,75,42,73,'k',42,79,47,71]),cr,{d:.8,lw:1.4});
+ beastHead(34,56,12,c1,{sn:.4,el:1.35,ec:c1,ei:dusk,ic:c3,m:3,er:.25,mz:cr,cheek:.4,cc:cr,pup:'s',earTuft:1,
   eg:c3,pat:()=>{S(pC([34,46,'k',37,50,34,52]),c2,{lw:0,d:0,e:0,rim:0})}});
  for(let i=0;i<4;i++)spark(20+R()*60,30+R()*20,.6+R()*.6,'#fff0c0')};
 // 55 Finstervulp – Fell kalt wie Sternenlicht, drei Schweife
-D[55]=({c1,c2,c3})=>{glow(52,44,44,c3,.25);gsh(52,30);const dk=sh(c1,-.3),ic=c2;
- const tail=(sp,w)=>S(pT(sp,w),c1,{d:2.2,in:()=>{const q=g.createLinearGradient(sp[0],sp[1],sp[sp.length-2],sp[sp.length-1]);q.addColorStop(0,al(c1,0));q.addColorStop(1,al(ic,.95));g.fillStyle=q;g.fillRect(0,0,96,96);furTex(60,10,96,70,14,'#ffffff',.4,3,-1.2);for(let i=0;i<5;i++)el(g,60+R()*34,14+R()*50,.6,.6,'#ffffff')}});
- tail([72,56,84,50,90,36,86,22],[4,6.5,6,1.5]);tail([72,58,86,58,94,48,94,36],[4,6,5.5,1.5]);tail([72,60,82,66,92,66,95,58],[4,5.5,5,1.4]);
- hleg(72,58,5,dk,{cl:1.4});fleg(38,58,4.2,dk,{cl:1.4});
- S(pC([30,50,44,44,60,44,74,48,81,56,79,63,71,64,60,60.5,48,67,36,66,30,58]),c1,{d:3.2,in:()=>{soft(46,64,14,4,ic,.5);furTex(34,44,78,64,40,'#000000',.3,3,.2);for(let i=0;i<10;i++)el(g,36+R()*40,46+R()*16,.5,.5,'#ffffff');[[52,50],[62,52],[58,48],[66,50]].reduce((a,b)=>{L([a[0],a[1],b[0],b[1]],al(c3,.5),.4);return b})}});
- hleg(68,60,5.6,c1,{cl:1.6});fleg(40,58,5,c1,{cl:1.6});haunch(70,56,7.5,9,c1,{in:()=>furTex(62,48,78,64,8,'#000000',.3)});
- // Eismähne
+D[55]=({c1,c2,c3})=>{glow(52,44,44,c3,.25);gsh(54,30);const dk=sh(c1,-.3),ic=c2;
+ const tail=(sp,w)=>S(pT(sp,w),c1,{d:2.2,in:()=>{const qg=g.createLinearGradient(sp[0],sp[1],sp[sp.length-2],sp[sp.length-1]);qg.addColorStop(0,al(c1,0));qg.addColorStop(1,al(ic,.95));g.fillStyle=qg;g.fillRect(0,0,96,96);furTex(60,10,96,70,14,'#ffffff',.4,3,-1.2);for(let i=0;i<5;i++)el(g,60+R()*34,14+R()*50,.6,.6,'#ffffff')}});
+ const q=quadRig(c1,{len:20,dep:10.5,leg:23,lw:5,cx:55,hs:10.5,hx:24,hy:38,tuck:.42,dk,lo:{cl:1.6},lf:{cl:1.2}});
+ tail([73,55,84,50,90,36,86,22],[4,6.5,6,1.5]);tail([73,57,86,58,94,48,94,36],[4,6,5.5,1.5]);tail([73,59,82,66,92,66,95,58],[4,5.5,5,1.4]);
+ q.far();
+ q.torso(()=>{q.under(ic,.5);furTex(20,30,80,70,46,'#000000',.3,3,.2);for(let i=0;i<10;i++)el(g,38+R()*38,49+R()*14,.5,.5,'#ffffff');[[52,52],[62,54],[58,50],[66,52]].reduce((a,b)=>{L([a[0],a[1],b[0],b[1]],al(c3,.5),.4);return b})},{d:3.2});
+ q.near();
  S(pC([28,36,40,32,50,40,52,52,46,62,'k',42,70,40,60,'k',34,68,34,58,'k',26,62,26,48]),ic,{d:2,in:()=>furTex(26,32,52,66,24,'#ffffff',.6,4,1.3)});
  for(let i=0;i<4;i++)crys(30+i*5,38-i,6+i,1.4,-.5+i*.3,mix(ic,'#ffffff',.3));
  beastHead(24,38,10.5,c1,{sn:.62,el:1.3,elean:.3,ec:c1,ei:ic,ic:c3,m:2,mz:mix(ic,'#ffffff',.3),cheek:.4,cc:ic,pup:'s',earTuft:1,
@@ -1099,9 +1128,9 @@ function foldWing(x,y,len,a,c,ct,o={}){const w=len*.24;
  S(pC(tr([-w*.3,0,len*.15,-w,len*.5,-w*.75,len*.62,0,len*.45,w*.8,len*.1,w*.9],x,y,a)),c,{d:w*.3,e:w*.2,lw:1.4,ol:o.ol,in:()=>{for(let r=0;r<3;r++)for(let k=0;k<4;k++){const p=tr([len*(.12+r*.14),-w*.6+k*w*.42],x,y,a);g.save();g.strokeStyle=al(OL(c),.4);g.lineWidth=.55;g.beginPath();g.arc(p[0],p[1],w*.28,a+.3,a+2.6);g.stroke();g.restore()}}})}
 // Platzhalter für noch nicht gezeichnete Arten
 function fallback(sp){gsh(48,20);S(pE(48,66,18,20),sp.c1,{d:3});eye(40,62,4,{far:1});eye(50,62,4.4,{})}
-const FIT={2:[0.841,0,0],4:[0.969,-5.8,0],5:[0.875,-5.6,0],7:[1,-3,0],8:[0.979,-4.9,-3],10:[0.958,-1.0,0],13:[0.91,-2.7,0],18:[1,-3,0],30:[0.892,2.2,0],34:[0.979,0,0],37:[0.925,0,0],39:[0.91,-5.4,0],43:[0.956,0,0],45:[1,0.5,0],47:[0.985,0.8,0],51:[0.915,-3.8,0],53:[1,-1.5,0],55:[0.979,-5.4,0],56:[0.929,0,0],57:[0.833,0,0]};
+const FIT={1:[0.93,-5,0],2:[0.841,0,0],4:[0.969,-5.8,0],5:[0.875,-5.6,0],7:[1,-3,0],8:[0.979,-4.9,-3],10:[0.958,-1.0,0],13:[0.91,-2.7,0],18:[1,-3,0],30:[0.892,2.2,0],34:[0.979,0,0],37:[0.925,0,0],39:[0.91,-5.4,0],43:[0.956,0,0],45:[1,0.5,0],47:[0.985,0.8,0],51:[0.915,-3.8,0],53:[1,-1.5,0],55:[0.979,-5.4,0],56:[0.929,0,0],57:[0.833,0,0]};
 function paint(G,sp,id){g=G;R=rng(id*7919+13);g.save();g.lineJoin=g.lineCap='round';const f=FIT[id];if(f){g.translate(48+f[1],88+f[2]);g.scale(f[0],f[0]);g.translate(-48,-88)}(D[id]||fallback)(sp,id);g.restore()}
-return{paint,D,FIT,K:{S,L,F,pE,pC,pT,pP,pM,tr,samp,tube,soft,gsh,glow,spark,hl,eye,claw,fang,leg,paw,hleg,fleg,haunch,bfoot,arm,horn,crys,fire,leafS,feather,strands,furTex,scales,spots,nose,blush,beastHead,birdHead,dragonHead,serpHead,serpBody,batWing,fwing,foldWing,quills,ghostP,mix,al,OL,LIT,get g(){return g},get R(){return R}}}})();
+return{paint,D,FIT,K:{S,L,F,pE,pC,pT,pP,pM,tr,samp,tube,soft,gsh,glow,spark,hl,eye,claw,fang,leg,paw,hleg,fleg,haunch,bfoot,arm,qleg,quadRig,fadeTop,horn,crys,fire,leafS,feather,strands,furTex,scales,spots,nose,blush,beastHead,birdHead,dragonHead,serpHead,serpBody,batWing,fwing,foldWing,quills,ghostP,mix,al,OL,LIT,get g(){return g},get R(){return R}}}})();
 function paintMon(g,sp,id){_AM.paint(g,sp,id)}
 const _mi={};
 const MMAT={blob:'wet',quad:'fur',snake:'scale',bird:'feather',bug:'scale',rock:'rock',biped:'wet',ghost:'ghost',fish:'scale',dragon:'scale'};

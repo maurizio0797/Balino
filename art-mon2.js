@@ -1,7 +1,7 @@
 'use strict';
 // ===== Animo-Baukasten: 77 weitere Arten (58–134) aus handgebauten Körperformen und Merkmalen =====
 (()=>{
-const K=_AM.K,{S,L,F,pE,pC,pT,pP,tr,samp,tube,soft,gsh,glow,spark,hl,eye,claw,fang,paw,hleg,fleg,haunch,bfoot,arm:armL,horn,crys,fire,leafS,feather,furTex,scales,blush,beastHead,birdHead,dragonHead,serpHead,serpBody,batWing,fwing,foldWing,quills,ghostP,mix,al,OL}=K;
+const K=_AM.K,{S,L,F,pE,pC,pT,pP,tr,samp,tube,soft,gsh,glow,spark,hl,eye,claw,fang,paw,hleg,fleg,haunch,bfoot,arm:armL,qleg,quadRig,horn,crys,fire,leafS,feather,furTex,scales,blush,beastHead,birdHead,dragonHead,serpHead,serpBody,batWing,fwing,foldWing,quills,ghostP,mix,al,OL}=K;
 const{sin,cos,PI,abs,atan2}=Math,TAU=PI*2;let g,R;
 const mir=(x,fn)=>{g.save();g.translate(2*x,0);g.scale(-1,1);fn();g.restore()};
 const cream=c=>mix(c,'#fff8e4',.62);
@@ -101,23 +101,20 @@ function qpat(t,sp,cx,cy,Ln,D){const{c1,c2}=sp,top=cy-D;if(!t)return;
  else if(t=='saddle')F(pC([cx-Ln*.75,top-4,cx+Ln*.9,top-4,cx+Ln,top+D*.5,cx+Ln*.2,top+D*.8,cx-Ln*.55,top+D*.55]),c2);
  else if(t=='bands')for(let i=0;i<6;i++){const x=cx-Ln*.95+i*Ln*.4;F(pC([x-2.2,top-9,x+2.2,top-9,x+2.8,cy+D,x-1.6,cy+D]),c2)}
  else pat(t,sp,cx-Ln,top,cx+Ln,cy+D*.5)}
-function quad(sp,o){o={...QP[o.plan||'wolf'],...o};const{c1,c2,c3}=sp,dk=sh(c1,-.28),bl=o.belly||cream(c1),Ln=o.len,D=o.dep,G=o.leg,lw=o.lw,cx=o.cx||54,cy=88-G-D*.7,fX=cx-Ln*.6,hx=cx+Ln*.58,hy=cy+D*.1,hs=o.hs,HX0=cx-Ln-o.nf+3,HY0=cy-D*.45-o.nu,hf=o.hoof,pc=o.sock,lo={cl:hf?0:1.2,hoof:hf,pc},lf={hoof:hf&&sh(hf,-.25),pc:pc&&sh(pc,-.2)},top=cy-D,drg=o.head=='dragon';
- const spn=ch(cx+Ln*.82,cy-D*.02,PI+.13,arc(20,Ln*1.64/20,-.013)),PW=[.68,.9,.96,.98,1,.93,.74].map(v=>v*D);
- const nx0=cx-Ln*.72,ny0=cy-D*.2,na=atan2(HY0+hs*.45-ny0,HX0+hs*.3-nx0),nln=Math.hypot(HY0+hs*.45-ny0,HX0+hs*.3-nx0),nk=ch(nx0,ny0,na-.2,arc(7,nln/7,.4/7)),ne=nk.P[7],HX=ne[0]-hs*.3,HY=ne[1]-hs*.45;
- if(o.aura)glow(cx-4,cy-6,Ln*2,c3,.32);gsh(cx-2,Ln+10);
+function quad(sp,o){o={...QP[o.plan||'wolf'],...o};const{c1,c2,c3}=sp,dk=sh(c1,-.28),bl=o.belly||cream(c1),Ln=o.len,D=o.dep,hs=o.hs,hf=o.hoof,pc=o.sock,drg=o.head=='dragon';
+ const tk=o.tuck??({lamb:.95,sheep:.95,ram:.95,boar:.95,kit:.75,pup:.75,drake:.8,dragon:.8}[o.plan||'wolf']||.5),bigc=o.plan=='big'||o.plan=='alpha'||o.plan=='dragon';
+ const q=quadRig(c1,{...o,tuck:tk,cx:o.cx||54,dk,st:o.st??(o.wool?.55:1),nk:o.nk??(hf&&!o.wool?.8:1),lo:{cl:hf?0:bigc?1.6:1.2,hoof:hf,pc},lf:{cl:hf?0:1,hoof:hf&&sh(hf,-.25),pc:pc&&sh(pc,-.2)}}),{cx,cy,top,HX,HY}=q;
+ if(o.aura)glow(cx-4,cy-6,Ln*2,c3,.32);gsh(cx-2,Ln+11);
  if(o.wing=='bat')batWing(cx-4,top+3,cx-9,top-21,[[cx-25,top-31],[cx-33,top-20],[cx-31,top-7]],dk,sh(c2,-.25),{end:[cx-14,top+2],sc:1});
  else if(o.wing=='feather')fwing(cx-6,top+3,-2.2,18,22,dk,sh(c2,-.15),7,{side:-1,fan:1.2,tilt:.1});
- hleg(hx+4,hy,lw*.92,dk,lf);fleg(fX+4.5,hy+1,lw*.85,dk,lf);
- tail(o.tail,cx+Ln*.92,cy-D*.25,sp,o);
- const hpat=()=>qpat(o.pat,sp,cx,cy,Ln,D),bpat=()=>{if(o.under!==0)F(pC([cx-Ln*1.6,cy+D*.3,cx-Ln*.3,cy+D*.5,cx+Ln*.5,cy+D*.45,cx+Ln,cy+D*.3,cx+Ln,cy+D*1.3,cx-Ln*1.6,cy+D*1.3]),al(bl,.92));qpat(o.pat,sp,cx,cy,Ln,D)};
- const X=Ln*.82+D*.6,tk=o.tuck??({lamb:.95,sheep:.95,ram:.95,boar:.95,kit:.75,pup:.75,drake:.8,dragon:.8}[o.plan||'wolf']||.5),bodyP=[cx+X,cy-D*.15,cx+X*.72,cy-D*.92,cx+X*.1,cy-D*.9,cx-X*.55,cy-D*1.03,cx-X*.95,cy-D*.55,cx-X*1.02,cy+D*.2,cx-X*.7,cy+D*.98,cx-X*.1,cy+D*(.62+.36*tk),cx+X*.45,cy+D*(.2+.75*tk),cx+X*.8,cy+D*(.3+.62*tk),cx+X*.98,cy+D*.4];
- S(pC(bodyP),c1,{d:3,in:()=>{bpat();for(let i=8;i<19;i++){const p=spn.P[i];L([p[0]+1,p[1]-D*.62,p[0]+2,p[1],p[0],p[1]+D*.7],al(OL(c1),.1),.7)}if(o.fur!==0)furTex(cx-Ln,top,cx+Ln,cy+D,26,sh(c1,-.35),.28,3,.3)}});BN+=26+4*13+4;
- if(o.wool){hleg(hx,hy,lw*1.08,c1,lo);fleg(fX,hy+1,lw,c1,lo);const n=13;for(let i=0;i<n;i++){const a=i/n*TAU+.2;S(pE(cx+1+cos(a)*Ln*.84,cy-D*.12+sin(a)*D*.8,Ln*.3,D*.42),c2,{d:1.5,lw:1.6})}F(pE(cx+1,cy-D*.12,Ln*.86,D*.82),c2);
+ q.far();tail(o.tail,q.tail[0],q.tail[1],sp,o);
+ const bpat=()=>{if(o.under!==0)F(pC([HX-hs,HY+hs*.6,cx-Ln*1.1,cy+D*.25,cx-Ln*.3,cy+D*.5,cx+Ln*.5,cy+D*.45,cx+Ln*1.3,cy+D*.3,cx+Ln*1.3,cy+D*1.4,HX-hs*1.5,cy+D*1.4]),al(bl,.92));qpat(o.pat,sp,cx,cy,Ln,D);if(o.fur!==0)furTex(cx-Ln*1.4,top-6,cx+Ln*1.3,cy+D,30,sh(c1,-.35),.28,3,.3)};
+ q.torso(bpat);BN+=26+4*13+6;
+ if(o.wool){const n=13;q.near();for(let i=0;i<n;i++){const a=i/n*TAU+.2;S(pE(cx+1+cos(a)*Ln*.84,cy-D*.12+sin(a)*D*.8,Ln*.3,D*.42),c2,{d:1.5,lw:1.6})}F(pE(cx+1,cy-D*.12,Ln*.86,D*.82),c2);
   for(let i=0;i<9;i++){const x=cx-Ln*.6+(i%5)*Ln*.3+(i>4?Ln*.15:0),y=cy-D*.4+(i>4?D*.5:0);g.save();g.strokeStyle=al(sh(c2,-.3),.55);g.lineWidth=.8;g.beginPath();g.arc(x,y,2.6,PI*.9,PI*2.1);g.stroke();g.restore()}}
- back(o.back,o.bn||6,u=>[cx-Ln*.6+u*Ln*1.45,top+.8-sin(u*3)*1.2,-1.95+u*.7],sp,o);
- if(!o.wool){hleg(hx,hy,lw*1.08,c1,lo);fleg(fX,hy+1,lw,c1,lo);haunch(hx+1.5,hy-1,lw*1.5,D*.82,c1,{in:hpat});haunch(fX+.6,hy-.5,lw*1.15,D*.72,c1,{r:.15,in:hpat})}
- S(pT(nk.J,[D*.9,hs*.68,hs*.58]),c1,{d:2.2,in:bpat});BN+=2;
- if(o.ruff){const X=cx-Ln*.82,Y=cy-D*.25;S(pC([X-4,Y-7,'k',X-6,Y+3,X-2,Y+1,'k',X-1,Y+8,X+3,Y+2,'k',X+8,Y+6,X+7,Y-5]),o.rc||bl,{d:1,lw:1.4})}
+ back(o.back,o.bn||6,q.P,sp,o);
+ if(!o.wool)q.near();
+ if(o.ruff){const X=q.chest[0]+1,Y=q.chest[1]-1;S(pC([X-4,Y-7,'k',X-6,Y+3,X-2,Y+1,'k',X-1,Y+8,X+3,Y+2,'k',X+8,Y+6,X+7,Y-5]),o.rc||bl,{d:1,lw:1.4})}
  if(o.wing=='bat')batWing(cx+1,top+3,cx+8,top-24,[[cx+31,top-31],[cx+36,top-14],[cx+29,top+1]],sh(c1,-.1),c2,{end:[cx+13,top+6],sc:1});
  else if(o.wing=='feather')fwing(cx+2,top+3,-1,22,26,c1,c2,8,{side:1,fan:1.5,tilt:.1});
  const mane=()=>{if(o.mane=='flame')for(let i=0;i<5;i++){const a=-2+i*.75;fire(HX+hs*.35+cos(a)*hs*.9,HY+sin(a)*hs*.9+3,hs*.3,hs*.85,cos(a)*.5,{gl:0})}else if(o.mane)quills(HX+hs*.3,HY,hs*.85,hs*.9,-2.3,1.7,9,hs*.75,c2,{w:2.8,sweep:0})};
@@ -368,7 +365,7 @@ const hf='#5a4638';
  ['quad',{zx:1,z:1.18,dx:-2,plan:'cat',sn:.28,el:1.1,tail:'flame',tl:.7,back:'flame',bn:4,fang:1,cheek:.3,pat:'tiger',hp:'tiger',sock:'#b83a1a'}],
  ['quad',{zx:1,z:1.12,dx:-6,plan:'big',sn:.36,el:1.1,tail:'flame',tl:.78,back:'flame',bn:6,mane:'flame',fang:1,fang2:1,m:2,aura:1,pat:'tiger',hp:'tiger',fx:'ember',ic:'#ffb020',under:0}],
  ['blob',{z:.72,sh:'squat',tail:'fin',feet:0,ears:'fin',ew:21,es:7,ty:69,belly:'#ffe8f0'}],
- ['biped',{zx:1,z:1.22,shape:'pear',tw:11,th:16,lh:3,hr:12,ears:'fin',es:8,tail:'fin',tlw:4.5,mz:1,pat:'spots',m:0,fc:'#ff8ab8'}],
+ ['biped',{zx:1,z:1.16,dx:-6,shape:'pear',tw:11,th:16,lh:3,hr:12,ears:'fin',es:8,tail:'fin',tlw:4.5,mz:1,pat:'spots',m:0,fc:'#ff8ab8'}],
  ['biped',{zx:1,z:1.08,dx:-5,shape:'pear',tw:15,th:23,lh:3,hr:11.5,ears:'fin',es:11,tail:'fin',tlw:5.5,tl:1,back:'plate',bn:5,m:1,mo:'open',fx:'bubble',mz:1,pat:'spots',arms:'up',fc:'#ff7aa8'}],
  ['insect',{zx:1,z:1.2,fly:1,wing:1,stripe:1,fuzz:1,segs:5,al:19,ar:9.5,sting:1,st:'#3a3448',tx:42}],
  ['insect',{zx:1,z:1.15,dome:1,horn:1,pat:'bolt',al:25,ar:11,tx:40}],
@@ -378,7 +375,7 @@ const hf='#5a4638';
  ['rock',{z:1.02,lv:2,top:'crys',moss:1}],
  ['quad',{zx:1,z:1.25,plan:'kit',sn:.2,el:.75,earTuft:1,tail:'bush',tl:.55,cheek:.35,m:0,ic:'#3ab0e0',pat:'spots',er:.26}],
  ['quad',{zx:1,z:1.18,dx:-2,plan:'cat',sn:.28,el:1.25,earTuft:1,tail:'bush',tl:.5,cheek:.55,back:'crys',bn:3,fang:1,ic:'#3ab0e0',pat:'rosette',sock:'#9accf0'}],
- ['quad',{zx:1,z:1.06,dx:-7,plan:'big',sn:.34,el:1.3,earTuft:1,cheek:.7,back:'crys',bn:6,bs:1.2,horn:'crys',fang:1,fang2:1,tail:'crys',m:2,fx:'snow',ic:'#3ab0e0',aura:1,pat:'rosette',hp:'mask',ruff:1}],
+ ['quad',{zx:1,z:.99,dx:-10,plan:'big',sn:.34,el:1.3,earTuft:1,cheek:.7,back:'crys',bn:6,bs:1.2,horn:'crys',fang:1,fang2:1,tail:'crys',m:2,fx:'snow',ic:'#3ab0e0',aura:1,pat:'rosette',hp:'mask',ruff:1}],
  ['bird',{zx:1,z:1.22,rx:11,ry:10.5,ll:6,nl:2.5,hs:10.5,bl:.3,tl:7,tn:3,m:0,er:.26,pat:'speck'}],
  ['bird',{zx:1,z:1.1,rx:12,ry:10,ll:10,nl:6,hs:8.8,sp:1,tl:12,crest:'feather',pat:'speck'}],
  ['bird',{zx:1,z:1.05,rx:13.5,ry:11,ll:12,nl:9,hs:8.8,sp:2,tl:16,tn:5,crest:'plume',tail:'plume',m:2,fx:'wind',aura:1,mask:1,pat:'bars',bx:44,collar:1}],
@@ -393,10 +390,10 @@ const hf='#5a4638';
  ['blob',{z:1.05,sh:'bell',feet:0,arms:1,top:'spikes',ts:10,mo:'jag',m:2,pat:'spots',fx:'bubble',aura:1,ic:'#c8f040',slime:2}],
  ['biped',{zx:1,z:1.3,shape:'pear',tw:10.5,th:16,lh:3,head:'dragon',hr:13.5,hov:.35,hf:0,tail:'thin',tlw:4.5,back:'spike',bn:3,m:0,horn:'nub',pat:'scale'}],
  ['quad',{zx:1,z:1.04,dx:-9,plan:'drake',head:'dragon',tail:'spike',tlw:4.5,back:'spike',bn:5,wing:'bat',fur:0,pat:'scale',m:1}],
- ['quad',{zx:1,z:1.04,dx:-5,plan:'dragon',head:'dragon',tl:.82,tail:'club',tlw:5.5,back:'plate',bn:7,bs:1.15,wing:'bat',fur:0,pat:'crack',aura:1,m:2,eg:'#ffb020',fx:'ember'}],
+ ['quad',{zx:1,z:.98,dx:-9,plan:'dragon',head:'dragon',tl:.82,tail:'club',tlw:5.5,back:'plate',bn:7,bs:1.15,wing:'bat',fur:0,pat:'crack',aura:1,m:2,eg:'#ffb020',fx:'ember'}],
  ['quad',{zx:1,z:1.25,plan:'pup',sn:.4,el:.85,tail:'bush',tl:.5,cheek:.2,m:0,sock:'#f4f0e8',hp:'blaze',er:.26}],
- ['quad',{zx:1,z:1.14,dx:-2,plan:'wolf',sn:.6,el:1.2,tail:'bush',tl:.8,ruff:1,fang:1,cheek:.35,pat:'saddle',hp:'cap',sock:'#f0ece4'}],
- ['quad',{zx:1,z:1,dx:-5,plan:'alpha',sn:.66,el:1.3,tail:'bush',ruff:1,back:'mane',bn:7,fang:1,fang2:1,m:2,cheek:.55,ic:'#e8b020',pat:'saddle',hp:'mask',sock:'#e8e4f0'}],
+ ['quad',{zx:1,z:1.05,dx:-7,plan:'wolf',sn:.6,el:1.2,tail:'bush',tl:.8,ruff:1,fang:1,cheek:.35,pat:'saddle',hp:'cap',sock:'#f0ece4'}],
+ ['quad',{zx:1,z:.96,dx:-8,plan:'alpha',sn:.66,el:1.3,tail:'bush',ruff:1,back:'mane',bn:7,fang:1,fang2:1,m:2,cheek:.55,ic:'#e8b020',pat:'saddle',hp:'mask',sock:'#e8e4f0'}],
  ['blob',{z:.72,sh:'tall',top:'flower',ts:6,pat:'spines',arms:'cact'}],
  ['blob',{z:.92,sh:'tall',top:'flower',ts:8,pat:'spines',arms:'cact',m:1,mo:'open'}],
  ['biped',{zx:1,z:1.22,shape:'barrel',tw:13.5,th:34,lh:3,head:'none',fyk:.27,arms:'cact',top:'flower',ts:8,pat:'spines',back:'spike',bn:6,tail:'club',tlw:4.5,tl:.8,m:2,mo:'fang',under:0,fc:'#3a7a44'}],
@@ -429,7 +426,7 @@ const hf='#5a4638';
  ['scorp',{zx:1,z:1.02,dx:8,k:1.05,cz:1.35,m:2,pat:1,aura:1}],
  ['blob',{z:.78,sh:'round',tent:8,tk:1,ty:48}],
  ['blob',{z:1.04,sh:'tall',tent:8,tk:1.15,m:2,mo:'jag',top:'spikes',ts:9,fx:'bubble',aura:1,pat:'spots',ic:'#ff5a6a'}],
- ['quad',{zx:1,z:1.08,dx:-7,plan:'wolf',leg:17,sn:.5,el:1.6,tail:'bush',horn:'moon',aura:1,pat:'stars',ruff:1,m:3,cheek:.3,ic:'#c8a8ff',hp:'blaze',sock:'#c8b8ff'}],
+ ['quad',{zx:1,z:1.03,dx:-9,plan:'wolf',leg:17,sn:.5,el:1.6,tail:'bush',horn:'moon',aura:1,pat:'stars',ruff:1,m:3,cheek:.3,ic:'#c8a8ff',hp:'blaze',sock:'#c8b8ff'}],
  ['quad',{zx:1,z:1.14,dx:-3,plan:'boar',sn:.8,el:.5,tusk:1,back:'mane',bn:7,bs:1.2,tail:'tuft',tl:.4,hoof:'#3a3038',m:2,pat:'bands',hp:'cap'}],
  ['bird',{zx:1,z:1.02,rx:12,ry:10,ll:13,nl:13,nc:.09,hs:8,sp:2,tl:9,crest:'flame',tail:'flame',aura:1,m:2,fx:'ember',ic:'#ffd040',bx:42,collar:1}],
  ['fish',{zx:1,z:1.12,len:30,h:15,cl:10,tail:'fan',lamp:1,teeth:1,m:2,aura:1,dors:0,spines:1,er:4,pf:u=>u<.4?.62+.38*Math.sin(u/.4*1.5708):.16+.84*Math.pow(Math.cos((u-.4)/.6*1.5708),1.5)}],
