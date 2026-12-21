@@ -135,21 +135,26 @@ function bird(sp,o){const{c1,c2,c3}=sp,cr=o.belly||'#f2f4ff',rx=o.rx||13,ry=o.ry
   if(!W){if(far)return;BN+=8;foldWing(sx-2,sy+1,rx*1.5*z,.72,c1,c2);return}
   const k=(W>1?1:.8)*z;BN+=20;if(far)fwing(sx-2,sy,-2.3,rx*1.3*k,rx*1.55*k,c,ct,7,{side:-1,fan:1.25,tilt:.1});else fwing(sx,sy+1,-.82,rx*1.5*k,rx*2*k,c,ct,W>1?9:8,{side:1,fan:1.6,tilt:.1})};
  wing(1);
- const leg=far=>{const hxp=bx+1+(far?3.5:-1.5),hyp=by+ry*.5,fx=hxp-1.5,a=ll*.5+2.5,b=ll*.7+1.5,dx=fx-hxp,dy=86-hyp,d=Math.min(a+b-.05,Math.hypot(dx,dy)),t=atan2(dy,dx),q=Math.acos(Math.max(-1,Math.min(1,(a*a+d*d-b*b)/(2*a*d)))),kx=hxp+cos(t-q)*a,ky=hyp+sin(t-q)*a,c=far?sh(bk,-.22):bk;BN+=13;
-  S(pT([hxp,hyp,kx,ky],[2.7,2]),c,{d:.5,lw:1.3});S(pT([kx,ky,fx,86],[1.9,1.5]),c,{d:.5,lw:1.3});
-  bfoot(fx,87.5,1.45+ll*.03,c,{cc:'#2a2a40'})};
+ const leg=far=>{const hxp=bx+1.5+(far?3.5:-1.5),hyp=by+ry*.42,fx=hxp+(far?-4.5:.5),a=ll*.5+2.5,b=ll*.7+1.5,dx=fx-hxp,dy=86-hyp,d=Math.min(a+b-.05,Math.hypot(dx,dy)),t=atan2(dy,dx),q=Math.acos(Math.max(-1,Math.min(1,(a*a+d*d-b*b)/(2*a*d)))),kx=hxp+cos(t-q)*a,ky=hyp+sin(t-q)*a,c=far?sh(bk,-.22):bk,fc=far?dk:c1;BN+=13;
+  S(pT([kx,ky,(kx+fx)/2+.4,(ky+86)/2,fx,86],[2.1,1.6,1.5]),c,{d:.5,lw:1.3,in:()=>{for(let i=1;i<4;i++){const u=i/4,x=kx+(fx-kx)*u,y=ky+(86-ky)*u;L([x-2,y,x+2,y+.5],al(OL(bk),.4),.4)}}});
+  bfoot(fx,87.5,1.5+ll*.035,c,{cc:'#2a2a40'});
+  S(pC([hxp-rx*.42,hyp-ry*.4,hxp+rx*.34,hyp-ry*.45,hxp+rx*.42,hyp+ry*.25,'k',kx+1.2,ky+2.2,'k',kx-.6,ky+2.6,'k',kx-1.8,ky+1.2,hxp-rx*.44,hyp+ry*.18]),fc,{d:1.2,lw:far?1.3:0,rim:0,in:()=>{for(let i=0;i<3;i++)L([hxp-rx*.2+i*rx*.2,hyp+ry*.05,hxp-rx*.1+i*rx*.16,hyp+ry*.3],al(OL(c1),.4),.5)}});
+  if(!far)L([hxp+rx*.42,hyp+ry*.25,kx+1.2,ky+2.2,kx-.6,ky+2.6,kx-1.8,ky+1.2,hxp-rx*.44,hyp+ry*.18],OL(c1),1.3)};
  leg(1);
- if(nl>4)S(pT(nk.J,[ry*.72,ry*.55,hs*.56,hs*.5]),c1,{d:1.6,in:()=>{if(o.collar)F(pE(nk.P[5][0],nk.P[5][1],hs,hs*.28,nk.P[5][2]+1.57),c3)}});
- S(pC(tr([-1,-.1,-.75,-.75,0,-1,.75,-.7,1.05,.05,.7,.8,-.1,1,-.8,.7],bx,by,tilt,rx,ry)),c1,{d:3.2,in:()=>{F(pC(tr([-1.2,-.3,-.5,.05,.1,.5,.25,1.2,-1.2,1.2],bx,by,tilt,rx,ry)),cr);
+ const nm=nk.P[5],nw=hs*.5+ry*.14,nA=nm[2]+PI/2,n1=[nm[0]+cos(nA)*nw,nm[1]+sin(nA)*nw],n2=[nm[0]-cos(nA)*nw,nm[1]-sin(nA)*nw],nB=n1[0]>n2[0]?n1:n2,nF=n1[0]>n2[0]?n2:n1,ln=nl>5;
+ const body=[bx+rx*1.02,by+ry*.02,bx+rx*.5,by-ry*.72,bx-rx*.15,by-ry*.98,...(ln?[nB[0],nB[1]]:[]),hx+hs*.6,hy+hs*.45,hx-hs*.3,hy+hs*.85,...(ln?[nF[0]-.5,nF[1]]:[]),bx-rx*1.06,by-ry*.3,bx-rx*.92,by+ry*.45,bx-rx*.15,by+ry*1.02,bx+rx*.62,by+ry*.72,bx+rx*1.04,by+ry*.36];
+ S(pC(body),c1,{d:3.2,in:()=>{F(pC([hx-hs*.7,hy+hs*.5,hx+hs*.15,hy+hs*1.05,...(ln?[nm[0]+1,nm[1]+2]:[]),bx-rx*.5,by-ry*.15,bx+rx*.05,by+ry*.5,bx+rx*.3,by+ry*1.4,bx-rx*1.6,by+ry*1.4,bx-rx*1.6,by-ry*.5]),cr);
+  if(o.collar)F(pE(nm[0],nm[1],hs*1.1,hs*.3,nm[2]+1.57),c3);
+  for(let i=0;i<5;i++){const x=bx-rx*.75+(i%3)*rx*.22,y=by-ry*.15+(i>>1)*ry*.22;L([x,y,x+1.6,y+1.2,x+3.2,y],al(sh(cr,-.25),.5),.5)}
   if(o.pat=='speck')for(let i=0;i<12;i++){const x=bx-rx*.85+(i%4)*rx*.26+((i>>2)%2)*2,y=by+ry*(.1+(i>>2)*.28);L([x,y,x+1.3,y+1,x+2.6,y],al(c2,.8),.7)}
   else if(o.pat=='bars')for(let i=0;i<4;i++)L([bx-rx,by+ry*(-.05+i*.26),bx-rx*.4,by+ry*(.2+i*.26),bx+rx*.05,by+ry*(.12+i*.26)],al(c2,.85),1.1)}});
- leg(0);S(pE(bx-.5,by+ry*.52,rx*.36,ry*.44),c1,{d:1,lw:1.3});
+ leg(0);
  wing(0);
  const cr_=o.crest;BN+=3;
  birdHead(hx,hy,hs,o.hcol||c1,{bc:bk,bl:o.bl,ic:o.ic,m:o.m??1,er:o.er,back:()=>{if(cr_=='feather')for(let i=0;i<4;i++)feather(hx+5,hy-4,hs+i*2,2.3,-.85+i*.3,i%2?c2:sh(c2,.2),{lw:1.1});else if(cr_=='plume')for(let i=0;i<3;i++)S(pT([hx+3,hy-6,hx+10+i*3,hy-14-i*2,hx+20+i*2,hy-12+i*3],[1.6,1.3,.5]),i%2?c2:c3,{d:.5,lw:1.1});else if(cr_=='ear'){feather(hx-4,hy-6,hs*.9,2.4,-1.9,c2,{lw:1.1});feather(hx+5,hy-6,hs,2.6,-1.2,c2,{lw:1.1})}},
   mask:o.mask&&(()=>S(pC([hx-10,hy-2,hx-2,hy-4,hx+4,hy,hx,hy+8,hx-8,hy+10]),o.mc||sh(c2,-.1),{lw:0,d:.5,e:0,rim:0})),top:()=>{if(cr_&&!['feather','plume','ear'].includes(cr_))horns(cr_,hx+2,hy+1,hs*.9,sp,o)}});
  fx(o.fx,sp)}
-const SPO=[[92,66,84,80,68,85,52,82,44,73,40,61,35,50,30,44],[72,58,86,68,82,82,64,86,46,83,38,72,46,62,58,56,58,44,46,36,32,38],[92,82,76,86,60,82,52,70,60,60,70,52,70,40,58,30,42,30,32,38]];
+const SPO=[[93,78,84,70,74,74,68,84,56,87,44,82,42,70,50,62,56,54,52,44,42,39,32,42],[72,58,86,68,82,82,64,86,46,83,38,72,46,62,58,56,58,44,46,36,32,38],[92,82,76,86,60,82,52,70,60,60,70,52,70,40,58,30,42,30,32,38]];
 function serp(sp,o){const{c1,c2,c3}=sp,P=SPO[o.pose||0],w=o.w||[1.6,3.6,6,7.2,7.4,7,6.4,6],hs=o.hs||7,n=P.length,hx=P[n-2]-2,hy=P[n-1]-1,bc=o.belly||cream(c1);
  if(o.aura)glow(50,54,42,c3,.3);gsh(58,30);const t=tube(P,w,44);
  if(o.hood)S(pE(hx+hs*.8,hy+hs*.5,hs*1.6,hs*2,.12),c2,{d:2,in:()=>{el(g,hx+hs*1.3,hy+hs*.5,hs*.45,hs*.75,al(c3,.85));el(g,hx+hs*.2,hy+hs*1.2,hs*.3,hs*.5,al(c3,.6))}});
@@ -187,7 +192,7 @@ function biped(sp,o){const{c1,c2,c3}=sp,bl=o.belly||cream(c1),dk=sh(c1,-.25),tw=
   else if(ar=='cact'){if(n)S(pT([sx+2,sy+4,sx+tw*.95,sy+4,sx+tw,sy-th*.3],[aw*1.2,aw*1.2,aw*1.05]),c1,{d:1.2,in:()=>pat('spines',sp,sx,sy-th*.4,sx+tw*1.3,sy+8)});else S(pT([ax+3,ay+7,ax-tw*.6,ay+7,ax-tw*.65,ay-th*.12],[aw*1.1,aw*1.1,aw*.95]),dk,{d:1.2})}
   else if(ar=='up'){if(n)armL(sx,sy,sx+tw*.85,sy-th*.4,aw,c,{b:.35,hw:aw*.95});else armL(ax+2,ay,ax-tw*.6,ay-th*.42,aw*.9,c,{b:-.35,hw:aw*.85})}};
  const leg=n=>{const c=n?c1:dk,s=n?1:-1,x=cx+s*tw*.42,fc=o.fc||c;
-  if(lg=='stub'){BN+=12;const f=Math.max(2.9,tw*.3);S(pT([x,bot-3,x-.5,87-f],[f*1.25,f*1.05]),c,{d:1,lw:1.5});paw(x-.5,88,f,n?fc:sh(fc,-.2),{cl:o.fcl})}
+  if(lg=='stub'){BN+=12;const f=Math.max(3.4,tw*.34);qleg(1,x+(n?-1:1.5),bot-th*.3,f*1.25,c,{t:f*1.9,f:f*.8,pc:n?fc:sh(fc,-.2),cl:o.fcl??f*.3,dx:n?-1.5:-4.5,fade:n?1:0})}
   else if(lg=='hop'){if(n)S(pE(cx+tw*.4,bot-th*.2,tw*.62,th*.3,-.35),c1,{d:1.6,lw:1.5});S(pE(x-4-(n?1:0),85.6,tw*.72,3.1),n?fc:sh(fc,-.2),{d:1,lw:1.5})}
   else if(lg=='thin'){S(pT([x,bot-2,x-.5,(bot+86)/2,x-1,86],[2.6,2.1,1.9]),c,{d:.6,lw:1.4});S(pE(x-2.5,86.4,3.6,2),o.fc||c2,{d:.6,lw:1.3})}
   else if(lg=='root')for(let i=0;i<2;i++){const d=s*(i?1.5:.6);S(pT([x,bot-1,x+d*tw*.45,86,x+d*tw*.8,87.5],[3.2,2.4,1.1]),n?c:dk,{d:.8,lw:1.4})}};
