@@ -1628,79 +1628,179 @@ D[47]=({c1,c2,c3})=>{gsh(52,38);const sk=c2,ol=OL(sk),ol1=OL(c1);
  // Fischschwarm
  fish(58,6,.8,c3);fish(84,20,.7,'#ffd04a');fish(90,44,.6,c3);fish(32,8,.6,'#7ad0ff');fish(66,16,.55,'#ff9ac0',.1);fish(20,26,.6,'#ffd04a',-.1);fish(92,30,.5,'#7ad0ff');
  for(let i=0;i<6;i++)el(g,6+R()*84,2+R()*30,.6+R()*.6,.6+R()*.6,al('#ffffff',.2),al('#ffffff',.8))};
-// 48 Irrwisch – Irrlicht mit Laterne, lockt nur aus Spaß
-D[48]=({c1,c2,c3})=>{soft(48,87,12,3,'#1a1028',.3);glow(46,58,30,c2,.3);
- S(pC(ghostP(48,62,14,17,10)),c1,{d:3,sc:sh(c1,-.25),in:()=>{soft(44,56,8,8,'#ffffff',.35)}});
- fire(50,48,8,22,.05,{pal:['#6a4ac0','#a86ad8',c2,c3,'#fff8d8']});
- // Laterne
- L([30,62,24,64,22,70],OL(c1),1);S(pE(28,64,3.2,2.4,-.5),c1,{d:.8,lw:1.2});
- S(pC([18,70,26,70,27,79,17,79]),'#3a2a40',{d:.6,lw:1.2,in:()=>{soft(22,75,5,5,c3,.95);fire(22,78,2,5,0,{gl:0})}});poly(g,[18,70,22,67,26,70],'#5a4a60',OL(c1));
- glow(22,75,9,c2,.4);
- eye(40,60,3.4,{far:1,ic:c3,m:3,sk:c1,solid:1});eye(49,60,3.8,{ic:c3,m:3,sk:c1,solid:1});
- S(pC([40,67,44,69,50,67,46,71]),'#2a1838',{d:0,e:0,lw:.8,rim:0});
- for(let i=0;i<5;i++)el(g,20+R()*56,30+R()*50,.6,.6,al(c3,.8))};
-// 49 Phantoglut – Flamme, die sich an alles erinnert
-D[49]=({c1,c2,c3})=>{glow(48,46,46,c2,.3);soft(48,87,18,3.6,'#1a1028',.4);
- for(let i=0;i<5;i++)fire(26+i*11,34+abs(i-2)*6,7,28-abs(i-2)*4,(i-2)*.12,{pal:['#3a2a80','#7a4ac0',c2,c3,'#fff8d8'],gl:i%2});
- S(pC([28,38,40,26,58,26,70,38,74,56,'k',84,78,70,70,'k',72,86,60,72,'k',50,88,44,72,'k',32,84,32,68,'k',18,74,26,56]),c1,{d:5,sc:sh(c1,-.35),in:()=>{
-  const q=g.createLinearGradient(0,30,0,90);q.addColorStop(0,al(c2,.0));q.addColorStop(1,al(c2,.5));g.fillStyle=q;g.fillRect(10,20,80,72);
-  for(let i=0;i<3;i++){g.save();g.strokeStyle=al(c3,.35);g.lineWidth=.8;g.beginPath();g.arc(56+i*6,58+i*6,5,0,PI*1.5);g.stroke();g.restore()}}});
- horn([36,30,30,18,32,8],2.4,'#2a1a40',{rs:3});horn([56,28,62,16,60,6],2.6,'#3a2a50',{rs:3});
- // Arme mit Glutklauen
- S(pT([32,50,22,54,14,50],[4.6,3.6,3]),c1,{d:1.4,sc:sh(c1,-.35)});fire(12,50,3,9,-.4,{pal:['#7a4ac0',c2,c3,'#fff8d8']});
- S(pT([68,50,78,56,84,52],[4.6,3.6,3]),sh(c1,-.15),{d:1.4});fire(86,52,3,9,.4,{pal:['#7a4ac0',c2,c3,'#fff8d8']});
- S(pC([34,40,44,36,56,38,58,48,46,52,36,50]),'#120a24',{d:0,e:0,lw:0,rim:0});
- eye(40,43,3,{far:1,ic:c2,m:2,sk:'#120a24',solid:1,glow:c2});eye(51,42.5,3.4,{ic:c2,m:2,sk:'#120a24',solid:1,glow:c2});
- for(let i=0;i<10;i++)spark(10+R()*76,6+R()*70,.5+R()*1,R()>.5?c3:c2)};
+// 48 Irrwisch – Schelm mit Laterne: zwinkert, streckt die Zunge raus, winkt "hier lang!" – direkt am falsch herum gedrehten Wegweiser
+D[48]=({c1,c2,c3})=>{soft(46,87,12,3,'#1a1028',.3);glow(44,56,32,c2,.32);const ol=OL(c1),pal=['#6a4ac0','#a86ad8',c2,c3,'#fff8d8'];
+ // schiefer Wegweiser
+ g.save();g.translate(76,88);g.rotate(.1);L([0,0,0,-44],'#3a2410',3);L([0,0,0,-44],'#8a6a42',1.8);
+ S(pP([-13,-40,6,-40,6,-32,-13,-32,-17,-36]),'#b08a5a',{d:1,lw:1.3,ol:'#3a2410',in:()=>{L([-11,-37.4,2,-37.4],al('#3a2410',.6),.6);L([-11,-34.6,-1,-34.6],al('#3a2410',.6),.6)}});
+ S(pP([-6,-28,12,-28,16,-24,12,-20,-6,-20]),'#9a7648',{d:1,lw:1.3,ol:'#3a2410',in:()=>{L([-3,-25.4,9,-25.4],al('#3a2410',.6),.6);L([-3,-22.6,6,-22.6],al('#3a2410',.6),.6)}});g.restore();
+ [[70,86],[80,87]].forEach(([x,y])=>{L([x,y+2,x-2,y-3],'#4a9a44',1);L([x+1,y+2,x+3,y-4],'#6ac05a',1)});
+ // Irrlichtspur: lockende Flämmchen
+ [[14,80,3],[8,70,2.4],[18,90,2]].forEach(([x,y,s])=>fire(x,y,s,s*2.6,.1,{pal,gl:0}));
+ // Körper
+ g.save();g.translate(46,62);g.rotate(-.12);g.translate(-46,-62);
+ S(pC(ghostP(46,62,15,18,11)),c1,{d:3,sc:sh(c1,-.25),in:()=>soft(42,56,8,8,'#ffffff',.38)});
+ fire(48,47,9,25,.12,{pal});
+ // Zwinkern, Zunge raus
+ L([35,60.6,38.4,58,41.6,60.4],ol,1.5);
+ eye(49,59.6,4.4,{ic:c3,sk:c1,solid:1,lid:[-.75,-.35]});
+ L([33.6,55.6,37.6,55,40.4,56.4],ol,1);L([45,54.6,50,53,54.4,55.6],ol,1.2);
+ S(pC([38,66,43,67.4,49.6,66,48,70.6,40,70.6]),'#2a1838',{d:.2,e:0,lw:.9,rim:0});
+ S(pC([42,69,47,69,47.4,74,'k',44.6,75.4,42,74]),'#ff7a9a',{d:.5,e:.3,lw:.8});L([44.6,70,44.6,73.4],'#c83a5a',.5);
+ blush(54,65,2.8);
+ g.restore();
+ // winkendes Ärmchen: "komm, komm"
+ S(pT([58,62,65,56,64,49],[2.6,2.2,1.9]),c1,{d:.7,lw:1.3,sc:sh(c1,-.25)});S(pE(63.6,47.4,2.6,2.4),c1,{d:.6,lw:1.2});
+ g.save();g.strokeStyle=al('#ffffff',.8);g.lineWidth=.8;[[60,44,3,PI,PI*1.6],[58,46,5,PI,PI*1.5]].forEach(([x,y,r,a,b])=>{g.beginPath();g.arc(x,y,r,a,b);g.stroke()});g.restore();
+ // Laterne am Stab
+ S(pT([32,64,25,62,21,57],[2.6,2.2,1.9]),sh(c1,-.08),{d:.7,lw:1.3});
+ L([22,66,20,42,14,37,10,41],'#2a1a30',2);L([22,66,20,42,14,37,10,41],'#6a5a70',1);L([10,41,10,45],'#2a1a30',.9);
+ glow(10,53,13,c2,.6);
+ poly(g,[5,47,10,43.6,15,47],'#5a4a60',ol);S(pC([5.4,47,14.6,47,15.6,58,4.4,58]),'#3a2a40',{d:.6,lw:1.2,in:()=>{soft(10,53,5.4,5.4,c3,.95);fire(10,57,2.2,6,0,{gl:0})}});L([10,47,10,58],al('#1a1020',.7),.5);S(pP([4,58,16,58,14.6,60.4,5.4,60.4]),'#5a4a60',{d:.4,lw:1});
+ for(let i=0;i<7;i++)el(g,6+R()*60,18+R()*30,.6,.6,al(c3,.8))};
+// 49 Phantoglut – die Flamme, die nichts vergisst: trägt eine Erinnerungskugel in den Glutklauen, weitere kreisen um sie, wehmütiger Blick
+D[49]=({c1,c2,c3})=>{glow(48,44,48,c2,.32);soft(48,87,18,3.6,'#1a1028',.4);const pal=['#3a2a80','#7a4ac0',c2,c3,'#fff8d8'],vd='#120a24',dk=sh(c1,-.35);
+ const orb=(x,y,r,k)=>{glow(x,y,r*1.9,c3,.5);S(pE(x,y,r,r),al('#fff4e0',.92),{d:r*.25,e:r*.15,lw:1.1,ol:al(OL(c2),.9),in:()=>{g.save();g.translate(x,y);g.scale(r/5,r/5);g.fillStyle=al(c1,.85);g.strokeStyle=al(c1,.85);g.lineWidth=.9;
+   if(k==0){g.beginPath();g.moveTo(-3,3);g.lineTo(-3,-.4);g.lineTo(0,-3);g.lineTo(3,-.4);g.lineTo(3,3);g.fill()}
+   if(k==1){g.beginPath();for(let i=0;i<10;i++){const q=i%2?1.4:3.4,a=i*PI/5-PI/2;g.lineTo(cos(a)*q,sin(a)*q)}g.fill()}
+   if(k==2){g.beginPath();g.moveTo(0,3);g.bezierCurveTo(-5,-1,-2,-4,0,-1.4);g.bezierCurveTo(2,-4,5,-1,0,3);g.fill()}
+   if(k==3){g.beginPath();g.arc(-1.6,-.6,1.5,0,TAU);g.arc(1.8,.2,1.2,0,TAU);g.fill();g.beginPath();g.moveTo(-3.4,3);g.lineTo(3.4,3);g.stroke()}
+   g.restore()}});hl(x-r*.4,y-r*.4,r*.25,r*.18)};
+ // Flammenkrone
+ for(let i=0;i<7;i++)fire(22+i*8.6,32+abs(i-3)*5,7,32-abs(i-3)*4.4,(i-3)*.1,{pal,gl:i%2});
+ // Erinnerungen kreisen auf einer Bahn
+ g.save();g.strokeStyle=al(c3,.35);g.lineWidth=.7;g.setLineDash([1.6,2.6]);g.beginPath();g.ellipse(48,46,43,15,-.12,0,TAU);g.stroke();g.restore();
+ orb(88,38,4.6,0);orb(8,50,4,1);
+ // Leib aus Flammen
+ S(pC([28,38,40,26,58,26,70,38,74,56,'k',86,78,70,70,'k',72,88,60,72,'k',50,90,44,72,'k',30,86,32,68,'k',14,76,26,56]),c1,{d:5,sc:dk,in:()=>{
+  const q=g.createLinearGradient(0,30,0,90);q.addColorStop(0,al(c2,0));q.addColorStop(1,al(c2,.55));g.fillStyle=q;g.fillRect(8,20,84,74);
+  for(let i=0;i<4;i++){g.save();g.strokeStyle=al(c3,.4);g.lineWidth=.8;g.beginPath();g.arc(38+i*7,74-i*2,4.6,0,PI*1.5);g.stroke();g.restore()}}});
+ horn([36,30,29,18,31,6],2.6,'#2a1a40',{rs:3});horn([56,28,63,16,61,4],2.8,'#3a2a50',{rs:3});
+ // Gesicht: nachdenklich, eine Glutträne
+ S(pC([34,40,44,36,56,38,58,48,46,52,36,50]),vd,{d:0,e:0,lw:0,rim:0});
+ eye(40,43.4,3.2,{far:1,ic:c2,sk:vd,solid:1,glow:c2,lid:[-.1,-.6]});eye(51.4,43,3.7,{ic:c2,sk:vd,solid:1,glow:c2,lid:[-.6,-.1]});
+ L([42,49.4,46,48.6,50,49.4],al(c3,.9),.9);
+ S(pC([55,47,'k',56.4,50.6,55,52.4,53.6,50.6]),c3,{d:0,e:0,lw:.5,rim:0});soft(55,50,2.6,2.6,c3,.5);
+ // Arme halten die hellste Erinnerung vor der Brust
+ S(pT([32,52,34,62,42,64],[4.6,3.8,3]),c1,{d:1.4,sc:dk});S(pT([68,52,64,62,56,64],[4.6,3.8,3]),sh(c1,-.15),{d:1.4,sc:dk});
+ orb(49,62,6.4,2);
+ [[41,60,-2.2],[42,66,-3.4],[57,60,-.9],[56,66,.2]].forEach(([x,y,a])=>claw(x,y,a,2.6,'#fff0c8'));
+ orb(76,20,3.4,3);
+ for(let i=0;i<10;i++)spark(8+R()*80,4+R()*72,.5+R()*1,R()>.5?c3:c2)};
 // Sandhügel mit Spritzern
 function dune(x,w,h,c){S(pC([x-w,88,x-w*.6,88-h*.7,x-w*.2,88-h,x+w*.3,88-h*.9,x+w*.7,88-h*.5,x+w,88]),c,{d:1.5,lw:1.6,in:()=>{for(let i=0;i<40;i++)el(g,x-w+R()*w*2,88-R()*h,.3,.3,al(R()>.5?'#ffffff':'#6a4a20',.5))}})}
-// 50 Sandwühl – schwimmt durch Sand wie ein Fisch durch Wasser
-D[50]=({c1,c2,c3})=>{soft(48,88,30,4,'#1a1028',.3);const sd='#e0c080';
- for(let i=0;i<7;i++){const a=PI*1.15+i*.13;el(g,40+cos(a)*20+R()*3,78+sin(a)*14,.7+R()*.8,.7+R()*.8,sh(sd,(R()-.5)*.3),OL(sd))}
- S(pC([28,74,32,62,44,56,58,57,70,62,78,74,74,84,40,84]),c1,{d:3,in:()=>{S(pC([28,76,36,72,48,76,52,84,34,84]),mix(c1,'#ffffff',.4),{lw:0,d:1,e:0,rim:0});scales(44,56,80,80,3.2,OL(c1),.3);for(let i=0;i<4;i++)L([50+i*6,60,52+i*6,72],al(c2,.6),1.4)}});
- S(pC([52,58,'k',58,42,68,52,70,62]),c2,{d:1.2,lw:1.4,in:()=>{for(let i=0;i<3;i++)L([56+i*3,58,58+i*3,46+i*2],al(OL(c2),.5),.6)}});
- S(pC([22,72,'k',20,69,26,62,34,62,34,74]),sh(c1,-.12),{d:1,lw:1.4,in:()=>{for(let i=0;i<3;i++)L([24+i*2.5,64,23+i*2.5,70],al(OL(c1),.4),.5)}});
- eye(36,63,3,{far:1,ic:'#3a2a1a',m:0,sk:c1});eye(44,63,3.4,{ic:'#3a2a1a',m:0,sk:c1});L([22,71.5,27,72.5,32,71],OL(c1),.8);blush(47,70,2.2);
- dune(52,34,10,sd);
- S(pC([76,80,'k',88,72,84,82,'k',90,86,78,86]),c2,{d:.8,lw:1.3})};
-// 51 Dünenhai – man sieht nur seine Flosse, dann ist es zu spät
-D[51]=({c1,c2,c3})=>{soft(48,88,42,5,'#1a1028',.3);const sd='#d8b878',bl=mix(c1,'#ffffff',.5);
- for(let i=0;i<16;i++){const a=PI*1.0+i*.11;el(g,50+cos(a)*40+R()*4,74+sin(a)*36+R()*4,.8+R()*1.4,.8+R()*1.4,sh(sd,(R()-.5)*.3),OL(sd))}
- S(pC([46,30,'k',52,8,70,28]),c2,{d:1.6,in:()=>{for(let i=0;i<3;i++)L([50+i*4,28,52+i*3,14+i*4],al(OL(c2),.5),.6)}});
- S(pC([74,52,'k',90,40,84,58]),sh(c2,-.1),{d:1,lw:1.4});
- // Unterkiefer
- S(pC([12,52,24,58,40,62,46,70,36,74,22,68,10,58]),bl,{d:1.5,in:()=>soft(30,62,12,6,'#a03040',.5)});
- S(pC([12,50,22,52,36,56,44,64,36,66,20,62,12,56]),'#3a0e14',{d:0,e:0,lw:0,rim:0,in:()=>{soft(30,58,14,6,'#b03848',.7)}});
- for(let i=0;i<6;i++)poly(g,[15+i*5,60+i*1.2,17.5+i*5,55+i*1.2,20+i*5,61+i*1.2],'#fffbf0',OL('#fffbf0'));
- S(pC([6,40,'k',4,44,12,50,26,52,40,58,52,66,64,74,84,72,80,54,68,38,52,28,34,26,18,30]),c1,{d:4,in:()=>{S(pC([6,42,14,50,30,52,48,62,64,74,84,74,84,82,10,82]),bl,{lw:0,d:1.5,e:0,rim:0});
-  for(let i=0;i<4;i++)L([46+i*4,38+i*2,44+i*4,48+i*2],al(OL(c1),.6),1);scales(20,24,84,70,3.4,OL(c1),.2);for(let i=0;i<6;i++)L([22+i*8,30+i*1.5,26+i*8,36+i*2],al(c2,.55),1.4)}});
- for(let i=0;i<7;i++)poly(g,[8+i*5,46+i*1.5,10.5+i*5,51.5+i*1.5,13+i*5,46.6+i*1.5],'#fffbf0',OL('#fffbf0'));
- S(pC([46,68,'k',44,80,54,72]),sh(c2,.05),{d:1,lw:1.4});
- S(pC([16,34,'k',22,31,30,33,28,37,20,38]),sh(c1,-.35),{d:0,e:0,lw:0,rim:0});
- eye(20,34.5,2.2,{far:1,ic:'#e02a2a',m:2,sk:sh(c1,-.35),pup:'s'});eye(27,34,2.6,{ic:'#e02a2a',m:2,sk:sh(c1,-.35),pup:'s'});
- el(g,10,38,.8,.5,'#2a1a10');
- dune(60,38,14,sd);S(pC([36,88,44,80,56,78,62,84,58,88]),sh(sd,.1),{d:1,lw:1.3});for(let i=0;i<8;i++)el(g,30+R()*56,74+R()*10,1+R(),.8+R(),sh(sd,-.1),OL(sd))};
-// 52 Zitterling – leuchtet im Dunkeln, kribbelt in der Hand
-D[52]=({c1,c2,c3})=>{soft(48,87,12,2.6,'#1a1028',.25);glow(40,40,16,c2,.5);
- const bolt=p=>{g.save();g.shadowColor=c2;g.shadowBlur=4;L(p,c2,1);L(p,'#ffffff',.4);g.restore()};
- S(pC([62,62,'k',76,52,72,62,'k',78,72,62,68]),c2,{d:1,lw:1.4,in:()=>{for(let i=0;i<3;i++)L([64,64,76,54+i*8],al(OL(c2),.5),.6)}});
- S(pC([46,48,'k',52,40,58,46,56,52]),c2,{d:.8,lw:1.3});
- S(pC([28,62,34,52,46,48,58,52,64,64,58,74,46,78,34,74]),c1,{d:3,in:()=>{S(pC([28,64,36,64,48,72,46,78,34,74]),mix(c1,'#ffffff',.5),{lw:0,d:1,e:0,rim:0});scales(40,48,66,76,3,OL(c1),.25);soft(52,62,8,8,c2,.4)}});
- S(pC([46,66,'k',50,74,54,66]),c2,{d:.6,lw:1.2});
- L([40,50,38,40,32,34,30,38],OL(c1),1);soft(30,40,6,6,c2,.7);S(pE(30,40,2.4,2.4),'#fffbd0',{d:.4,e:0,lw:1});
- eye(34,58,3.2,{far:1,ic:'#2a6a9a',m:0,sk:c1});eye(42,58,3.8,{ic:'#2a6a9a',m:0,sk:c1});S(pE(30,67,1.6,1.2),'#2a1830',{d:0,e:0,lw:.6,rim:0});blush(46,66,2.4);
- bolt([68,44,64,48,70,50,66,54]);bolt([20,66,24,70,18,72]);
- for(let i=0;i<5;i++)el(g,16+R()*60,20+R()*60,.7+R()*1,.7+R()*1,al('#ffffff',.2),al('#ffffff',.8))};
-// 53 Aalstrom – ein Schlag lässt eine Stadt leuchten
-D[53]=({c1,c2,c3})=>{glow(48,50,46,c2,.22);gsh(54,32);
- const bolt=(p,w=1.2)=>{g.save();g.shadowColor=c2;g.shadowBlur=5;L(p,c2,w+.8);L(p,'#ffffff',w*.45);g.restore()};
- const sp=[92,40,90,58,78,72,58,80,40,78,30,68,36,56,50,52,58,44,54,32,44,24,34,22];const w=[1.4,4,6.5,7.5,8,8,7.8,7.5,7.2,7,6.6,6];
- const t=tube(sp,w,44);
- for(let i=6;i<40;i+=3){const a=t.L[i],b=t.R[i],up=a[1]<b[1]?a:b,s0=t.s[i],nx=up[0]-s0[0],ny=up[1]-s0[1],l=hypot(nx,ny),ux=nx/l,uy=ny/l,h=4+((i/3)%2)*1.5;
-  S(pC([up[0]-uy*2.2,up[1]+ux*2.2,'k',up[0]+ux*h-uy*1.5,up[1]+uy*h+ux*1.5,up[0]+uy*2.2,up[1]-ux*2.2]),al(c2,.85),{d:.5,e:0,lw:1,ol:OL(c1),rim:0})}
-serpBody(sp,w,c1,mix(c1,'#ffffff',.5),{sc:0,ss:4,pat:t=>{g.save();g.shadowColor=c2;g.shadowBlur=4;for(let i=3;i<44;i+=4){const a=t.L[i],b=t.R[i];L([a[0],a[1],(a[0]+b[0])/2+1,(a[1]+b[1])/2],al(c2,.95),2)}g.restore()}});
- serpHead(30,22,8,c1,{jc:mix(c1,'#ffffff',.5),ic:c2,m:2,eg:c2,open:1,sc:0,top:()=>{S(pC([36,18,'k',42,10,44,20]),c2,{d:.6,lw:1.2})}});
- bolt([12,30,16,36,10,38,16,46]);bolt([70,86,76,82,80,88],1);bolt([84,20,80,26,86,28,82,34],1)};
+// 50 Sandwühl – Sandschwimmer im Bogensprung: schnellt wie ein Delfin aus der Düne, Sandfontäne, strahlendes Grinsen
+D[50]=({c1,c2,c3})=>{soft(48,88,34,4,'#1a1028',.3);const sd='#e0c080',bl=mix(c1,'#ffffff',.45),ol=OL(c1);
+ // hintere Düne mit Windrippeln
+ S(pC([-4,90,10,78,30,74,52,78,72,74,100,82,100,96,-4,96]),sh(sd,-.08),{d:1.4,lw:1.5,in:()=>{for(let i=0;i<5;i++)L([4+i*18,80+i%2*2,12+i*18,78+i%2*2,20+i*18,80+i%2*2],al('#fff4d0',.6),.7)}});
+ // Sandfontäne am Absprung
+ S(pC([58,84,62,70,'k',66,60,68,72,'k',74,58,74,72,'k',82,64,78,76,84,84]),sd,{d:1,lw:1.3,in:()=>{for(let i=0;i<20;i++)el(g,58+R()*26,60+R()*24,.4,.4,al(R()>.5?'#ffffff':'#6a4a20',.5))}});
+ for(let i=0;i<12;i++){const a=-PI*.15-i*.16,r=16+R()*14;el(g,70+cos(a)*r,80+sin(a)*r,.7+R()*.9,.7+R()*.9,sh(sd,(R()-.5)*.3),OL(sd))}
+ // Sprungbogen
+ g.save();g.strokeStyle=al('#ffffff',.6);g.lineWidth=1;g.setLineDash([2.4,3]);g.beginPath();g.moveTo(70,74);g.quadraticCurveTo(52,18,16,66);g.stroke();g.restore();
+ g.save();g.translate(44,52);g.rotate(-.38);g.translate(-52,-70);
+ // Schwanzflosse
+ S(pC([76,72,'k',90,60,86,72,'k',92,82,78,78]),c2,{d:.8,lw:1.4,in:()=>{L([79,73,88,64],al(OL(c2),.5),.5);L([79,75,89,79],al(OL(c2),.5),.5)}});
+ // Körper
+ S(pC([26,72,30,62,44,56,58,57,70,62,79,73,72,82,56,84,40,84,30,81]),c1,{d:3,in:()=>{S(pC([26,75,36,73,50,78,68,80,74,82,40,85,30,82]),bl,{lw:0,d:1,e:0,rim:0});scales(44,56,80,80,3.2,ol,.3);for(let i=0;i<5;i++)L([48+i*6,59,50+i*6,72],al(c2,.6),1.5)}});
+ // Rückensegel
+ S(pC([50,58,'k',56,40,68,50,70,62]),c2,{d:1.2,lw:1.4,in:()=>{for(let i=0;i<4;i++)L([54+i*3.4,58,57+i*3,45+i*2.6],al(OL(c2),.5),.6)}});
+ // Brustflossen wie ausgebreitete Arme
+ S(pC([46,76,'k',40,88,52,90,56,80]),c2,{d:.8,lw:1.4,in:()=>L([47,78,46,87],al(OL(c2),.5),.5)});
+ S(pC([40,60,'k',36,48,46,50,48,58]),sh(c2,-.12),{d:.8,lw:1.3});
+ // Schnauze, Grabschaufel
+ S(pC([20,72,'k',17,68,24,61,33,61,34,74]),sh(c1,-.12),{d:1,lw:1.4,in:()=>{for(let i=0;i<3;i++)L([22+i*2.6,63,21+i*2.6,70],al(ol,.4),.5)}});
+ eye(36,64,3.5,{far:1,ic:'#3a2a1a',m:0,sk:c1});eye(45,64,4,{ic:'#3a2a1a',m:0,sk:c1});
+ L([32,59.6,36,58.4,39,59.6],ol,.9);L([42,59,46,57.6,50,59.4],ol,1);
+ S(pC([22,72.4,28,74,35,72.6,33,77.6,25,77.4]),'#4a1a20',{d:.2,e:0,lw:.9,rim:0,in:()=>el(g,29,77.6,3,1.6,'#ff8a8a')});blush(48,71,2.6);
+ g.restore();
+ // Sandkörner perlen ab, vordere Düne
+ for(let i=0;i<10;i++){const x=14+R()*50,y=30+R()*36;el(g,x,y,.5+R()*.6,.5+R()*.6,sh(sd,(R()-.5)*.3),OL(sd))}
+ dune(22,30,8,sd);dune(80,24,7,sh(sd,.06));
+ // Kaktus am Rand schaut zu
+ S(pC([88,80,88,62,'k',90,58,93,62,93,80]),'#5ab060',{d:.8,lw:1.2,in:()=>L([90.4,62,90.4,80],al('#2a6a30',.5),.5)});S(pC([88,72,'k',84,72,84,66]),'#5ab060',{d:.5,lw:1.1})};
+// 51 Dünenhai – der Schrecken der Wüste bricht durch: Flosse mit Kerbe, Narbe, zwei Zahnreihen, Sand stürzt vom Leib, ein Geier flieht
+D[51]=({c1,c2,c3})=>{soft(48,88,42,5,'#1a1028',.3);const sd='#d8b878',bl=mix(c1,'#ffffff',.5),ol=OL(c1);
+ // aufgeworfener Sand
+ for(let i=0;i<20;i++){const a=PI*1.0+i*.09;el(g,50+cos(a)*42+R()*4,74+sin(a)*38+R()*4,.8+R()*1.5,.8+R()*1.5,sh(sd,(R()-.5)*.3),OL(sd))}
+ // fliehender Geier
+ g.save();g.translate(84,14);S(pC([-9,-2,'k',-4,-7,0,-1,'k',4,-8,9,-3,'k',4,-3,0,2,'k',-4,-2]),'#3a3040',{d:.6,lw:1});el(g,0,1,1.6,1.4,'#e8d8c0','#3a3040');L([-13,3,-16,2],al('#fff',.6),.6);L([-12,6,-15,6],al('#fff',.6),.6);g.restore();
+ g.save();g.fillStyle=al('#ffffff',.92);g.strokeStyle=al('#3a3040',.8);g.lineWidth=.9;g.font='bold 7px sans-serif';g.strokeText('!',90,8);g.fillText('!',90,8);g.restore();
+ // Rückenflosse mit Kerbe
+ S(pC([46,30,'k',52,6,58,14,'k',60,18,63,17,'k',66,22,70,28]),c2,{d:1.6,in:()=>{for(let i=0;i<3;i++)L([50+i*4,28,52+i*3,13+i*4],al(OL(c2),.5),.6)}});
+ S(pC([74,52,'k',92,38,85,58]),sh(c2,-.1),{d:1,lw:1.4});
+ // Unterkiefer weit aufgerissen
+ S(pC([10,54,22,61,40,65,47,74,36,79,20,72,8,61]),bl,{d:1.5,in:()=>soft(30,66,12,6,'#a03040',.5)});
+ S(pC([10,50,22,52,36,56,45,66,36,70,19,65,10,58]),'#3a0e14',{d:0,e:0,lw:0,rim:0,in:()=>{soft(30,60,14,7,'#b03848',.75);S(pC([20,62,28,60,37,64,34,68,24,67]),'#e86a7a',{lw:0,d:.6,e:0,rim:0})}});
+ for(let i=0;i<7;i++)poly(g,[12+i*4.8,63.4+i*1.2,14.4+i*4.8,57+i*1.2,16.8+i*4.8,64.4+i*1.2],'#fffbf0',OL('#fffbf0'));
+ // Oberkörper
+ S(pC([6,40,'k',3,44,12,50,26,52,40,58,52,66,64,74,84,72,80,54,68,38,52,28,34,26,18,30]),c1,{d:4,in:()=>{S(pC([6,42,14,50,30,52,48,62,64,74,84,74,84,82,10,82]),bl,{lw:0,d:1.5,e:0,rim:0});
+  for(let i=0;i<5;i++)L([44+i*4,37+i*2,42+i*4,48+i*2],al(ol,.65),1.1);scales(20,24,84,70,3.4,ol,.2);for(let i=0;i<6;i++)L([22+i*8,30+i*1.5,26+i*8,36+i*2],al(c2,.55),1.4)}});
+ // zwei Reihen Oberzähne
+ for(let i=0;i<8;i++)poly(g,[7+i*4.6,46+i*1.5,9.4+i*4.6,52.6+i*1.5,11.8+i*4.6,46.6+i*1.5],'#fffbf0',OL('#fffbf0'));
+ for(let i=0;i<6;i++)poly(g,[12+i*4.6,49+i*1.5,13.6+i*4.6,53+i*1.5,15.4+i*4.6,49.4+i*1.5],'#e8dcc8');
+ S(pC([46,70,'k',43,84,55,74]),sh(c2,.05),{d:1,lw:1.4});
+ // Narbe über dem Auge, Jägerblick
+ S(pC([15,34,'k',22,30,31,32,29,37,20,39]),sh(c1,-.35),{d:0,e:0,lw:0,rim:0});
+ eye(20,34.6,2.5,{far:1,ic:'#e02a2a',m:2,sk:sh(c1,-.35),pup:'s',glow:'#ff4a3a'});eye(27.6,34,2.9,{ic:'#e02a2a',m:2,sk:sh(c1,-.35),pup:'s',glow:'#ff4a3a'});
+ L([30,26,37,36],'#f0c8b8',1.1);[[31,29.6,33.6,28.4],[33,32.4,35.6,31.2]].forEach(p=>L(p,'#f0c8b8',.8));
+ el(g,9.6,38,.9,.55,'#2a1a10');
+ // Sand rieselt in Strömen vom Rücken
+ [[56,40,60,56],[66,46,71,62],[40,32,42,44]].forEach(([x,y,x2,y2])=>{L([x,y,(x+x2)/2+1,(y+y2)/2,x2,y2],al(sd,.95),2.2);L([x,y,(x+x2)/2+1,(y+y2)/2,x2,y2],al('#fff4d0',.8),.7);soft(x2,y2+1,3,2,sd,.7)});
+ // Düne vorn, zweite Flosse zieht ihre Bahn
+ dune(62,38,14,sd);S(pC([34,88,43,80,56,78,63,84,58,88]),sh(sd,.1),{d:1,lw:1.3});
+ S(pC([4,88,'k',8,76,14,88]),sh(c2,-.15),{d:.8,lw:1.3});L([14,87,24,86],al('#fff4d0',.7),.8);
+ for(let i=0;i<8;i++)el(g,30+R()*56,74+R()*10,1+R(),.8+R(),sh(sd,-.1),OL(sd))};
+// 52 Zitterling – kleiner Kribbelfisch: Leuchtkugel an der Angel, Lichtpunkte entlang der Flanke, kichert, weil es selbst kribbelt
+D[52]=({c1,c2,c3})=>{soft(48,87,13,2.6,'#1a1028',.25);glow(34,34,18,c2,.55);glow(50,60,24,c2,.2);const ol=OL(c1),bl=mix(c1,'#ffffff',.5);
+ const bolt=(p,w=1)=>{g.save();g.shadowColor=c2;g.shadowBlur=5;L(p,c2,w);L(p,'#ffffff',w*.4);g.restore()};
+ // Schleierschwanz
+ S(pC([62,60,'k',80,46,74,58,'k',84,62,74,66,'k',80,78,62,66]),c2,{d:1,lw:1.4,in:()=>{for(let i=0;i<5;i++)L([64,62,78,50+i*6],al(OL(c2),.5),.6)}});
+ // Rückenflosse wie ein Kamm
+ S(pC([42,48,'k',46,36,50,44,'k',54,36,56,45,'k',61,40,60,52]),c2,{d:.8,lw:1.3,in:()=>{[[45,46,46.4,39],[52,45,54,39],[58,48,60,43]].forEach(p=>L(p,al(OL(c2),.5),.5))}});
+ // Körper
+ S(pC([26,62,32,51,46,46,59,51,66,63,60,74,46,79,33,75]),c1,{d:3,in:()=>{S(pC([26,64,35,65,48,73,46,79,33,75]),bl,{lw:0,d:1,e:0,rim:0});scales(42,46,68,78,3,ol,.25);soft(54,62,8,8,c2,.4);
+  // Lichtpunkte der Seitenlinie
+  [[40,66,1.2],[46,67.4,1.4],[52,67,1.3],[58,65,1.1]].forEach(([x,y,r])=>{soft(x,y,r*2.8,r*2.8,c2,.7);el(g,x,y,r,r,'#fffbd0')})}});
+ // Flossen flattern
+ S(pC([46,68,'k',48,80,56,70]),c2,{d:.6,lw:1.2,in:()=>L([47.6,70,49.6,77],al(OL(c2),.5),.5)});
+ S(pC([38,72,'k',34,82,43,77]),sh(c2,-.1),{d:.5,lw:1.1});
+ // Angel mit Leuchtkugel
+ L([40,48,38,38,31,31,27,36],ol,1.2);soft(27,38,9,9,c2,.8);S(pE(27,38,3.2,3.2),'#fffbd0',{d:.5,e:0,lw:1.1});hl(26,37,1,.8);
+ for(let i=0;i<8;i++){const a=i/8*TAU;g.save();g.strokeStyle=al(c2,.7);g.lineWidth=.7;g.beginPath();g.moveTo(27+cos(a)*4.6,38+sin(a)*4.6);g.lineTo(27+cos(a)*6.6,38+sin(a)*6.6);g.stroke();g.restore()}
+ // Gesicht: kichert
+ eye(33,58,3.7,{far:1,ic:'#2a6a9a',m:0,sk:c1});eye(42.4,58,4.4,{ic:'#2a6a9a',m:0,sk:c1});
+ L([30,53.6,33,52.4,36,53.4],ol,.8);L([39,53,43,51.6,47,53.2],ol,.9);
+ S(pC([27.6,65,31.6,66.4,36,65,34.6,69,29.6,69]),'#2a1830',{d:.2,e:0,lw:.8,rim:0,in:()=>el(g,32,69.2,2,1.1,'#ff8ab0')});blush(47,66,2.8);blush(27,62.6,1.6);
+ // Kribbelfunken
+ bolt([70,40,66,44,72,46,68,50]);bolt([18,64,22,68,16,70]);bolt([58,82,62,80,60,85],.8);bolt([14,48,18,50,15,53],.8);
+ g.save();g.strokeStyle=al('#ffffff',.75);g.lineWidth=.9;g.lineCap='round';[[22,56,19,59,22,62],[70,56,73,59,70,62]].forEach(p=>{g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(p[2],p[3]);g.lineTo(p[4],p[5]);g.stroke()});g.restore();
+ for(let i=0;i<6;i++)el(g,14+R()*66,18+R()*62,.7+R()*1,.7+R()*1,al('#ffffff',.2),al('#ffffff',.8))};
+// 53 Aalstrom – das lebende Kraftwerk: ringelt sich um eine Glühbirne, die gleißend aufleuchtet; unten geht in einer kleinen Stadt das Licht an
+D[53]=({c1,c2,c3})=>{glow(52,46,50,c2,.26);gsh(54,32);const bl=mix(c1,'#ffffff',.5),ol=OL(c1);
+ const bolt=(p,w=1.2)=>{g.save();g.shadowColor=c2;g.shadowBlur=6;L(p,c2,w+.8);L(p,'#ffffff',w*.45);g.restore()};
+ // Städtchen am Horizont, Fenster leuchten
+ [[2,74,7,14],[9,68,6,20],[15,76,8,12],[80,72,6,16],[86,66,7,22]].forEach(([x,y,w,h])=>{F(pP([x,y,x+w,y,x+w,y+h,x,y+h]),'#2a2a48');for(let r=0;r<h-4;r+=4)for(let c=1;c<w-1;c+=2.6)el(g,x+c+.6,y+2.4+r,.7,.9,'#ffe890')});
+ soft(12,74,12,8,'#ffe890',.3);soft(86,70,10,8,'#ffe890',.3);
+ // Glühbirne: Fassung, Glas, Glühfaden
+ glow(54,44,22,'#fff4b0',.8);
+ S(pP([49,64,59,64,58,72,50,72]),'#8a8a98',{d:.8,lw:1.3,in:()=>{[66,68,70].forEach(y=>L([49,y,59,y+.6],'#4a4a58',.7))}});S(pE(54,73,3,1.6),'#4a4a58',{d:.4,lw:1});
+ S(pC([54,26,66,30,70,42,66,54,59,64,49,64,42,54,38,42,42,30]),al('#fff8c8',.92),{d:1.6,e:1,lw:1.4,ol:'#8a7a3a',sc:'#e8c860',in:()=>{soft(54,44,13,14,'#ffffff',.9);L([50,64,50,52,52,46,54,50,56,46,58,52,58,64],'#c87a1a',1)}});
+ hl(46,36,2.4,4.4,.5,.8);
+ // Aal: zwei Windungen um die Birne
+ const sp=[94,44,92,62,80,76,60,82,42,78,34,66,40,56,56,54,70,50,72,38,64,26,50,20,38,18],w=[1.4,4,6.5,7.5,8,8,7.8,7.5,7.2,7,6.6,6.2,6];
+ const t=tube(sp,w,48);
+ for(let i=6;i<44;i+=3){const a=t.L[i],b=t.R[i],up=a[1]<b[1]?a:b,s0=t.s[i],nx=up[0]-s0[0],ny=up[1]-s0[1],l=hypot(nx,ny),ux=nx/l,uy=ny/l,h=4+((i/3)%2)*1.6;
+  S(pC([up[0]-uy*2.2,up[1]+ux*2.2,'k',up[0]+ux*h-uy*1.5,up[1]+uy*h+ux*1.5,up[0]+uy*2.2,up[1]-ux*2.2]),al(c2,.9),{d:.5,e:0,lw:1,ol,rim:0})}
+ serpBody(sp,w,c1,bl,{sc:0,ss:4,pat:t=>{g.save();g.shadowColor=c2;g.shadowBlur=5;for(let i=3;i<44;i+=4){const a=t.L[i],b=t.R[i];L([a[0],a[1],(a[0]+b[0])/2+1,(a[1]+b[1])/2],al(c2,.95),2.1)}g.restore()}});
+ // Schwanzspitze als Stecker
+ S(pP(tr([-2.6,-2,2.6,-2,2.6,2.4,-2.6,2.4],94.6,41,.1)),'#3a3a48',{d:.5,lw:1});L([93.4,39,93,35.4],'#c8c8d8',1);L([95.8,39,96.2,35.6],'#c8c8d8',1);
+ // Kopf: stolz, zufrieden
+ serpHead(33,19,8.6,c1,{jc:bl,ic:c2,m:1,eg:c2,sc:0,pup:'r',top:()=>{[0,1,2].forEach(i=>S(pC([37+i*2.4,15,'k',42+i*3,6+i*3,43+i*2,17+i*1.6]),c2,{d:.6,lw:1.2}))}});
+ L([20.4,22.4,25,24.4,31,23.6,35,21],ol,1.1);blush(31,22.6,2.2);
+ // Entladungen und Strahlen der Birne
+ for(let i=0;i<10;i++){const a=i/10*TAU;g.save();g.strokeStyle=al('#fff4b0',.7);g.lineWidth=.9;g.lineCap='round';g.beginPath();g.moveTo(54+cos(a)*24,44+sin(a)*24);g.lineTo(54+cos(a)*(28+i%2*4),44+sin(a)*(28+i%2*4));g.stroke();g.restore()}
+ bolt([12,28,16,34,10,36,16,44]);bolt([70,88,76,84,80,90],1);bolt([84,16,80,22,86,24,82,30],1);bolt([12,52,10,60,14,64],.9)};
 
 // 54 Dämmerfux – erscheint, wenn die Sonne untergeht
 D[54]=({c1,c2,c3})=>{gsh(50,24);const dk=sh(c1,-.3),dusk='#f08a5a';
