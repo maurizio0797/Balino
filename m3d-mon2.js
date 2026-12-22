@@ -126,4 +126,5 @@ D[93]={v:3.6,s:1.2,w:.95,build(m){qb(m,{h:.86,L:.46,w:.33,nk:[0,1.16,.6],hd:[0,1
  const kb=[flat0(new THREE.IcosahedronGeometry(.2,0),[0,1.36,-1.52])];for(let i=0;i<14;i++){const y=1-i/13*2,a=i*2.4,r=Math.sqrt(1-y*y),d=[cos(a)*r,y,sin(a)*r];kb.push(...shard([d[0]*.13,1.36+d[1]*.13,-1.52+d[2]*.13],[d[0]*.34,1.36+d[1]*.34,-1.52+d[2]*.34],.09,4))}m.add('t3',kb,{c:'#8a6a4a',flat:1,tex:.22})},
  anim(B,t,a,p){qa(B,t,a,p,{w:1,q:.55});const s=sin(t*1.0);B.w1.rotation.z=.12-s*.045;B.w2.rotation.z=-.12+s*.045;B.w1.rotation.y=.42;B.w2.rotation.y=-.42;B.t1.rotation.y=.14*sin(t*.9);B.t2.rotation.y=.16*sin(t*.9-.7);B.jw.rotation.x=.02+(a=='look'?.25:0);if(a=='atk'){const k=atk(p),f=max(0,k);B.w1.rotation.z-=k*.4;B.w2.rotation.z+=k*.4;B.jw.rotation.x=f*.5;B.t1.rotation.x=f*.3}}};
 function flat0(g,c){const q=T.flat(g);q.translate(...c);return q}
+M3.Q={qb,qlegs,qa,ears,smile,fl,FL};
 })();

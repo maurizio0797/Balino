@@ -2,7 +2,7 @@
 
 Stufen: offen / in Arbeit / umgesetzt / geprüft
 
-**12 von 135 Arten** haben ein echtes 3D-Modell. Alle anderen zeigen noch die alte 2D-Zeichnung.
+**30 von 135 Arten** haben ein echtes 3D-Modell. Alle anderen zeigen noch die alte 2D-Zeichnung.
 
 „Geprüft“ heißt: Modell von allen Seiten, Angriff, Treffer, Umfallen und Kampfbild am Bildschirm angesehen. Getestet in Chromium mit Software-Grafik, nicht auf einem echten Handy.
 
@@ -19,24 +19,24 @@ Stufen: offen / in Arbeit / umgesetzt / geprüft
 | 007 | Tropfli | geprüft |
 | 008 | Wogar | geprüft |
 | 009 | Maelstryx | geprüft |
-| 010 | Knabbs | offen |
-| 011 | Knabbrax | offen |
-| 012 | Flatterling | offen |
-| 013 | Böenfalk | offen |
-| 014 | Sturmaar | offen |
-| 015 | Raupix | offen |
-| 016 | Kokonis | offen |
-| 017 | Toxifalter | offen |
-| 018 | Funkel | offen |
-| 019 | Blitzar | offen |
-| 020 | Kieselin | offen |
-| 021 | Granitor | offen |
-| 022 | Monolithos | offen |
-| 023 | Pfützel | offen |
-| 024 | Teichard | offen |
-| 025 | Pilzling | offen |
-| 026 | Sporagon | offen |
-| 027 | Aschlin | offen |
+| 010 | Knabbs | geprüft |
+| 011 | Knabbrax | geprüft |
+| 012 | Flatterling | geprüft |
+| 013 | Böenfalk | geprüft |
+| 014 | Sturmaar | geprüft |
+| 015 | Raupix | geprüft |
+| 016 | Kokonis | geprüft |
+| 017 | Toxifalter | geprüft |
+| 018 | Funkel | geprüft |
+| 019 | Blitzar | geprüft |
+| 020 | Kieselin | geprüft |
+| 021 | Granitor | geprüft |
+| 022 | Monolithos | geprüft |
+| 023 | Pfützel | geprüft |
+| 024 | Teichard | geprüft |
+| 025 | Pilzling | geprüft |
+| 026 | Sporagon | geprüft |
+| 027 | Aschlin | geprüft |
 | 028 | Schlackor | offen |
 | 029 | Nebelin | offen |
 | 030 | Spukat | offen |
@@ -148,13 +148,13 @@ Stufen: offen / in Arbeit / umgesetzt / geprüft
 
 ## Gebiete
 
-Figuren sowie Laub- und Nadelbäume sind überall in 3D. Häuser (außer Labor), Hallen und übrige Pflanzen sind noch im alten Stil.
+Figuren, hohes Gras sowie Laub- und Nadelbäume sind in 3D. Häuser (außer Labor), Hallen (außer Farnstadt) und übrige Pflanzen sind noch im alten Stil.
 
 | Nr. | Gebiet | Stand |
 |---|---|---|
 | 1 | Lindhain | in Arbeit (Labor, Linde, Steine, Blumenbeet fertig) |
-| 2 | Wiesenpfad | offen |
-| 3 | Farnstadt | offen |
+| 2 | Wiesenpfad | in Arbeit (3D-Gras und Bäume fertig) |
+| 3 | Farnstadt | in Arbeit (Wurzelhalle, Farne, Bäume fertig) |
 | 4 | Flüsterwald | offen |
 | 5 | Kieselhafen | offen |
 | 6 | Salzküste | offen |

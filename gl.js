@@ -58,6 +58,7 @@ function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<10
  GL.gr=[[],[]];GL.chests=[];GL.water=[];for(let i=0;i<w*h;i++)if(a.g[i]=='w')GL.water.push(i%w,i/w|0);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const o=a.o[y*w+x];if(!o||o=='B'||o=='D'||o=='f'||o=='X'||o=='Y')continue;const v=(hsh(x,y,a.id+7)*6)|0;
   if(o=='T')tree(x,y);
+  else if(o=='g'&&typeof W3!='undefined'&&W3.grass(b,x,y,T3D)){}
   else if(o=='g'){const gv=v%4;for(let f=0;f<2;f++){add('G'+f+'|'+b+gv,()=>limg('G'+b+f+gv,32,32,k=>pGrass(k,b,f,gv),GO),1.06,1.06,x+.5,y+.97);add('G'+f+'|'+b+((gv+2)%4)+'b',()=>limg('G'+b+f+((gv+2)%4),32,32,k=>pGrass(k,b,f,(gv+2)%4),GO),1.06,1.06,x+.5+(hsh(x,y,9)-.5)*.3,y+.5,.9)}}
   else if(o=='P'){const tw=a.def.k=='town'?1:0;add('P'+b+v+tw,()=>limg('P'+b+v+tw,32,44,k=>{k.translate(0,12);typeof pProp=='function'?pProp(k,b,v,tw):pMisc(k,'R',b)},PO),1,1.375,x+.5,y+.95,1.1)}
   else if(o=='c')GL.chests.push({i:y*w+x,x,y});
