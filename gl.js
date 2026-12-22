@@ -2,7 +2,7 @@
 // ===== 3D-Weltansicht (geneigte Kamera, stehende Figuren und Objekte, Nebel in der Tiefe) =====
 let GL=null;
 let TP=48;const LEAN=.3,CAM_L=13,CAM_P=.64,CAM_H=CAM_L*Math.sin(CAM_P),CAM_D=CAM_L*Math.cos(CAM_P);
-function glInit(){try{if(typeof THREE=='undefined')return;const c=$('gl'),r=new THREE.WebGLRenderer({canvas:c,antialias:true,alpha:false,powerPreference:'high-performance'});
+function glInit(){try{if(typeof THREE=='undefined')return;const c=$('gl'),r=new THREE.WebGLRenderer({canvas:c,antialias:true,alpha:true,powerPreference:'high-performance'});
  r.setPixelRatio(1);r.setSize(VW*S,VH*S,false);GL={r,scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(36,VW/VH,1,90),area:null,tex:new Map(),v:new THREE.Vector3(),cx:0,cz:0};
  c.addEventListener('webglcontextlost',e=>{e.preventDefault();GL=null;c.style.display='none'})}catch(e){GL=null}}
 function glTex(key,cvs){let t=GL.tex.get(key);if(!t){t=new THREE.CanvasTexture(cvs);t.anisotropy=4;GL.tex.set(key,t)}return t}
@@ -54,9 +54,9 @@ function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<10
  const und=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshBasicMaterial({color:out?sh(B_.g,-.12):'#0a0814'}));und.rotation.x=-Math.PI/2;und.position.set(w/2,-.02,h/2);grp.add(und);
  // --- stehende Objekte (instanziert)
  const GO={u:S*.5,mat:'leaf',tex:.6,rim:'#fff8c0',rimS:.35,form:.6},PO={u:S*.55,mat:'wood',rim:'#fff0c8',rimS:.45},RO={u:S*.55,mat:'rock',rim:'#fff0c8',rimS:.45};const inst={},add=(key,fn,qw,qh,x,z,s)=>{(inst[key]||(inst[key]={fn,qw,qh,list:[]})).list.push(x,z,s||1)};
- const tree=(x,y)=>{const v=(hsh(x,y,a.id+7)*6)|0;add('T'+b+v,()=>limg('T'+b+v,48,64,k=>pTree(k,b,v),{u:S*.62,mat:TMAT[B_.tr[v%B_.tr.length]]||'tree',rim:'#fff2c0',rimS:.5,seed:v*9}),1.5,2,x+.5,y+.93,.92+hsh(x,y,5)*.22);if(B_.tr[v%B_.tr.length]=='lamp'&&x>=0&&y>=0&&x<w&&y<h)GL.glows.push([x+.5,1.1,y+.9,1])};
+ const T3D=[];const tree=(x,y)=>{const v=(hsh(x,y,a.id+7)*6)|0,k3=typeof W3!='undefined'&&W3.kind(B_.tr[v%B_.tr.length],b);if(k3){T3D.push([k3,x+.5,y+.75,.9+hsh(x,y,5)*.3,hsh(x,y,6)*6.28,(hsh(x,y,8)-.5)*.12]);return}add('T'+b+v,()=>limg('T'+b+v,48,64,k=>pTree(k,b,v),{u:S*.62,mat:TMAT[B_.tr[v%B_.tr.length]]||'tree',rim:'#fff2c0',rimS:.5,seed:v*9}),1.5,2,x+.5,y+.93,.92+hsh(x,y,5)*.22);if(B_.tr[v%B_.tr.length]=='lamp'&&x>=0&&y>=0&&x<w&&y<h)GL.glows.push([x+.5,1.1,y+.9,1])};
  GL.gr=[[],[]];GL.chests=[];GL.water=[];for(let i=0;i<w*h;i++)if(a.g[i]=='w')GL.water.push(i%w,i/w|0);
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){const o=a.o[y*w+x];if(!o||o=='B'||o=='D'||o=='f'||o=='X')continue;const v=(hsh(x,y,a.id+7)*6)|0;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const o=a.o[y*w+x];if(!o||o=='B'||o=='D'||o=='f'||o=='X'||o=='Y')continue;const v=(hsh(x,y,a.id+7)*6)|0;
   if(o=='T')tree(x,y);
   else if(o=='g'){const gv=v%4;for(let f=0;f<2;f++){add('G'+f+'|'+b+gv,()=>limg('G'+b+f+gv,32,32,k=>pGrass(k,b,f,gv),GO),1.06,1.06,x+.5,y+.97);add('G'+f+'|'+b+((gv+2)%4)+'b',()=>limg('G'+b+f+((gv+2)%4),32,32,k=>pGrass(k,b,f,(gv+2)%4),GO),1.06,1.06,x+.5+(hsh(x,y,9)-.5)*.3,y+.5,.9)}}
   else if(o=='P'){const tw=a.def.k=='town'?1:0;add('P'+b+v+tw,()=>limg('P'+b+v+tw,32,44,k=>{k.translate(0,12);typeof pProp=='function'?pProp(k,b,v,tw):pMisc(k,'R',b)},PO),1,1.375,x+.5,y+.95,1.1)}
@@ -67,7 +67,7 @@ function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<10
   if(a.gym!=null){const col=a.gym<8?TC[GYMS[a.gym].t]:'#c8a030';wd('banner',2,col);wd('banner',8,col);wd('torch',1,'');wd('torch',9,'');wd('torch',4,'');wd('torch',6,'')}
   else if(a.house){const fr=x=>a.o[2*w+x]!='Q'||a.fur[2*w+x]=='bed';[2,4,6].forEach((x,i)=>{if(fr(x))wd(i==1?'window':'frame',x,['#8ac8e8','#e8c8a0','#c8e0a8'][(a.id+i)%3])});wd('torch',fr(5)?5:3,'')}}
  if(out)for(let y=-7;y<h+5;y++)for(let x=-9;x<w+9;x++)if(x<0||y<0||x>=w||y>=h)tree(x,y);
- for(const bl of a.blds){const key='B'+bl.type+b+(bl.gym||0)+'_'+bl.v%3,bim=()=>limg(key,160,140,k=>{k.translate(0,4);pBuild(k,bl.type,b,bl.type=='gym'?GYMS[bl.gym].t:0,bl.v)},{u:S*.7,mat:'wall',rim:'#fff0c8',rimS:.45,form:.8});grp.add(bl.type=='gym'||bl.type=='hall'?temple3D(key,bim(),bl,bl.type=='gym'?TC[GYMS[bl.gym].t]:'#d6a32e'):house3D(key,bim(),bl));GL.glows.push([bl.x+1.03,1.5,bl.y+3,0],[bl.x+3.97,1.5,bl.y+3,0])}
+ if(typeof W3!='undefined')W3.build(a,grp,T3D,b,sc.fog);for(const bl of a.blds){if(typeof W3!='undefined'&&W3.bld(bl,grp)){GL.glows.push([bl.x+1.03,1.1,bl.y+3,0],[bl.x+3.97,1.1,bl.y+3,0]);continue}const key='B'+bl.type+b+(bl.gym||0)+'_'+bl.v%3,bim=()=>limg(key,160,140,k=>{k.translate(0,4);pBuild(k,bl.type,b,bl.type=='gym'?GYMS[bl.gym].t:0,bl.v)},{u:S*.7,mat:'wall',rim:'#fff0c8',rimS:.45,form:.8});grp.add(bl.type=='gym'||bl.type=='hall'?temple3D(key,bim(),bl,bl.type=='gym'?TC[GYMS[bl.gym].t]:'#d6a32e'):house3D(key,bim(),bl));GL.glows.push([bl.x+1.03,1.5,bl.y+3,0],[bl.x+3.97,1.5,bl.y+3,0])}
  const M=new THREE.Matrix4(),P_=new THREE.Vector3(),Q=new THREE.Quaternion().setFromEuler(new THREE.Euler(-LEAN,0,0)),SC=new THREE.Vector3();
  for(const key in inst){const it=inst[key],n=it.list.length/3,k0=key[0],sw=k0=='G'?.05:k0=='T'?(SWAY[B_.tr[(+key[key.length-1])%B_.tr.length]]||0):0,m=new THREE.InstancedMesh(glQuad(it.qw,it.qh),glMat(key,it.im=it.fn(),sw),n);m.frustumCulled=false;
   for(let i=0;i<n;i++){const s=it.list[i*3+2];P_.set(it.list[i*3],key[0]=='T'?-.1*s:key[0]=='B'?-.08:0,it.list[i*3+1]);SC.set(s,s,s);M.compose(P_,Q,SC);m.setMatrixAt(i,M)}
@@ -89,7 +89,7 @@ function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<10
  // --- bewegliche Figuren
  const shT=glTex('chsh',timg('chsh',32,16,k=>{const r=k.createRadialGradient(16,8,1,16,8,15);r.addColorStop(0,'rgba(10,8,40,.55)');r.addColorStop(.6,'rgba(10,8,40,.3)');r.addColorStop(1,'rgba(10,8,40,0)');k.fillStyle=r;k.save();k.translate(0,4);k.scale(1,.5);k.fillRect(0,0,32,16);k.restore()}));
  const ch=n=>{const sm_=new THREE.Mesh(new THREE.PlaneGeometry(1.25,.62),new THREE.MeshBasicMaterial({map:shT,transparent:true,depthWrite:false}));sm_.rotation.x=-Math.PI/2;sm_.renderOrder=-1;grp.add(sm_);const m=new THREE.Mesh(glQuad(1.32,1.815),new THREE.MeshBasicMaterial({map:glTex('h00',charImg(PAL.hero,0,0)),alphaTest:.5,alphaToCoverage:true}));m.rotation.x=-LEAN;m.userData.sh=sm_;grp.add(m);return m};
- GL.pm=ch();GL.nm=a.npcs.map(ch);GL.pg=new THREE.Mesh(glQuad(1.32,1.815),new THREE.MeshBasicMaterial({map:glTex('h00',charImg(PAL.hero,0,0)),transparent:true,opacity:.28,depthTest:false,depthWrite:false,fog:false}));GL.pg.rotation.x=-LEAN;GL.pg.renderOrder=9;grp.add(GL.pg);GL.chests.forEach(c=>{c.m=new THREE.Mesh(glQuad(1,1.0625),glMat('c'+b,limg('c'+b,32,34,k=>{k.translate(0,2);pMisc(k,'c',b)},PO)));c.m.rotation.x=-LEAN;c.m.position.set(c.x+.5,0,c.y+.93);grp.add(c.m)});
+ GL.pm=ch();GL.nm=a.npcs.map(ch);if(typeof W3!='undefined')W3.people(a);GL.pg=new THREE.Mesh(glQuad(1.32,1.815),new THREE.MeshBasicMaterial({map:glTex('h00',charImg(PAL.hero,0,0)),transparent:true,opacity:.28,depthTest:false,depthWrite:false,fog:false}));GL.pg.rotation.x=-LEAN;GL.pg.renderOrder=9;grp.add(GL.pg);GL.chests.forEach(c=>{c.m=new THREE.Mesh(glQuad(1,1.0625),glMat('c'+b,limg('c'+b,32,34,k=>{k.translate(0,2);pMisc(k,'c',b)},PO)));c.m.rotation.x=-LEAN;c.m.position.set(c.x+.5,0,c.y+.93);grp.add(c.m)});
  GL.cx=P.x+.5;GL.cz=P.y+.5}
 function glProj(x,y,z){const v=GL.v.set(x,y,z).project(GL.cam);return[(v.x+1)/2*VW,(1-v.y)/2*VH,v.z]}
 function drawWorldGL(dt){if(GL.area!==A)glBuild();const b=A.b,B_=BIO[b],px=P.mv>0?P.x+(P.tx-P.x)*P.mv:P.x,py=P.mv>0?P.y+(P.ty-P.y)*P.mv:P.y,cam=GL.cam;
@@ -97,6 +97,7 @@ function drawWorldGL(dt){if(GL.area!==A)glBuild();const b=A.b,B_=BIO[b],px=P.mv>
  const gf=Math.floor(tick/520)%2;GL.gr[0].forEach(m=>m.visible=!gf);GL.gr[1].forEach(m=>m.visible=!!gf);
  const fr=P.mv>0&&P.mv<.6?(P.stp%2?1:2):0;GL.pm.material.map=glTex('h'+P.dir+fr,charImg(PAL.hero,P.dir,fr));GL.pm.position.set(px+.5,0,py+.8);GL.pm.userData.sh.position.set(px+.55,.02,py+.83);GL.pg.material.map=GL.pm.material.map;GL.pg.position.copy(GL.pm.position);
  A.npcs.forEach((n,i)=>{const m=GL.nm[i];m.userData.sh.visible=m.visible=vis(n);if(!m.visible)return;m.userData.sh.position.set(n.x+.55,.02,n.y+.83);let id=n.pal._gl;if(!id)id=n.pal._gl=++glTex.n;m.material.map=glTex('n'+id+'_'+n.dir,charImg(n.pal,n.dir,0));m.position.set(n.x+.5,0,n.y+.8);m.scale.y=1+Math.sin(tick/640+n.x*1.7)*.012});
+ if(typeof W3!='undefined')W3.frame(dt,px,py);
  GL.chests.forEach(c=>c.m.visible=A.o[c.i]=='c');
  if(CFG.bloom&&glPost())glPostRun(cam);else{GL.r.setRenderTarget(null);GL.r.render(GL.scene,cam)}
  // --- 2D-Ebene darüber: Effekte, Licht, Stimmung

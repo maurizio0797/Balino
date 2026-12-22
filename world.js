@@ -2,7 +2,7 @@
 const _ac={};
 function genArea(id){return _ac[id]||(_ac[id]=id>=200?genHouse(id-200):id>=100?genGym(id-100):genOut(id))}
 const dirOf=v=>v[1]>0?0:v[0]<0?1:v[0]>0?2:3;
-const BLOCK='TRBWlcSPQ';
+const BLOCK='TRBWlcSPQY';
 function genOut(id){
  const a=AREAS[id],w=a.w,h=a.h,R=rng(id*9173+11),g=new Array(w*h).fill('.'),o=new Array(w*h).fill(''),I=(x,y)=>y*w+x;
  const town=a.k=='town',cave=a.k=='cave',midX=w>>1,midY=h>>1,y1=Math.floor(h*.36),y2=Math.floor(h*.7);
@@ -71,6 +71,7 @@ function genOut(id){
  if(town)for(const b of blds)for(const x of[b.x,b.x+4]){const i=I(x,b.fy);if(g[i]=='.'&&(!o[i]||o[i]=='f')&&!used.has(i)&&hsh(x,b.fy,id+3)<.7){o[i]='P';used.add(i)}}
  for(let y=4;y<h-4;y++)for(let x=4;x<w-4;x++){const i=I(x,y);if(g[i]!='.'||(o[i]&&o[i]!='f')||used.has(i)||dp[i]<1||hsh(x,y,id+41)>(town?.05:.014))continue;
   let ok=1;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if((dx||dy)&&(!open(I(x+dx,y+dy))||npcs.some(n=>n.x==x+dx&&n.y==y+dy)))ok=0;if(ok)o[i]='P'}
+ if(id==0)for(const[x,y]of[[7,15],[8,15],[7,16],[8,16],[9,17],[10,17]]){o[I(x,y)]='Y'}
  return{id,def:a,b:a.b,w,h,g,o,npcs,blds,doors,gates,chests,path,cave}}
 
 function genGym(n){const L=GYMS[n],w=11,h=12,g=new Array(w*h).fill('F'),o=new Array(w*h).fill(''),I=(x,y)=>y*w+x;
