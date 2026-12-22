@@ -69,7 +69,9 @@ class Modell:
         lo, hi = A(*lo), A(*hi); n = np.ceil((hi-lo)/h).astype(int)+1
         ax = [lo[i]+h*np.arange(n[i]) for i in range(3)]
         G = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3)
-        V, F, _, _ = marching_cubes(f(G).reshape(n), 0, spacing=(h,)*3); V = V+lo
+        n4 = n//4+1; g4 = np.stack(np.meshgrid(*[lo[i]+h*(4*np.arange(n4[i])+1.5) for i in range(3)], indexing='ij'), -1).reshape(-1, 3)
+        fe = np.repeat(np.repeat(np.repeat(f(g4).reshape(n4), 4, 0), 4, 1), 4, 2)[:n[0], :n[1], :n[2]].ravel().copy(); nah = abs(fe) < 9*h; fe[nah] = f(G[nah])
+        V, F, _, _ = marching_cubes(fe.reshape(n), 0, spacing=(h,)*3); V = V+lo
         if len(F) > tris: V, F = fs.simplify(V.astype(np.float32), F.astype(np.int32), target_reduction=1-tris/len(F), agg=3)
         V = V.astype(float)
         for _ in range(2): V = V-grad(f, V)*np.clip(f(V), -.02, .02)[:, None]
@@ -129,9 +131,7 @@ class Modell:
         p = A([x, y, z0]).reshape(1, 3)
         for _ in range(80): p[:, 2] -= s.f(p)*.7
         n = grad(s.f, p)[0]; return p[0]+n*off, n
-    # ---- Gesicht: liegt genau auf der Haut ----
-    def rahmen(s, x, y, vorn=.7):
-        p, n = s.auf(x, y); n = n+A(0, 0, vorn); n /= np.linalg.norm(n); ex = np.cross(A(0, 1, 0), n); ex /= np.linalg.norm(ex); return p, np.stack([ex, np.cross(n, ex), n], 1)
+    # ---- Zeichnungen liegen genau auf der Haut ----
     def bild(s, fr, O, color, lift, W, sub=4, mat='auge'):
         """Fläche mit Umriss O (n,2), auf die Haut projiziert"""
         p, M = fr; O = np.array(O, float); c = O.mean(0); k = len(O); U = [c]+[c+(o-c)*i/sub for i in range(1, sub+1) for o in O]; U = np.array(U)
@@ -144,35 +144,43 @@ class Modell:
         for i in range(sub-1):
             for j in range(k): a, b = 1+i*k+j, 1+i*k+(j+1) % k; F += [(a, a+k, b), (b, a+k, b+k)]
         s.add(V, N, orient(V, np.array(F), N), color(U) if callable(color) else color, W, mat)
-    def auge(s, x, y, a, b, iris, seite, W='auge', schraeg=0., p=2.3, rand='#1a1024', rd=(.045, .1), wimper=(), blick=(0, 0), ir=(.8, 1.12), pup=(.5, .55), kern=None, glanz='gross', lid=None, lidh=.4, lidn=0., zu=(1, 0), vorn=.7):
-        """Jedes Monster bekommt eigene Werte. schraeg: Neigung der ganzen Augenform, ir/pup: Größe von Iris/Pupille,
-        wimper: Winkel der Wimpern, lid: Farbe eines halb geschlossenen Lids (Höhe lidh, Neigung lidn), zu: Bogen/Neigung des geschlossenen Auges"""
-        sg = 1 if x > 0 else -1; fr = s.rahmen(x, y, vorn); th = np.arange(64)/64*2*PI; W = W+seite; dr = lambda P: P+np.stack([0*P[:, 0], schraeg*P[:, 0]*sg], 1)
-        E = lambda t: np.stack([a*np.sign(cos(t))*abs(cos(t))**(2/p), b*np.sign(sin(t))*abs(sin(t))**(2/p)], -1)
-        def innen(P, k=.97):
-            m = (abs(P[:, 0]/a)**p+abs(P[:, 1]/b)**p)**(1/p); return P*np.minimum(1, k/np.maximum(m, 1e-6))[:, None]
-        B = lambda O, c, l, sub=4: s.bild(fr, dr(O), c, l, W, sub)
-        e = E(th); ob = step(-.35, .75, sin(th)); dk = col(rand); B(e*(1+rd[0]+(rd[1]-rd[0])*ob)[:, None], dk, .0025, 5)
-        for w, l in wimper:                 # einzelne Wimpern außen
-            w = w if sg > 0 else PI-w; q = E(np.array([w]))[0]; d = A(cos(w), sin(w)*1.1)*l; n = A(-d[1], d[0])/l*.013; B(np.array([q*.97-n, q*.97+n, q*1.02+d*.6+n*.5+A(0, l*.05), q+d+A(0, l*.3), q*1.02+d*.5-n*.6])[::1], dk, .0045, 2)
-        w1, w2 = col('#ffffff'), col('#bfc8e6'); B(e*.965, lambda U: mix(w1, w2, step(.15, 1, U[:, 1]/b)), .005, 5)
-        c = A(blick[0]*sg*a, blick[1]*b); ic = col(iris); kc = col(kern) if kern else ic*1.3+.05
-        ob_ = lambda q, k=.985: innen(np.stack([c[0]+q*ir[0]*a*cos(th), c[1]+q*ir[1]*b*sin(th)], 1), k); kr = lambda q, dx=0, dy=0, h=1.: innen(np.stack([c[0]+dx*b+q*b*cos(th), c[1]+dy*b+q*b*h*sin(th)], 1))
-        B(ob_(1), dk, .0072, 5)
-        def if_(U):
-            U = U-A(0, 0) if not schraeg else np.stack([U[:, 0], U[:, 1]-schraeg*U[:, 0]*sg], 1); d = U-c; h = d[:, 1]/(b*ir[1]); m = np.hypot(d[:, 0]/(a*ir[0]), h); C = mix(ic**1.6*.35, np.minimum(ic*1.2+.03, 1), step(.6, -.55, h)); st = .5+.5*sin(np.arctan2(d[:, 1], d[:, 0])*16)
-            return np.minimum(mix(C, kc, step(1., .45, m)*(.3+.55*st)*step(.7, -.3, h)), 1)
-        B(ob_(.9, .95), if_, .0094, 7)
-        P = innen(np.stack([c[0]+pup[0]*a*np.sign(cos(th))*abs(cos(th))**(1 if pup[0] > .25 else 1.6)*ir[0], c[1]+pup[1]*b*sin(th)*ir[1]], 1), .93); B(P, col('#0d0914'), .0116)
-        wh = col('#ffffff')
-        if glanz == 'weich': B(kr(.24, -.3, .3, .85), wh, .015, 3); B(kr(.42, .05, -.6, .3), lambda U: mix(kc, wh, .45), .013, 3)
-        if glanz == 'scharf': B(kr(.2, -.3, .3, 1.1), wh, .015, 3); B(kr(.09, .3, -.35), wh, .015, 2)
-        if glanz == 'funkel':
-            B(kr(.27, -.26, .33, 1.05), wh, .015, 3); B(kr(.14, .3, -.28), wh, .015, 2); B(kr(.075, .32, .22), wh, .015, 2); B(kr(.06, -.3, -.3), wh, .015, 2); B(kr(.36, 0, -.56, .3), lambda U: mix(kc, wh, .6), .0128, 3)
-        if lid:                             # schweres Lid über dem Auge
-            li = lambda u, d: b*(lidh+d)+lidn*u*sg+b*.16*(1-(u/a)**2); X = e*1.005
-            for d, cc, l in ((0, dk, .018), (.13, col(lid), .021)): Y = X.copy(); Y[:, 1] = np.maximum(Y[:, 1], li(Y[:, 0], d)); B(Y*(1 if not d else .985), cc if not d else (lambda U: mix(col(lid)*.72, col(lid), step(1, .3, U[:, 1]/b))), l, 5)
-        u = np.linspace(-1, 1, 13); L = [s.auf(x+t*a*.95, y-b*.2+zu[0]*b*.32*(t*t-.5)+zu[1]*t*sg*b, .004)[0] for t in u]; s.rohr(L, .017*(1-.6*abs(u)**3)*(a/.12)**.5, dk, 'zu'+seite, 6)
+    def blick(s, p0, n, form, gr, iris, seite, sg, weiss='#f4f6ff', rand='#14101c', ir=.62, schlitz=.3, mitte=(0, .02), lid=.3):
+        """Scharfes Auge. form: Vieleck (außen = +u), gr: Größe"""
+        O = np.array(form, float)
+        for _ in range(2): O = np.stack([O*.78+np.roll(O, -1, 0)*.22, O*.22+np.roll(O, -1, 0)*.78], 1).reshape(-1, 2)
+        O = O*gr*A(sg, 1); fr = s.frei(p0, n); c = O.mean(0); W = 'auge'+seite; s.setz(W, fr[0]); s.setz('zu'+seite, fr[0]); dk = col(rand)
+        def innen(P, k=.93):
+            D = np.roll(O, -1, 0)-O; N = np.stack([D[:, 1], -D[:, 0]], 1); N *= np.sign(((O-c)*N).sum(1))[:, None]; d = P-c; q = (d@N.T)/((O-c)*N).sum(1); return c+d/np.maximum(q.max(1)/k, 1)[:, None]
+        B = lambda P, cc, l, sub=3: s.bild(fr, P, cc, l, W, sub)
+        ob = np.maximum(0, (O-c)[:, 1]/gr); B(c+(O-c)*1.16+np.stack([0*ob, ob*gr*lid], 1), dk, .0022, 4); B(c+(O-c)*.97, lambda U: mix(col(weiss), col(weiss)*.6, step(.0, .5, (U[:, 1]-c[1])/gr)), .004, 4)
+        t = np.arange(32)/32*2*PI; m = c+A(mitte[0]*sg, mitte[1])*gr; kr = lambda a, b, dx=0, dy=0: innen(m+A(dx, dy)*gr+np.stack([a*gr*cos(t), b*gr*sin(t)], 1)); ic = col(iris)
+        B(kr(ir*1.12, ir*1.12), dk, .0055); B(kr(ir, ir), lambda U: mix(np.minimum(ic*1.5+.05, 1), ic*.35, step(-.45, .5, (U[:, 1]-m[1])/gr)), .007, 4); B(kr(schlitz*ir, ir*.8), col('#08060c'), .0085); B(kr(.15, .15, -.2, .2), col('#ffffff'), .01, 2)
+        L = O[np.argsort(O[:, 0]*sg)]; a, b = L[0], L[-1]; P = [s.haut(fr[0]+fr[1]@A(*(a*(1-k)+b*k-A(0, gr*.25*sin(PI*k))), 0)) for k in np.linspace(0, 1, 8)]; s.rohr(P, gr*.11*np.array([.5, .9, 1, 1, 1, 1, .8, .4]), dk, 'zu'+seite, 6)
+    def haut(s, p):
+        p = A(*p)[None]
+        for _ in range(14): p = p-grad(s.f, p)*np.clip(s.f(p), -.05, .05)[:, None]
+        return p[0]
+    def setz(s, n, p): i = s.ix[n]; s.pos[i] = p; s.bones[i] = (n, s.bones[i][1], tuple(p))
+    def segel(s, K, dip, c, W, dick=.008, mat='nass', sub=6, m=7, bieg=(0, 0, 0), **k):
+        """Flosse: K = Strahlen [(Wurzel, Spitze)], Haut dazwischen eingezogen. c: Farben Wurzel, Mitte, Rand, Strahl"""
+        K = np.array(K, float); n = (len(K)-1)*sub+1; u = np.linspace(0, len(K)-1, n); g0 = [np.stack([np.interp(u, np.arange(len(K)), K[:, e, i]) for i in range(3)], 1) for e in (0, 1)]; f = u % 1; d = np.where((f < 1e-6) | (f > 1-1e-6), 0, sin(PI*np.clip(f, 0, 1))**.75)*dip; v = np.linspace(0, 1, m)
+        P = np.stack([g0[0]+(g0[1]-g0[0])*(q*(1-d*q))[:, None]+A(*bieg)*(q*q) for q in v], 1); Fl = np.array([t for i in range(n-1) for j in range(m-1) for a in [i*m+j] for t in [(a, a+m, a+1), (a+1, a+m, a+m+1)]]); V0 = P.reshape(-1, 3); a, b, e = V0[Fl].transpose(1, 0, 2); fn = np.cross(b-a, e-a); N = np.zeros_like(V0)
+        for i in range(3): np.add.at(N, Fl[:, i], fn)
+        N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12); U, Q = np.repeat(d/dip, m), np.tile(v, n); th = dick*(1.05-Q)*(1+1.3*(1-U)**4); c = [col(x) for x in c]; C = mix(mix(c[0], c[1], step(0, .55, Q)), c[2], step(.5, 1, Q)); C = mix(C, c[3], (1-U)**5*.85)
+        for sg in (1, -1): NN = N*sg; V = V0+NN*th[:, None]; s.add(V, NN, orient(V, Fl, NN), C, W, mat, **k)
+    def flammen(s, Z, cs, W, tris, h=.0085, baender=(-1, .86), k=.014):
+        """Z: Zungen (Punkte, Radius)"""
+        Z = [(spline(P, 9), q*np.array([.7, 1, .97, .8, .58, .38, .22, .1, .008])) for P, q in Z]; a, b, d = map(col, cs); D = lambda p: np.stack([dcone(p, P[i], P[i+1], R[i], R[i+1]) for P, R in Z for i in range(8)], 1)
+        def f(p):
+            X = D(p); r_ = X[:, :8].min(1)
+            for i in range(1, len(Z)): r_ = smin(r_, X[:, i*8:i*8+8].min(1), k)
+            return r_
+        def par(p):
+            X = np.stack([np.clip(((p-P[i])@(P[i+1]-P[i]))/((P[i+1]-P[i])@(P[i+1]-P[i])), 0, 1)+i for P, _ in Z for i in range(8)], 1)/8; w = np.exp(-(D(p)-D(p).min(1, keepdims=True))/.012); return (X*w).sum(1)/w.sum(1)
+        A_ = np.concatenate([P for P, _ in Z]); q = max(R.max() for _, R in Z)
+        def fc(V, N, r_): t = par(V); C = mix(a, b, step(.1, .5, t)); C = mix(C, d, step(.42, .88, t)*.85); C = mix(C, mix(a, b, .15), (r_ & 1) > 0); return mix(C, d*.85, (r_ & 2) > 0)
+        s.sdf(f, A_.min(0)-q-.02, A_.max(0)+q*.6+.02, tris, fc, W, h=h, cuts=(lambda p: par(p)-baender[0], lambda p: baender[1]-par(p)), mat='feuer', hull=0)
+    def kralle(s, p, d, l, q, c, W, **k): p, d = A(*p), A(*d)/np.linalg.norm(d); s.rohr([p-d*l*.2, p+d*l*.4, p+d*l*.75+A(0, -l*.08, 0), p+d*l+A(0, -l*.22, 0)], [q, q*.85, q*.5, q*.06], c, W, 7, **k)
     # ---- kleine Details ----
     def frei(s, p, n=None):
         """Rahmen an beliebiger Stelle der Haut"""
@@ -233,6 +241,8 @@ class Modell:
         for i, (n, par, pos) in enumerate(s.bones):
             d = dict(name=n, translation=(A(*pos)-(s.pos[s.ix[par]] if par else 0)).tolist()); ch = [j for j, b in enumerate(s.bones) if b[1] == n]
             if ch: d['children'] = ch
+            h = s.haltung.get(n, {})
+            if 's' in h: d['scale'] = [1+x for x in h['s']]
             nodes.append(d)
         ib = np.tile(np.eye(4), (nb, 1, 1)); ib[:, 3, :3] = -s.pos      # spaltenweise
         nodes += [dict(name=s.name, mesh=0, skin=0), dict(name=s.name+'_Kontur', mesh=1, skin=0), dict(name=s.name+'_Modell', children=[0, nb, nb+1])]
@@ -243,7 +253,7 @@ class Modell:
                 fr_ = fn(t/dur); hk = 1-.85*min(1, t/dur*2.2) if name == 'Faint' else 1
                 for b, h in s.haltung.items():
                     ch = dict(fr_.get(b, {})); fr_[b] = ch
-                    for c, v in h.items(): ch[c] = tuple(np.array(ch.get(c, (0, 0, 0)))+np.array(v)*hk)
+                    for c, v in h.items(): ch[c] = tuple(np.array(ch.get(c, (1, 1, 1) if c == 's' else (0, 0, 0)))+np.array(v)*(1 if c == 's' else hk))
                 for b, ch in fr_.items():
                     for c, v in ch.items(): tr.setdefault((b, c), {})[i] = v
             ti = acc(T.astype('<f4'), 5126, 'SCALAR', mm=True); S, Ch = [], []
@@ -285,337 +295,238 @@ def split(V, F, reg, cut, k):
 
 # ---------- gemeinsame Bewegungen ----------
 W2 = 2*PI
-def gesicht(zu=0, auf=0, wut=0, immer=0):
-    """zu: Augen zu, auf: Mund offen, wut: Brauen"""
-    a, z = (.001, 1) if zu else (1, .001); auf = max(auf, .001); m = {} if immer else {'mundZu': {'s': (1, 1, 1) if auf < .3 else (.001,)*3}, 'mundAuf': {'s': (auf,)*3}}
-    if immer: m = {'mundAuf': {'s': (1, max(immer, auf), 1)}}
-    return {'augeL': {'s': (a,)*3}, 'augeR': {'s': (a,)*3}, 'zuL': {'s': (z,)*3}, 'zuR': {'s': (z,)*3}, 'braueL': {'r': (0, 0, .42*wut), 't': (0, -.022*wut, 0)}, 'braueR': {'r': (0, 0, -.42*wut), 't': (0, -.022*wut, 0)}, **m}
-blink = lambda t: abs(t-.4) < .022 or abs(t-.86) < .022 or abs(t-.92) < .02
+def gesicht(zu=0, auf=0):
+    a, z = (.001, 1) if zu else (1, .001); return {'augeL': {'s': (a,)*3}, 'augeR': {'s': (a,)*3}, 'zuL': {'s': (z,)*3}, 'zuR': {'s': (z,)*3}, 'kiefer': {'r': (.62*auf, 0, 0)}}
+GN = [(n, 'kopf', (0, 0, 0)) for n in ('augeL', 'augeR', 'zuL', 'zuR')]
 def keys(t, *kv):
     for (a, x), (b, y) in zip(kv, kv[1:]):
         if t <= b: u = np.clip((t-a)/(b-a), 0, 1); u = u*u*(3-2*u); return np.array(x)*(1-u)+np.array(y)*u
     return np.array(kv[-1][1])
-sq = lambda v: (1-v*.5, 1+v, 1-v*.5)
-def hops(extra):                        # zwei Beine, hüpft
-    def idle(t):
-        b = sin(W2*2*t); return {'koerper': {'s': sq(.022*b)}, 'oben': {'r': (0, .08*sin(W2*t), .05*sin(W2*t+.7))}, **gesicht(blink(t), immer=.8), **extra(t, 1)}
-    def walk(t):
-        u = t*2 % 1; h = max(0, sin(PI*np.clip((u-.15)/.7, 0, 1))); v = keys(u, (0, -.12), (.18, .09), (.5, .02), (.8, .08), (1, -.12)); sd = 1 if t < .5 else -1
-        return {'root': {'t': (0, .24*h, 0), 'r': (.1*cos(PI*u)*h, 0, sd*.07*h)}, 'koerper': {'s': sq(v)}, 'fussL': {'r': (.7*h, 0, 0)}, 'fussR': {'r': (.7*h, 0, 0)}, **gesicht(immer=1), **extra(t, 2)}
-    def attack(t):
-        z = keys(t, (0, 0), (.3, -.16), (.45, .6), (.55, .56), (1, 0)); q = keys(t, (0, 0), (.3, -.3), (.45, .38), (.6, .22), (1, 0)); v = keys(t, (0, 0), (.3, -.14), (.42, .12), (.52, -.1), (.7, .04), (1, 0))
-        return {'root': {'t': (0, .22*max(0, sin(PI*np.clip((t-.3)/.25, 0, 1))), z), 'r': (q, 0, 0)}, 'koerper': {'s': sq(v)}, **gesicht(wut=keys(t, (0, 0), (.2, 1), (.65, 1), (1, 0)), immer=keys(t, (0, .8), (.3, .7), (.42, 1.45), (.6, 1.3), (1, .8))), **extra(t, 2)}
-    def faint(t):
-        v = keys(t, (0, 0), (.15, .08), (.45, -.3), (.6, -.22), (1, -.27)); z = keys(t, (0, 0), (.2, -.12), (.55, .2), (1, .17))
-        return {'koerper': {'s': sq(v)}, 'oben': {'r': (keys(t, (0, 0), (.5, .22), (1, .2)), 0, z)}, **gesicht(t > .3, immer=keys(t, (0, .8), (.4, .35), (1, .35)), wut=-.7*min(1, t*3))}
-    return {'Idle': (3, idle), 'Walk': (1.2, walk), 'Attack': (1., attack), 'Faint': (1.4, faint)}
 VORN, HINTEN = ('vL', 'vR'), ('hL', 'hR')
-def vier(extra, tief, schritt, stoss):  # vier Beine
+def vier(extra, tief, schritt, typisch, td):
     def idle(t):
-        b = sin(W2*2*t); tw = max(0, 1-abs(t-.35)/.04)
-        return {'brust': {'r': (.02*b, 0, 0), 's': (1+.01*b, 1+.015*b, 1)}, 'kopf': {'r': (-.03*b, .16*sin(W2*t), .08*sin(W2*t+.8))}, 'ohrL': {'r': (0, 0, -.3*tw+.04*b)}, 'ohrR': {'r': (0, 0, -.04*b)}, **gesicht(blink(t)), **extra(t, 1)}
+        b = sin(W2*2*t); tw = max(0, 1-abs(t-.35)/.03)
+        return {'brust': {'r': (.012*b, 0, 0), 's': (1+.012*b, 1+.012*b, 1)}, 'hals': {'r': (-.02*b, .1*sin(W2*t), 0)}, 'kopf': {'r': (.02*b, .16*sin(W2*t+.3), .03*sin(W2*t))}, 'ohrL': {'r': (0, 0, -.35*tw)}, 'ohrR': {'r': (0, .1*b, 0)}, **gesicht(abs(t-.62) < .02), **extra(t, 1)}
     def walk(t):
-        d = {'root': {'t': (0, .024*abs(sin(W2*t)), 0)}, 'huefte': {'r': (0, .06*sin(W2*t), .05*sin(W2*t))}, 'brust': {'r': (0, -.09*sin(W2*t), -.05*sin(W2*t))}, 'kopf': {'r': (.05*sin(W2*2*t), .04*sin(W2*t), -.03*sin(W2*t))}}
-        for n, ph in (('vL', 0), ('hR', .08), ('vR', .5), ('hL', .58)): a = W2*(t+ph); d[n+'1'] = {'r': (schritt*sin(a), 0, 0)}; d[n+'2'] = {'r': (schritt*1.3*max(0, cos(a)), 0, 0)}
-        o = .12*sin(W2*2*t+.6); return {**d, 'ohrL': {'r': (0, 0, o)}, 'ohrR': {'r': (0, 0, -o)}, **gesicht(), **extra(t, 2)}
+        d = {'root': {'t': (0, .02*sin(W2*2*t), 0)}, 'huefte': {'r': (0, .05*sin(W2*t), .035*sin(W2*t))}, 'brust': {'r': (0, -.08*sin(W2*t), -.035*sin(W2*t))}, 'hals': {'r': (.05*sin(W2*2*t+.5), .03*sin(W2*t), 0)}, 'kopf': {'r': (-.04*sin(W2*2*t+.5), 0, 0)}}
+        for n, ph in (('vL', 0), ('hR', .1), ('vR', .5), ('hL', .6)): a = W2*(t+ph); v = n[0] == 'v'; d[n+'1'] = {'r': (schritt*sin(a), 0, 0)}; d[n+'2'] = {'r': (schritt*(1.5 if v else 1.1)*max(0, cos(a))**1.3*(1 if v else .9), 0, 0)}
+        return {**d, **gesicht(), **extra(t, 2)}
     def attack(t):
-        z = keys(t, (0, 0), (.3, -.14), (.46, .6), (.56, .58), (1, 0)); q = keys(t, (0, 0), (.3, .14), (.44, -.28), (.56, .12), (1, 0)); h = .24*max(0, sin(PI*np.clip((t-.3)/.24, 0, 1))); v = keys(t, (0, 0), (.3, .3), (.44, -1.), (.56, .15), (1, 0)); hi = keys(t, (0, 0), (.3, -.25), (.44, .85), (.56, -.1), (1, 0)); o = keys(t, (0, 0), (.3, -.45), (.6, -.45), (1, 0))
-        d = {'root': {'t': (0, h, z), 'r': (q, 0, 0)}, 'kopf': {'r': (keys(t, (0, 0), (.3, -.2), (.46, stoss), (.6, .1), (1, 0)), 0, 0)}, 'ohrL': {'r': (o, 0, 0)}, 'ohrR': {'r': (o, 0, 0)}}
-        for n in VORN: d[n+'1'] = {'r': (v, 0, 0)}
+        z = keys(t, (0, 0), (.3, -.18), (.46, .62), (.58, .6), (1, 0)); q = keys(t, (0, 0), (.3, .1), (.43, -.3), (.56, .1), (1, 0)); h = .2*max(0, sin(PI*np.clip((t-.3)/.24, 0, 1))); v = keys(t, (0, 0), (.3, .35), (.43, -.95), (.56, -.1), (1, 0)); hi = keys(t, (0, 0), (.3, -.3), (.44, .75), (.58, -.1), (1, 0)); k = keys(t, (0, 0), (.3, .35), (.45, -.15), (1, 0))
+        d = {'root': {'t': (0, h-.05*k, z), 'r': (q, 0, 0)}, 'hals': {'r': (keys(t, (0, 0), (.3, -.2), (.48, .35), (.6, .15), (1, 0)), 0, 0)}, 'kopf': {'r': (keys(t, (0, 0), (.3, .2), (.44, -.25), (.52, .1), (1, 0)), 0, 0)}}; o = keys(t, (0, 0), (.25, -.45), (.65, -.45), (1, 0)); d['ohrL'] = d['ohrR'] = {'r': (o, 0, 0)}
+        for n in VORN: d[n+'1'] = {'r': (v, 0, 0)}; d[n+'2'] = {'r': (keys(t, (0, 0), (.36, 0), (.41, .9), (.5, 0), (1, 0)), 0, 0)}
         for n in HINTEN: d[n+'1'] = {'r': (hi, 0, 0)}
-        return {**d, **gesicht(wut=keys(t, (0, 0), (.2, 1), (.65, 1), (1, 0)), auf=keys(t, (0, 0), (.3, 0), (.38, 1), (.6, 1), (.72, 0), (1, 0))), **extra(t, 3)}
+        return {**d, **gesicht(auf=keys(t, (0, 0), (.28, .15), (.42, 1), (.52, .9), (.58, .1), (1, 0))), **extra(t, 3)}
     def faint(t):
-        k = keys(t, (0, 0), (.15, 0), (.6, 1), (1, 1)); d = {'root': {'t': (0, -tief*k, 0)}, 'huefte': {'r': (0, 0, .06*k)}, 'kopf': {'r': (.3*k, .1*k, .26*k), 't': (0, -.05*k, .03*k)}, 'ohrL': {'r': (0, 0, -.5*k)}, 'ohrR': {'r': (0, 0, .5*k)}}
-        for n in VORN: d[n+'1'] = {'r': (-1.3*k, 0, 0)}
-        for n in HINTEN: d[n+'1'] = {'r': (1.25*k, 0, 0)}
-        return {**d, **gesicht(t > .3, wut=-.7*min(1, t*3)), **extra(t, 0)}
-    return {'Idle': (3, idle), 'Walk': (.8, walk), 'Attack': (1., attack), 'Faint': (1.4, faint)}
-def gknochen(m, k, ax, ay, by, mx, my):
-    """Gesichtsknochen auf die Haut setzen"""
-    for n, x, y in (('augeL', ax, ay), ('augeR', -ax, ay), ('zuL', ax, ay), ('zuR', -ax, ay), ('braueL', ax, by), ('braueR', -ax, by), ('mundAuf', mx, my), ('mundZu', mx, my)): m.pos[m.ix[n]] = m.auf(x, y)[0]; m.bones[m.ix[n]] = (n, k, tuple(m.pos[m.ix[n]]))
-GN = lambda k: [(n, k, (0, 0, 0)) for n in ('augeL', 'augeR', 'zuL', 'zuR', 'braueL', 'braueR', 'mundAuf', 'mundZu')]
-def beine(x, zv, zh, y1, y2): return [b for n, sx, z, p in (('vL', 1, zv, 'brust'), ('vR', -1, zv, 'brust'), ('hL', 1, zh, 'huefte'), ('hR', -1, zh, 'huefte')) for b in ((n+'1', p, (sx*x, y1, z)), (n+'2', n+'1', (sx*x, y2, z)))]
-def wange(C, V, x, y, z, r, c, k=.75):
-    for q in (1, -1): C = mix(C, col(c), step(r, r*.25, np.linalg.norm((V-A(q*x, y, z))*A(1, 1.45, 1), axis=1))*k)
-    return C
-MATS = dict(matt=.82, nass=.28, glanz=.15, auge=.55, feuer=0)
+        k = keys(t, (0, 0), (.12, 0), (.6, 1), (.68, .96), (1, 1)); d = {'root': {'t': (0, -tief*k, 0)}, 'huefte': {'r': (0, 0, .08*k)}, 'hals': {'r': (.75*k, .15*k, .1*k)}, 'kopf': {'r': (-.2*k, 0, .2*k)}, 'ohrL': {'r': (-.3*k, 0, 0)}, 'ohrR': {'r': (-.3*k, 0, 0)}}
+        for n in VORN: d[n+'1'] = {'r': (-1.35*k, 0, 0)}
+        for n in HINTEN: d[n+'1'] = {'r': (1.3*k, 0, 0)}
+        return {**d, **gesicht(t > .35), **extra(t, 0)}
+    return {'Idle': (3.5, idle), 'Walk': (1., walk), 'Attack': (1., attack), 'Faint': (1.5, faint), 'Emote': (td, typisch)}
+def beine(x, xh, vz, hz, y1, yk, vk, hk): return [b for n, sx, xx, z, k, p in (('vL', 1, x, vz, vk, 'brust'), ('vR', -1, x, vz, vk, 'brust'), ('hL', 1, xh, hz, hk, 'huefte'), ('hR', -1, xh, hz, hk, 'huefte')) for b in ((n+'1', p, (sx*xx, y1, z)), (n+'2', n+'1', (sx*xx, yk, k)))]
+def spg(p): return np.stack([abs(p[:, 0]), p[:, 1], p[:, 2]], 1)      # spiegelgleich
+MATS = dict(matt=.78, nass=.32, glanz=.15, auge=.45, feuer=0)
+ZORN = [(-1, -.38), (-.72, -.62), (.1, -.62), (.75, -.2), (1.05, .5), (.2, .22)]
 
-# ==================== MOOSEL: Waldkitz mit Moosfell ====================
-def moosel(out):
-    m = Modell('Moosel', [('root', None, (0, 0, 0)), ('huefte', 'root', (0, .34, -.24)), ('brust', 'huefte', (0, .36, .04)), ('kopf', 'brust', (0, .5, .1)), ('ohrL', 'kopf', (.37, .8, .06)), ('ohrR', 'kopf', (-.37, .8, .06)), ('hornL', 'kopf', (.15, 1.02, .12)), ('hornR', 'kopf', (-.15, 1.02, .12)), ('schweif', 'huefte', (0, .42, -.46))]+beine(.18, .13, -.3, .24, .13)+GN('kopf'))
-    m.ol = col('#16351f'); c1, hell, erde = col('#a6e07a'), col('#eefbc8'), col('#7a5230'); L = [(x*.18, z) for z in (.13, -.3) for x in (1, -1)]
-    def f(p):
-        d = smin(dell(p, (0, .36, -.13), (.3, .25, .36)), smin(dell(p, (0, .755, .14), (.42, .34, .35)), dell(p, (0, .66, .2), (.41, .25, .32)), .08), .07)
-        d = smin(d, dell(p, (0, .625, .49), (.125, .085, .085)), .07)
-        for x, z in L: d = smin(d, smin(dcone(p, (x, .26, z), (x*1.03, .1, z), .115, .1), dell(p, (x*1.03, .065, z+.025), (.112, .075, .13)), .03), .045)
-        return smax(d, .004-p[:, 1], .025)
-    m.f = f; gknochen(m, 'kopf', .2, .735, .9, 0, .575)
-    seg = [((0, .36, -.36), (0, .36, -.16), .24, .24), ((0, .36, .0), (0, .42, .05), .22, .2), ((0, .72, .1), (0, .72, .2), .33, .33)]; nm = ['huefte', 'brust', 'kopf']
-    for n, (x, z) in zip(('vL', 'vR', 'hL', 'hR'), L): seg += [((x, .2, z), (x, .14, z), .1, .1), ((x, .08, z), (x, .05, z+.03), .1, .1)]; nm += [n+'1', n+'2']
-    W = m.skin(nm, seg, .025)
-    huf = lambda p: p[:, 1]-.1-.016*sin(np.arctan2(p[:, 0]-np.sign(p[:, 0])*.185, p[:, 2]-np.where(p[:, 2] > -.09, .15, -.28))*5)
-    def haut(V, N, r):
-        C = mix(c1, hell, step(1.05, .5, np.hypot(V[:, 0]/.3, (V[:, 1]-.6)/.2))*(V[:, 2] > .2)*.95); C = mix(C, hell, step(.2, -.7, N[:, 1])*(V[:, 1] < .5)*.7); C = mix(C, erde, (r & 1) > 0)
-        return wange(C, V, .3, .63, .42, .095, '#ff9d86', .8)
-    m.sdf(f, (-.55, -.05, -.6), (.55, 1.2, .65), 9500, haut, W, h=.0125, cuts=(huf,), hull=.0065)
-    # Mooskappe + Moosfell aus einzelnen Büscheln
-    def linie(p):
-        a = abs(np.arctan2(p[:, 0], p[:, 2]-.02)); return .985-.5*step(.75, 1.75, a)-.14*step(1.8, 2.6, a)
-    moos = lambda p: smax(f(p)-.022, (linie(p)+.0-p[:, 1])*.7, .03); g1, g2, g3 = col('#1f7a3f'), col('#46b04a'), col('#a4e052')
-    m.sdf(moos, (-.6, .2, -.65), (.6, 1.25, .65), 2600, lambda V, N, r: np.broadcast_to(g1*.8, V.shape), W, h=.016, hull=0)
-    V = m.parts['matt'][-1][0]; rng = np.random.default_rng(5); V = V[(V[:, 0] >= -.001) & (f(V) > .012) & (V[:, 1] > linie(V)-.01)]; V = V[np.argsort(V[:, 1]-linie(V)+rng.random(len(V))*.05)]; P = []
-    for v in V:
-        if v[0] < .045: v = v*A(0, 1, 1)
-        elif v[0] < .055: continue
-        if all(np.linalg.norm(v-q) > (.083 if v[1] > 1.02 else .098) for q in P): P.append(v)
-    P = np.array(P); N = grad(f, P); w = W(P); mi = {b[0]: b[0][:-1]+'R' if b[0].endswith('L') else b[0] for b in m.bones}
-    for v, n in zip(P, N):
-        rand = np.clip((v[1]-linie(v[None])[0])/.12, 0, 1); q = rng.random(2)
-        for sx in ((1, -1) if v[0] > 0 else (1,)):
-            S_ = A(sx, 1, 1); vv, nn = v*S_, n*S_; d = A(vv[0]*1.1, -.75-.6*(1-nn[1]), (vv[2]-.12)*.9 if nn[1] > .6 else -.15 if vv[2] < .2 else .1); d -= nn*(d@nn); d /= max(np.linalg.norm(d), 1e-6); x = np.cross(d, nn); M = np.stack([x, d, nn], 1); t = .1*step(.4, 1.05, vv[1])
-            le = .175+.025*q[0]; c_ = mix(g2, g3, .12+.5*q[1]*.6+t*2)
-            m.ball(vv-nn*.004-d*.035, 1, lambda U: mix(g1*.9, c_, step(-1, .35, U[:, 1]))*(.88+.12*step(-.5, .8, U[:, 2]))[:, None], W(vv[None]), M, 8,
-                   lambda U: np.stack([U[:, 0]*.074*np.maximum(1-((U[:, 1]+1)/2)**2.2, 0)**.35, (U[:, 1]+1)/2*le, U[:, 2]*.026+.035*((U[:, 1]+1)/2)**2], 1), hull=.0055 if rand < .5 else 0)
-    # Gesicht
-    # verträumt: schwere Lider, weiche runde Pupillen, hängende Außenseiten
-    for x, S_ in ((.205, 'L'), (-.205, 'R')):
-        m.auge(x, .725, .108, .112, '#4f9a2c', S_, schraeg=-.1, p=2.15, rand='#23301a', rd=(.02, .07), wimper=((.12, .05), (-.22, .042)), blick=(-.08, -.08), ir=(.86, 1.), pup=(.6, .6), kern='#f0c850', glanz='weich', lid='#8fcf66', lidh=.52 if x > 0 else .22, lidn=-.1, zu=(1.1, -.12)); m.braue(x*.96, .888 if x > 0 else .868, .044, -.42, .0145, col('#2c6a35'), S_)
-    m.ball(m.auf(0, .655, .002)[0], (.042, .03, .028), lambda U: mix(col('#5a3524'), col('#8f5a3c'), step(.2, .9, U[:, 1])), 'kopf', seg=16, mat='glanz')
-    m.strich([(0, .632, .58), (0, .615, .58), (0, .598, .57)], .006, col('#3c2a1c'), 'kopf', 5)
-    u = np.linspace(-1, 1, 15); m.rohr([m.auf(t*.068, .592-.012*sin(min(1, abs(t)*1.3)*PI)+.024*t*t, .002)[0] for t in u], .0075*(1-.5*abs(u)**4), col('#3c2a1c'), 'mundZu', 6); m.mund(0, .597, .05, .06)
-    # Grashalm mit Blüte im Mund, Marienkäfer auf dem Kopf
-    g0 = m.auf(-.045, .588)[0]; H_ = spline([g0-A(0, 0, .02), g0+A(-.07, .012, .07), g0+A(-.16, .0, .11), g0+A(-.235, -.05, .12)], 12); m.rohr(H_, np.linspace(.0085, .005, 12), col('#7fae3a'), 'kopf', 7, hull=.004); e_ = H_[-1]
-    m.blatt(H_[6], .085, .022, .1, rot(.3, 0, .7), col('#8fdc50'), col('#d9f7a0'), 'kopf', hull=.004)
-    for i in range(6): a = i/6*W2; m.ball(e_+A(.026*cos(a), .026*sin(a), .004), (.02, .013, .009), lambda U: mix(col('#ffd84a'), col('#fff6c0'), step(-.5, .8, U[:, 0])), 'kopf', rot(0, 0, a), 10, hull=.0035)
-    m.ball(e_+A(0, 0, .01), .013, col('#f28a2e'), 'kopf', seg=10)
-    k0, KM = m.frei((-.13, 1.06, .27)); kn = KM[:, 2]; KM = KM@rot(0, 0, .7); k0 = k0+kn*.07; kf_ = lambda q: k0+KM@A(*q)
-    m.ball(k0, (.034, .042, .027), lambda U: mix(mix(col('#c9261f'), col('#ff5a40'), step(-.2, .9, U[:, 2])), col('#1d1418'), np.maximum(step(.12, .05, abs(U[:, 0])), 0)*(U[:, 2] > 0)), 'kopf', KM, 18, hull=.004, mat='nass')
-    m.ball(kf_((0, .043, -.002)), (.02, .016, .017), col('#1d1418'), 'kopf', KM, 12, mat='nass')
-    for x in (1, -1):
-        for a, b in ((.016, .014), (.018, -.014)): m.ball(kf_((x*a, b, .021)), (.0075, .0075, .004), col('#1d1418'), 'kopf', KM, 8)
-        m.ball(kf_((x*.008, .055, .008)), .0045, col('#ffffff'), 'kopf', seg=8); m.rohr([kf_((x*.006, .052, .006)), kf_((x*.014, .072, .014)), kf_((x*.024, .08, .012))], .0025, col('#1d1418'), 'kopf', 5)
-    for x in (1, -1):
-        for a, b, q in ((.27, .665, .011), (.31, .65, .009), (.285, .632, .008)): m.punkt((x*a, b, .45), q, q, col('#6fae48'), 'kopf')                      # Sommersprossen
-        for a, b, c, q in ((.27, .42, -.2, .034), (.26, .33, -.12, .026), (.28, .32, -.29, .03), (.24, .42, -.06, .02), (.27, .24, -.37, .022), (.285, .2, -.24, .017)): m.punkt((x*a, b, c), q, q*.85, hell, W, n=(x, .1, 0))   # Kitz-Flecken
-        for z in (.2, -.23): m.strich([(x*.185, .1, z+.12), (x*.185, .05, z+.14), (x*.185, .012, z+.12)], .007, col('#3a2413'), W, 6)                        # gespaltene Hufe
-    def bueschel(p, d, n, l, b, c0, c1_, W, **k):
-        d = A(*d)/np.linalg.norm(d); n = A(*n)-d*(A(*n)@d); n /= np.linalg.norm(n); M = np.stack([np.cross(d, n), d, n], 1); m.ball(p, 1, lambda U: mix(c0, c1_, step(-.8, .5, U[:, 1])), W, M, 10, lambda U: np.stack([U[:, 0]*b*np.maximum(1-((U[:, 1]+1)/2)**2, 0)**.45, (U[:, 1]+1)/2*l, U[:, 2]*.024+.03*((U[:, 1]+1)/2)**2], 1), hull=.005)
-    for x, y, l in ((.1, .47, .13), (-.1, .47, .13), (.05, .455, .16), (-.05, .455, .16), (0, .47, .2)): bueschel((x, y, .215-abs(x)*.35), (x*1.1, -1, .22), (x, .2, 1), l, .045, col('#b9e08a'), hell, 'brust')   # Brustfell
-    for (x, y, z), h, q in (((-.09, .6, -.3), .1, .062), ((.02, .6, -.36), .065, .042), ((-.17, .57, -.36), .055, .036)):      # Pilze auf dem Rücken
-        m.rohr([(x, y-.05, z), (x+.006, y+h*.5, z), (x, y+h, z)], [.02, .017, .015], col('#fff0d2'), 'huefte', hull=.004); K_ = A(x, y+h-.005, z)
-        m.ball(K_, q, lambda U: mix(col('#ffe2bd'), mix(col('#e8543c'), col('#ff8a5a'), step(.2, 1, U[:, 1])), step(-.12, .0, U[:, 1])), 'huefte', None, 20, lambda U: np.stack([U[:, 0]*q, np.where(U[:, 1] > 0, U[:, 1]*q*.8, U[:, 1]*q*.18), U[:, 2]*q], 1), hull=.005)
-        for a, e in ((.3, .9), (2.3, .75), (4.2, .8), (5.4, .45), (1.4, .4)): d = A(cos(a)*sin(e), cos(e)*.8, sin(a)*sin(e)); m.ball(K_+d*q, q*.17, col('#fff6e6'), 'huefte', seg=8)
-    # Blattohren, Knospengeweih, Blattschweif
-    for x, S_ in ((1, 'L'), (-1, 'R')):
-        m.blatt((x*.35, .8, .06), .34, .115, .1, rot(0, 0, -x*1.32)@rot(0, x*.15, 0), col('#58bd4c'), col('#e2f7a2'), 'ohr'+S_, hull=.0065, dick=.2, seg=28, adern=3)
-        K = spline([(x*.13, .98, .12), (x*.17, 1.12, .11), (x*.27, 1.22, .08), (x*.285, 1.33, .07)], 28); m.rohr(K, np.linspace(.04, .021, 28)*(1+.07*cos(np.arange(28)*1.9)), np.repeat(mix(col('#5e3a20'), col('#bd8854'), np.clip(np.linspace(0, .9, 28)+.2*cos(np.arange(28)*1.9), 0, 1)), 8, 0).tolist()+[col('#6b4426'), col('#b98350')], 'horn'+S_, hull=.006)
-        m.rohr(spline([(x*.19, 1.14, .11), (x*.12, 1.2, .12), (x*.1, 1.27, .12)], 6), np.linspace(.024, .016, 6), col('#a87444'), 'horn'+S_, hull=.006)
-        m.blatt((x*.285, 1.31, .07), .17, .06, .1, rot(.1, 0, -x*.45), col('#7fdc4e'), col('#e2f7a2'), 'horn'+S_, hull=.006, dick=.2, seg=20, adern=2.5); m.ball((x*.1, 1.285, .12), (.032, .04, .032), col('#ff9ec4'), 'horn'+S_, seg=12, hull=.005)
-    for a, l in ((0, .32), (.6, .25), (-.6, .25)): m.blatt((0, .42, -.44), l, .09, .22, rot(-1.05, 0, 0)@rot(0, 0, a), col('#6fd04a'), col('#d8f59a'), 'schweif', hull=.006, dick=.2, seg=20, adern=3)
-    def bluete(p, r):                  # Blüte am Ohr
-        n = grad(f, A(*p)[None])[0]; e = np.cross(n, A(0, 1, 0)); e /= np.linalg.norm(e); M = np.stack([e, n, np.cross(e, n)], 1); p = A(*p)
-        for _ in range(9): p = p-n*(f(p[None])[0]-.06)
-        for i in range(5): R = M@rot(0, i/5*W2, 0); m.ball(p+R@A(r*.72, .01, 0), (r*.6, r*.2, r*.5), lambda U: mix(col('#ffb0d0'), col('#fff2f7'), step(-.6, .7, U[:, 0])), 'kopf', R@rot(0, 0, .3), 12, hull=.005)
-        m.ball(p+n*.02, (r*.34, r*.3, r*.34), col('#ffc93c'), 'kopf', M, 12)
-    bluete((.3, .97, .26), .085); bluete((.385, .9, .16), .05)
-    for p, q, w in (((-.52, .845, .105), .02, 'ohrR'), ((-.6, .85, .1), .013, 'ohrR')): m.ball(p, (q, q*1.15, q), lambda U: mix(col('#9fe6ff'), col('#ffffff'), step(-.5, .7, U[:, 1])), w, seg=12, mat='glanz')
-    ex = lambda t, k: {'schweif': {'r': (.1*sin(W2*2*k*t), .3*sin(W2*2*k*t), 0)}, 'hornL': {'r': (0, 0, .03*sin(W2*k*t))}, 'hornR': {'r': (0, 0, .03*sin(W2*k*t))}}
-    an = vier(ex, .11, .5, .5); alt = an['Idle'][1]
-    def ruhig(t):                       # döst: langsames Blinzeln, Kopf sinkt und schreckt hoch
-        n = keys(t, (0, 0), (.3, .05), (.62, .2), (.7, .22), (.76, -.06), (.85, 0), (1, 0)); g = gesicht(.1 < t < .15 or .5 < t < .73); g['braueL'] = g['braueR'] = {'t': (0, .02*keys(t, (0, 0), (.74, 0), (.78, 1), (.9, 1), (1, 0)), 0)}
-        return {**alt(t), **g, 'kopf': {'r': (n, .05*sin(W2*t), .09*sin(W2*t))}}
-    def typisch(t):                     # gähnt lang, schüttelt die Blätter, seufzt zufrieden
-        g = keys(t, (0, 0), (.1, 0), (.24, 1), (.4, 1), (.48, 0), (1, 0)); w = step(.54, .58, t)*step(.76, .7, t)*sin(W2*13*t); z = keys(t, (0, 0), (.78, 0), (.86, 1), (.94, 1), (1, 0)); a = gesicht(.13 < t < .46 or .55 < t < .76 or .8 < t < .92, auf=1.35*g)
-        a['braueL'] = a['braueR'] = {'t': (0, .024*max(g, z), 0)}
-        return {**ex(t, 2), **a, 'huefte': {'r': (0, 0, .07*w)}, 'brust': {'r': (-.06*g, 0, -.05*w)}, 'kopf': {'r': (-.34*g+.1*z, .1*w, .24*w+.12*z)}, 'ohrL': {'r': (0, 0, -.35*g+.6*w)}, 'ohrR': {'r': (0, 0, .35*g+.6*w)}, 'hornL': {'r': (0, 0, .1*w)}, 'hornR': {'r': (0, 0, .1*w)}, 'schweif': {'r': (0, .7*w, 0)}, 'vL1': {'r': (-.22*g, 0, 0)}, 'vR1': {'r': (-.22*g, 0, 0)}}
-    m.haltung = {'kopf': {'r': (.07, .06, .15), 't': (0, -.015, .015)}, 'ohrL': {'r': (0, 0, -.3)}, 'ohrR': {'r': (0, 0, .22)}, 'vL1': {'r': (-.1, 0, .06)}, 'vR1': {'r': (.06, 0, -.06)}}
-    an['Idle'] = (4.5, ruhig); an['Emote'] = (4, typisch); m.save(out, an, MATS)
-
-# ==================== GLIMMKO: Glutfuchs-Welpe ====================
+# ==================== GLIMMKO: Glutfuchs ====================
 def glimmko(out):
-    T = [(0, .36, -.3), (.03, .34, -.5), (.13, .46, -.68), (.27, .72, -.7), (.34, .98, -.6)]
-    B = [('root', None, (0, 0, 0)), ('huefte', 'root', (0, .34, -.18)), ('brust', 'huefte', (0, .36, .06)), ('kopf', 'brust', (0, .52, .14)), ('ohrL', 'kopf', (.21, .97, .16)), ('ohrR', 'kopf', (-.21, .97, .16)), ('tolle', 'kopf', (0, 1.03, .22))]+beine(.12, .13, -.22, .27, .14)
-    B += [(f'schweif{i+1}', f'schweif{i}' if i else 'huefte', T[i]) for i in range(4)]+[('flamme', 'schweif4', T[4])]+GN('kopf')
-    m = Modell('Glimmko', B); m.ol = col('#4c1a12'); c1, c1h, dk, cr = col('#ff7a2e'), col('#ffa648'), col('#7a2a22'), col('#fff3da')
-    TS = spline(T, 21); TR = np.interp(np.linspace(0, 1, 21), [0, .25, .55, .8, 1], [.05, .1, .165, .155, .07]); L = [(x*.12, z) for z in (.13, -.22) for x in (1, -1)]
-    schw = lambda p: np.min([dcone(p, TS[i], TS[i+1], TR[i], TR[i+1]) for i in range(20)], 0)
-    def body(p):
-        d = sm(.08, dell(p, (0, .35, .07), (.18, .17, .19)), dell(p, (0, .34, -.17), (.175, .165, .2)), dcone(p, (0, .4, .1), (0, .58, .14), .14, .12))
-        for i, (x, z) in enumerate(L):
-            if i > 1: d = smin(d, dell(p, (x*1.05, .26, z), (.09, .135, .125)), .05)
-            d = smin(d, smin(dcone(p, (x, .26, z), (x, .08, z), .08, .062), dell(p, (x, .06, z+.03), (.085, .066, .112)), .03), .045)
-        return smax(sm(.045, d, schw(p)), .005-p[:, 1], .02)
-    seg = [((0, .34, -.25), (0, .35, -.06), .16, .16), ((0, .35, .05), (0, .5, .12), .16, .12)]; nm = ['huefte', 'brust']
-    for n, (x, z) in zip(('vL', 'vR', 'hL', 'hR'), L): seg += [((x, .22, z), (x, .15, z), .07, .065), ((x, .09, z), (x, .05, z+.03), .065, .075)]; nm += [n+'1', n+'2']
-    for i in range(4): seg.append(((T[i] if i else (0, .35, -.36)), T[i+1], (.06, .1, .15, .15)[i], (.1, .14, .15, .08)[i])); nm.append(f'schweif{i+1}')
-    zack = lambda p: np.arctan2(p[:, 0]-.27, p[:, 2]+.68); hint = lambda p: p[:, 2] < -.46
-    t1 = lambda p: np.where(hint(p), .7+.045*sin(zack(p)*6)-p[:, 1], .3)
-    sock = lambda p: np.where(hint(p), .3, p[:, 1]-.125-.02*sin(np.arctan2(p[:, 0]-np.sign(p[:, 0])*.12, p[:, 2]-np.where(p[:, 2] > -.05, .14, -.21))*4))
-    def fell(V, N, r):
-        C = mix(c1, c1h, step(.3, -.7, N[:, 1])*.7); C = mix(C, col('#ee5a22'), step(.4, 1, N[:, 1])*(V[:, 2] > -.5)*.5); C = mix(C, mix(col('#ffb52e'), col('#fff0a0'), step(.75, 1.02, V[:, 1])), (r & 1) > 0); return mix(C, dk, (r & 2) > 0)
-    m.sdf(body, (-.32, -.05, -.95), (.55, 1.15, .4), 9000, fell, m.skin(nm, seg, .022), h=.0105, cuts=(t1, sock), hull=.0065)
-    m.f = body; WB = m.skin(nm, seg, .022); V = m.parts['matt'][-1][0]; st = V[(sock(V) > .06) & (V[:, 2] > -.42) & (V[:, 1] < .5) & (V[:, 1] > .2)]; m.fell(st, lambda v: A(0, -.55, -1), .075, .065, .008, col('#d9501c'), WB, 5)
-    # Schweif: Striche folgen dem Schwung
-    sv = V[(V[:, 2] < -.5) & (V[:, 1] > .3) & (V[:, 1] < 1.0)]; g_ = np.random.default_rng(2); Pn = []
-    for v in sv[g_.permutation(len(sv))]:
-        if all(np.linalg.norm(v-q) > .085 for q in Pn): Pn.append(v)
-    for v in Pn:
-        k = int(np.argmin(np.linalg.norm(TS-v, axis=1))); d = TS[min(k+1, 20)]-TS[max(k-1, 0)]; fr = m.frei(v); n = fr[1][:, 2]; d = d-n*(d@n); d /= max(np.linalg.norm(d), 1e-6)
-        m.bild((fr[0], np.stack([np.cross(d, n), d, n], 1)), [(0, 0), (.007, .03), (.003, .08), (0, .12), (-.003, .07), (-.006, .025)], col('#d9501c') if t1(v[None])[0] > 0 else col('#ff9a1e'), .003, WB, 1)
-    fl_ = lambda k: np.stack([k*.04*cos(np.arange(28)/28*W2)*(1-.45*np.maximum(sin(np.arange(28)/28*W2), 0)), k*np.where(sin(np.arange(28)/28*W2) > 0, .085*abs(sin(np.arange(28)/28*W2))**2.2, .036*sin(np.arange(28)/28*W2))], 1)
-    for x in (1, -1):
-        fr = m.frei((x*.2, .32, -.22), (x, .1, -.1)); m.bild(fr, fl_(1.2), col('#c8321c'), .0045, WB, mat='matt'); m.bild(fr, fl_(.72)-A(0, .006), col('#ffd23c'), .0075, WB, mat='matt')       # Glutzeichen an der Hüfte
-        for z in (.13, -.22):
-            for d in (-.03, .03): m.strich([(x*.12+d, .085, z+.11), (x*.12+d, .05, z+.14), (x*.12+d, .018, z+.13)], .0065, col('#3c1210'), WB, 6)                                   # Zehen
-            for d in (-.055, 0, .055): q = A(x*.12+d, .03, z+.128-abs(d)*.35); m.rohr([q, q+A(d*.1, -.004, .022), q+A(d*.2, -.014, .036)], [.012, .009, .001], col('#fff0d8'), WB(q[None]), 6, mat='glanz')   # Krallen
-    # Halskrause
-    ZK = [((sin(a)*.09, .5, .1+cos(a)*.08), (sin(a)*l*.95, .5-dy, .1+cos(a)*l*.95), rr_) for a, l, dy, rr_ in ((0, .24, .25, .095), (.6, .25, .19, .085), (-.6, .25, .19, .085), (1.2, .25, .12, .08), (-1.2, .25, .12, .08), (1.9, .24, .08, .075), (-1.9, .24, .08, .075), (2.7, .24, .08, .075), (-2.7, .24, .08, .075))]
-    kra = lambda p: sm(.03, dell(p, (0, .49, .11), (.17, .09, .16)), *[dcone(p, a, b, q, .008) for a, b, q in ZK])
-    m.sdf(kra, (-.35, .15, -.25), (.35, .65, .45), 3200, lambda V, N, r: mix(cr, col('#ffd9a0'), step(.5, .28, V[:, 1])*.6), 'brust', h=.011, hull=.006)
-    # Kopf
-    def kopf(p):
-        q = np.abs(p*A(1, 0, 0))+p*A(0, 1, 1)                                # spiegelgleich
-        d = sm(.09, dell(q, (0, .8, .17), (.355, .27, .29)), dell(q, (0, .7, .22), (.34, .18, .25)))
-        d = sm(.045, d, dcone(q, (.24, .7, .17), (.47, .63, .1), .12, .008), dcone(q, (.22, .64, .17), (.38, .52, .12), .1, .008))
-        return sm(.06, d, dcone(q, (0, .675, .4), (0, .672, .545), .1, .05))
-    def ohr(p):
-        q = np.abs(p*A(1, 0, 0))+p*A(0, 1, 1); d = sm(.05, dell(q, (.225, 1.04, .15), (.135, .2, .085), rot(0, 0, -.28)), dcone(q, (.25, 1.1, .15), (.345, 1.4, .12), .095, .012)); return smax(d, -dell(q, (.25, 1.1, .245), (.082, .2, .1), rot(0, 0, -.3)), .02)
-    ohr0 = ohr; ohr = lambda p: smax(ohr0(p), -dell(p, (.395, 1.2, .13), (.062, .026, .2), rot(0, 0, .25)), .008)   # Kerbe im linken Ohr
-    m.f = lambda p: smin(kopf(p), ohr(p), .04); gknochen(m, 'kopf', .175, .785, .925, 0, .625)
-    ax = lambda p: abs(p[:, 0])
-    maske = lambda p: smax(p[:, 1]-(.705+.028*cos(np.minimum(ax(p)*13, PI))*-1+.25*np.maximum(ax(p)-.25, 0)-.012*step(.42, .55, p[:, 2])*(ax(p) < .12)), .06-p[:, 2]+.03*sin(p[:, 1]*60), .02)
-    innen = lambda p: dell(np.abs(p*A(1, 0, 0))+p*A(0, 1, 1), (.25, 1.1, .245), (.09, .195, .112), rot(0, 0, -.3)); spitz = lambda p: 1.245+.025*sin(p[:, 0]*70)-p[:, 1]
-    def kf(V, N, r):
-        C = mix(c1, col('#ee5a22'), step(.3, 1, N[:, 1])*.5); C = mix(C, c1h, step(.86, .72, V[:, 1])*.5); C = mix(C, cr, (r & 1) > 0); C = mix(C, dk, (r & 4) > 0); C = mix(C, mix(col('#ff9a7a'), col('#ffd9b0'), step(1.02, 1.2, V[:, 1])), ((r & 2) > 0) & (V[:, 2] > .13)); return wange(C, V, .265, .685, .37, .075, '#ff6f50', .6)
-    def kw(V):
-        w = np.zeros((len(V), len(B))); u = step(.97, 1.08, V[:, 1])*step(.04, .12, abs(V[:, 0])); w[:, 3] = 1-u; w[:, 4] = u*(V[:, 0] > 0); w[:, 5] = u*(V[:, 0] <= 0); return w
-    m.sdf(m.f, (-.55, .42, -.2), (.55, 1.46, .68), 11000, kf, kw, h=.0105, cuts=(maske, innen, spitz), hull=.0065)
-    V = kopfnetz = next(q[0] for q in reversed(m.parts['matt']) if len(q[0]) > 3000); aug = np.hypot((abs(V[:, 0])-.18)/.15, (V[:, 1]-.82)/.15)
-    m.fell(V[(maske(V) > .05) & (V[:, 1] < 1.0) & ((V[:, 2] < .12) | (aug > 1.25)) & (V[:, 2] < .33)], lambda v: A(v[0]*.8, -.5, -1), .085, .07, .008, col('#d9501c'), kw, 3); m.fell(V[(maske(V) < -.02) & (abs(V[:, 0]) > .27)], lambda v: A(v[0]*3, -.35, -.3), .06, .055, .007, col('#e6c69a'), kw, 4)
-    # frech: schmale Mandelaugen, Schlitzpupille, eine Braue hoch, schiefes Grinsen
-    for x, S_ in ((.18, 'L'), (-.18, 'R')):
-        m.auge(x, .79, .1, .072, '#ff9a10', S_, schraeg=.3, p=1.75, rand='#2c0f12', rd=(.05, .3), wimper=((.05, .055),), blick=(-.08, .04), ir=(.7, 1.12), pup=(.2, .8), kern='#ffe860', glanz='scharf', zu=(.5, .25))
-    m.braue(.185, .935, .06, .34, .02, dk, 'L'); m.braue(-.18, .9, .06, .36, .02, dk, 'R')
-    m.ball(m.auf(0, .7, .0)[0]+A(0, .004, 0), (.036, .026, .028), lambda U: mix(col('#1f1218'), col('#5c4450'), step(.3, .95, U[:, 1])), 'kopf', seg=16, mat='glanz')
-    # breites Zahngrinsen, nach einer Seite hochgezogen
-    fr = m.rahmen(.042, .655, .9); t = np.linspace(0, 1, 15); mx = lambda t: -.09+.225*t; my = lambda t: -.018+.062*t**1.7; hoch = lambda t: .036*np.maximum(sin(PI*t**.8), 0)**.6
-    def lippe(q): return np.concatenate([np.stack([mx(t), my(t)+hoch(t)*.55*q], 1), np.stack([mx(t), my(t)-hoch(t)*q], 1)[::-1][1:-1]])[::-1]
-    O = lippe(1.); mi_ = O.mean(0); m.bild(fr, mi_+(O-mi_)*A(1.07, 1.05)+np.sign(O-mi_)*.0045, col('#3a0f12'), .003, 'mundZu'); m.bild(fr, O, col('#6e1428'), .0055, 'mundZu')
-    for k, (a, b) in enumerate(((.12, .25), (.25, .38), (.38, .5), (.5, .62), (.62, .74), (.74, .86))):
-        g_ = (a+b)/2; tief = (.75, 1.35, .8, .8, 1.3, .65)[k]; m.bild(fr, [(mx(a), my(a)+hoch(a)*.5), (mx(g_), my(g_)+hoch(g_)*(.5-1.02*tief)), (mx(b), my(b)+hoch(b)*.5)], mix(cr, col('#ffffff'), .8), .008, 'mundZu', 2)
-    m.strich([m.auf(.162, .682)[0], m.auf(.176, .702)[0], m.auf(.174, .724)[0]], .0065, col('#4c1a12'), 'mundZu', 6); m.mund(.0, .636, .08, .085, zahn=1)
-    # Pflaster auf der Nase, Narbe durch die Braue
-    fr = m.rahmen(-.035, .79); D = lambda O, a: np.array(O)@A([cos(a), sin(a)], [-sin(a), cos(a)]); t = np.arange(36)/36*W2; ec = lambda a, b: np.stack([a*np.sign(cos(t))*abs(cos(t))**.4, b*np.sign(sin(t))*abs(sin(t))**.4], 1)
-    fr = m.frei((0, .775, .47)); m.bild(fr, D(ec(.062, .0235), .28), col('#b98a5e'), .0045, 'kopf'); m.bild(fr, D(ec(.058, .02), .28), col('#f3cfa0'), .007, 'kopf'); m.bild(fr, D(ec(.019, .0195), .28), col('#fff1dc'), .0095, 'kopf')
-    for a in (-.045, -.034, .034, .045):
-        for b in (-.007, .007): m.bild(fr, D([(a+.0028*cos(q), b+.0028*sin(q)) for q in np.arange(8)/8*W2], .28), col('#b98a5e'), .0095, 'kopf', 1)
-    fr = m.rahmen(-.2, .905); m.bild(fr, D([(0, .055), (-.0085, .0), (0, -.062), (.0085, 0)], .3)[::1], col('#ffd9c0'), .026, 'kopf', 3)
-    for x in (1, -1):
-        for a, b in ((.095, .678), (.12, .664), (.098, .656)): m.punkt(m.auf(x*a, b)[0], .0055, .0055, col('#a8674a'), 'kopf', seg=10)              # Schnurrhaar-Punkte
-        for k, (a, b, l) in enumerate(((.2, .97, .17), (.235, .955, .2), (.27, .965, .15))):                                                  # Ohrfell
-            q = A(x*a, b, .235); m.rohr(spline([q, q+A(x*(k-1)*.03, l*.5, .035), q+A(x*(.03+(k-1)*.035), l, .0)], 7), np.array([.8, 1, .9, .7, .48, .25, .03])*.028, cr, 'ohrL' if x > 0 else 'ohrR', 8, hull=.005)
-    # Glutzeichen auf der Stirn
-    fr = m.rahmen(0, .945); t = np.arange(40)/40*W2; fl = lambda k: np.stack([k*.036*cos(t)*(1-.45*np.maximum(sin(t), 0)), k*np.where(sin(t) > 0, .075*abs(sin(t))**2.2, .034*sin(t))], 1)
-    m.bild(fr, fl(1.15), col('#c8321c'), .003, 'kopf', mat='matt'); m.bild(fr, fl(.68)-A(0, .006), col('#ffd23c'), .006, 'kopf', mat='matt')
-    # Feuer
-    def feuer(c, H, r, W, tris, cs, dx=0., n=4):
-        c = A(*c); K = [spline([c+A(0, r*.8, 0), c+A(dx-.03*H, H*.45, 0), c+A(dx+.07*H, H*.75, 0), c+A(dx+.02*H, H, 0)], 9)]; Q = [np.array([.95, .9, .78, .62, .47, .33, .2, .1, .02])*r]
-        for i in range(n): a = i/n*W2+.5; h = H*(.5+.12*(i % 2)); e = A(cos(a), 0, sin(a)); K.append(spline([c+e*r*.35+A(0, r*.6, 0), c+e*r*1.0+A(0, h*.6, 0), c+e*r*.95+A(0, h, 0)], 6)); Q.append(np.array([.7, .6, .45, .3, .15, .02])*r)
-        f = lambda p: sm(.02, dell(p, c+A(0, r*.75, 0), (r, r*.95, r)), *[np.min([dcone(p, k[i], k[i+1], q[i], q[i+1]) for i in range(len(k)-1)], 0) for k, q in zip(K, Q)])
-        a, b, d = map(col, cs); hh = lambda p: (p[:, 1]-c[1])/H; ang = lambda p: sin(np.arctan2(p[:, 0]-c[0], p[:, 2]-c[2])*n+1)
-        def fc(V, N, r_): h = hh(V); C = mix(b, d, step(.35, .95, h)); C = mix(C, d*.95, ((r_ & 2) > 0)*(.6 if n else 0)); return mix(C, mix(b, a, .62-.3*step(0, .3, h)), (r_ & 1) > 0)
-        m.sdf(f, c-A(r*2.2, r*.6, r*2.2), c+A(r*2.2, H*1.08, r*2.2), tris, fc, W, h=max(.006, r*.075), cuts=(lambda p: hh(p)-.17-.07*ang(p), lambda p: .62+.09*ang(p)-hh(p)), mat='feuer', hull=0)
-    feuer(A(*T[4])+A(0, -.05, 0), .52, .125, 'flamme', 2600, ('#ffe98a', '#ffb224', '#f2401c'))
-    for (dx, dy, dz, h) in ((.15, .4, .03, .024), (-.12, .5, .02, .018), (.05, .6, -.03, .014)): m.ball(A(*T[4])+A(dx, dy, dz), (h*.8, h*1.4, h*.8), col('#ffc83a'), 'flamme', None, 8, mat='feuer')
-    for x, h, r in ((0, .3, .062), (.065, .21, .046), (-.065, .19, .046), (.12, .12, .032), (-.12, .11, .032)): feuer((x, .985-abs(x)*.25, .2), h, r, 'tolle', 800, ('#ff6a24', '#ff9a2a', '#ffe06a'), dx=x*.7, n=0)
-    def ex(t, k):
-        if k == 0:
-            q = keys(t, (0, 0), (.15, 0), (.6, 1), (1, 1)); g = 1-.6*q; return {**{f'schweif{i+1}': {'r': (-.26*q, 0, 0)} for i in range(4)}, 'flamme': {'s': (g, g, g)}, 'tolle': {'s': (1, 1-.3*q, 1)}}
-        f = {1: 6, 2: 2, 3: 4}[k]; g = keys(t, (0, 1), (.3, 1.15), (.46, 1.7), (.65, 1.4), (1, 1)) if k == 3 else 1; a = .15 if k < 3 else .1
-        return {**{f'schweif{i+1}': {'r': (.04*sin(W2*2*t-i*.6), a*sin(W2*t-i*.7), 0)} for i in range(4)}, 'flamme': {'s': (g*(1+.06*sin(W2*f*t)), g*(1+.12*sin(W2*f*t+1)+.05*sin(W2*2*f*t)), g*(1+.06*sin(W2*f*t+2))), 'r': (.1*sin(W2*f*t+.5), 0, .1*sin(W2*f*t))}, 'tolle': {'s': (1, 1+.1*sin(W2*f*t+2), 1)}}
-    an = vier(ex, .13, .55, .4); alt = an['Idle'][1]
-    def frech(t):                       # legt den Kopf schief, zieht die Braue hoch, Ohr zuckt
-        k = keys(t, (0, 0), (.25, 0), (.36, 1), (.7, 1), (.82, 0), (1, 0)); z = max(0, 1-abs(t-.5)/.03)+max(0, 1-abs(t-.58)/.03); g = gesicht(abs(t-.12) < .02 or abs(t-.76) < .02); g['braueL'] = {'t': (0, .024*k, 0), 'r': (0, 0, -.18*k)}; g['braueR'] = {'t': (0, -.012*k, 0), 'r': (0, 0, -.12*k)}
-        return {**alt(t), **g, 'kopf': {'r': (.02*sin(W2*2*t), .22*k, -.2*k)}, 'ohrL': {'r': (0, 0, -.35*z)}, 'ohrR': {'r': (0, 0, .12*k)}}
-    def typisch(t):                     # scharrt, lässt den Schweif auflodern, zwinkert
-        sch = step(.04, .08, t)*step(.34, .3, t); p_ = max(0, sin(W2*7*t))*sch; f = keys(t, (0, 0), (.34, 0), (.42, 1), (.62, 1), (.72, 0), (1, 0)); z = .76 < t < .87; k = keys(t, (0, 0), (.7, 0), (.76, 1), (.9, 1), (1, 0)); a = gesicht(wut=max(sch, f)*(1-k), auf=1.15*f)
-        if z: a['augeR'] = {'s': (.001,)*3}; a['zuR'] = {'s': (1, 1, 1)}
-        a['braueL'] = {'t': (0, .026*k-.018*max(sch, f), 0), 'r': (0, 0, .35*max(sch, f)-.2*k)}; e = ex(t, 1); g = 1+.75*f; e['flamme'] = {'s': (g*(1+.08*sin(W2*11*t)), g*(1+.15*sin(W2*13*t)), g*(1+.08*sin(W2*11*t+2))), 'r': (.1*sin(W2*7*t), 0, .1*sin(W2*8*t))}; e['tolle'] = {'s': (1+.25*f, 1+.8*f+.1*sin(W2*9*t), 1+.25*f)}
-        for i in range(4): e[f'schweif{i+1}'] = {'r': (.12*f, .13*sin(W2*2*t-i*.7), 0)}
-        return {**e, **a, 'root': {'t': (0, -.012*sch, -.03*sch), 'r': (.05*sch-.09*f, 0, 0)}, 'kopf': {'r': (.2*sch-.32*f, .2*k, -.24*k+.03*f*sin(W2*20*t))}, 'vR1': {'r': (-.5*p_, 0, 0)}, 'vR2': {'r': (.9*p_, 0, 0)}, 'ohrL': {'r': (-.4*f, 0, 0)}, 'ohrR': {'r': (-.4*f, 0, .1*k)}}
-    m.haltung = {'huefte': {'r': (.1, 0, 0)}, 'brust': {'r': (-.02, .04, 0)}, 'kopf': {'r': (-.03, -.08, -.1), 't': (0, .0, .035)}, 'vL1': {'r': (-.4, 0, .1)}, 'vL2': {'r': (.3, 0, 0)}, 'vR1': {'r': (-.12, 0, -.12)}, 'hL1': {'r': (-.02, 0, .1)}, 'hR1': {'r': (.2, 0, -.1)}, 'hR2': {'r': (-.1, 0, 0)}, 'ohrR': {'r': (.1, 0, .3)}, 'ohrL': {'r': (0, 0, -.06)}, 'schweif1': {'r': (.12, 0, 0)}}
-    an['Idle'] = (3.5, frech); an['Emote'] = (3.6, typisch); m.save(out, an, MATS)
-
-# ==================== TROPFLI: Wassergeist mit Flossenohren ====================
-def tropfli(out):
-    SW = [(0, .24, -.2), (0, .17, -.42), (0, .24, -.62)]
-    m = Modell('Tropfli', [('root', None, (0, 0, 0)), ('koerper', 'root', (0, .05, 0)), ('oben', 'koerper', (0, .46, 0)), ('fussL', 'root', (.15, .1, .05)), ('fussR', 'root', (-.15, .1, .05)), ('spitze', 'oben', (0, 1.0, -.01)), ('spitze2', 'spitze', (0, 1.26, -.07)),
-        ('ohrL', 'oben', (.38, .8, .02)), ('ohrR', 'oben', (-.38, .8, .02)), ('armL', 'koerper', (.24, .38, .06)), ('armR', 'koerper', (-.24, .38, .06)), ('schweif1', 'koerper', SW[0]), ('schweif2', 'schweif1', SW[1]), ('fluke', 'schweif2', SW[2]), ('blase1', 'root', (.5, 1.2, .02)), ('blase2', 'root', (.6, 1.36, -.04)), ('blase3', 'root', (-.52, 1.24, .05))]+GN('oben'))
-    m.ol = col('#13275e'); c1, c2, c3, hell = col('#4db4ff'), col('#2a6be0'), col('#9be4ff'), col('#f2fcff')
-    P = spline([(0, .9, .02), (0, 1.1, 0), (0, 1.27, -.07), (0, 1.38, -.2), (0, 1.33, -.33), (0, 1.24, -.31)], 21); R_ = np.interp(np.linspace(0, 1, 21), [0, .2, .4, .6, .8, 1], [.27, .135, .085, .064, .05, .038]); Q = spline(SW, 7); QR = np.linspace(.15, .05, 7)
-    feet = lambda p: dell(np.abs(p*A(1, 0, 0))+p*A(0, 1, 1), (.165, .06, .11), (.115, .07, .15), rot(0, .3, 0))
-    feet0 = feet; feet = lambda p: sm(.022, feet0(p), *[dell(np.abs(p*A(1, 0, 0))+p*A(0, 1, 1), (.205+a, .042, .235-abs(a)*.45), (.036, .04, .06), rot(0, .3+a*3, 0)) for a in (-.068, 0, .068)])   # Schwimmfüße
-    arm = lambda p: dell(np.abs(p*A(1, 0, 0))+p*A(0, 1, 1), (.345, .33, .11), (.15, .05, .085), rot(0, -.35, -.55))
+    T = [(0, .64, -.4), (0, .6, -.58), (0, .68, -.76), (0, .86, -.88)]
+    m = Modell('Glimmko', [('root', None, (0, 0, 0)), ('huefte', 'root', (0, .62, -.26)), ('brust', 'huefte', (0, .62, .06)), ('hals', 'brust', (0, .7, .28)), ('kopf', 'hals', (0, .97, .42)), ('kiefer', 'kopf', (0, .955, .5)), ('ohrL', 'kopf', (.075, 1.08, .42)), ('ohrR', 'kopf', (-.075, 1.08, .42))]+beine(.11, .115, .21, -.27, .55, .3, .19, -.4)+[(f'schweif{i+1}', f'schweif{i}' if i else 'huefte', T[i]) for i in range(3)]+[('flamme', 'schweif3', T[3]), ('maehne1', 'kopf', (0, 1.07, .38)), ('maehne2', 'hals', (0, .85, .26))]+GN)
+    m.ol = col('#1a0c12'); rot_, or_, kohle, cr = col('#d8391b'), col('#f2662a'), col('#2b2029'), col('#f7e4c0')
+    TS = spline(T, 13); TR = np.linspace(.04, .062, 13); ym = .94
     def rumpf(p):
-        d = smin(dell(p, (0, .7, .05), (.425, .35, .38)), dell(p, (0, .3, -.03), (.285, .27, .26)), .13)
-        for i in range(20): d = smin(d, dcone(p, P[i], P[i+1], R_[i], R_[i+1]), .12 if i < 5 else .012)
-        return sm(.05, d, np.min([dcone(p, Q[i], Q[i+1], QR[i], QR[i+1]) for i in range(6)], 0), arm(p))
-    m.f = lambda p: smax(smin(rumpf(p), feet(p), .035), .004-p[:, 1], .02); gknochen(m, 'oben', .2, .735, .9, 0, .575)
-    def W(V):
-        w = np.zeros((len(V), len(m.bones))); y, z = V[:, 1], V[:, 2]; rest = np.ones(len(V))
-        def nimm(n, u): nonlocal rest; w[:, m.ix[n]] += rest*u; rest = rest*(1-u)
-        s_ = (y > .9); nimm('spitze2', step(1.18, 1.34, y)*s_+0); nimm('spitze', step(.98, 1.16, y)); a = step(.24, .31, abs(V[:, 0]))*step(.5, .42, y)*step(.03, -.01, arm(V)); nimm('armL', a*(V[:, 0] > 0)); nimm('armR', a*(V[:, 0] <= 0))
-        nimm('oben', step(.38, .56, y)); f = step(.03, -.03, feet(V)-rumpf(V)*.6)*step(.2, .1, y)*(z > -.1); nimm('fussL', f*(V[:, 0] > 0)); nimm('fussR', f*(V[:, 0] <= 0)); nimm('schweif2', step(-.38, -.5, z)); nimm('schweif1', step(-.2, -.34, z)); nimm('koerper', 1.); return w
-    bauch = lambda p: np.where(p[:, 2] > .0, smin((np.hypot(p[:, 0]/.265, (p[:, 1]-.56)/.115)-1)*.13, (np.hypot(p[:, 0]/.185, (p[:, 1]-.29)/.24)-1)*.18, .06), .3)+np.maximum(0, .03-feet(p))*9
-    ruecken = lambda p: p[:, 2]+.13+.05*sin(p[:, 1]*17)+.5*step(.72, 1.12, p[:, 1])
-    fuss = lambda p: np.where(p[:, 1] < .2, feet(p)-rumpf(p)*.8-.004, .3)
-    def haut(V, N, r):
-        C = mix(c2, c1, step(.1, .65, V[:, 1])*.6+.4); C = mix(C, c3, step(.95, 1.35, V[:, 1])*.85); C = mix(C, mix(c2, col('#3f86f0'), step(.2, .9, V[:, 1])), (r & 2) > 0); C = mix(C, c2*.85, ((r & 4) > 0)); C = mix(C, mix(col('#fffef4'), col('#d2f3ff'), step(.3, .05, V[:, 1])), (r & 1) > 0); return wange(C, V, .3, .625, .33, .085, '#ff86b4', .75)
-    m.sdf(m.f, (-.62, -.05, -.8), (.62, 1.5, .6), 12000, haut, W, h=.0115, cuts=(bauch, ruecken, fuss), mat='nass', hull=.0065)
-    # staunend: riesige runde Augen, weit auseinander, viel Funkeln
-    for x, S_ in ((.225, 'L'), (-.225, 'R')):
-        q = 1.06 if x > 0 else .84; m.auge(x, .752 if x > 0 else .735, .128*q, .136*q, '#6d4dff', S_, p=2., rand='#1a2560', rd=(.035, .05), blick=(-.16, .1) if x > 0 else (-.1, -.14), ir=(.8, .82), pup=(.6, .6), kern='#5fe0ff', glanz='funkel', zu=(-1.2, 0), vorn=.8); m.braue(x*.95, .962 if x > 0 else .892, .036, -.2 if x > 0 else .22, .0145, col('#1d4fb8'), S_)
-    m.mund(0, .61, .125, .135); fr = m.rahmen(0, .61)
-    for a, b, l in ((-.036, -.004, .033), (.004, .034, .027)): m.bild(fr, [(a, .01), (b, .01), (b-.002, -l+.006), (b-.008, -l), (a+.008, -l), (a+.002, -l+.006)][::-1], col('#ffffff'), .0105, 'mundAuf', 2)     # Zahnlücke
-    zp = m.auf(.045, .525)[0]; m.ball(zp+A(0, -.012, .012), 1, lambda U: mix(col('#ff6f8c'), col('#ffa3b4'), step(-.3, .9, U[:, 2]))*(1-.3*step(.14, .0, abs(U[:, 0]))*(U[:, 1] > -.6))[:, None], 'mundAuf', rot(.12, .1, .2), 22,
-           lambda U: np.stack([U[:, 0]*.04, U[:, 1]*.052, U[:, 2]*.017+.018*(U[:, 1] < 0)*U[:, 1]**2], 1), mat='nass', hull=.004)       # Zunge hängt raus
-    kante = [(0, .47), (.0, .4), (0, .33), (0, .26), (0, .19)]
-    for k, (_, y) in enumerate(kante[1:]): b = (.1, .125, .125, .1)[k]; m.strich([(-b, y+.012, .22), (-b*.5, y, .26), (0, y-.004, .27), (b*.5, y, .26), (b, y+.012, .22)], .0055, col('#a9dcf2'), W, 11)       # Bauchfalten
+        q = spg(p); d = sm(.09, dell(q, (0, .6, .19), (.135, .18, .19)), dell(q, (0, .635, -.06), (.098, .11, .22)), dell(q, (0, .615, -.27), (.118, .135, .16)))
+        d = sm(.06, d, dcone(q, (0, .68, .26), (0, .96, .41), .125, .082), dell(q, (.085, .6, .2), (.062, .15, .1)), dell(q, (.085, .55, -.27), (.068, .17, .125), rot(.25, 0, 0)))
+        d = sm(.035, d, dcone(q, (.108, .52, .2), (.112, .31, .185), .062, .04), dcone(q, (.115, .46, -.22), (.118, .3, -.405), .07, .036)); d = sm(.025, d, dcone(q, (.112, .31, .185), (.112, .07, .225), .038, .03), dcone(q, (.118, .3, -.405), (.118, .07, -.33), .035, .03))
+        d = sm(.02, d, dell(q, (.113, .042, .265), (.047, .042, .078)), dell(q, (.118, .042, -.29), (.047, .042, .078)))
+        return smin(d, np.min([dcone(p, TS[i], TS[i+1], TR[i], TR[i+1]) for i in range(12)], 0), .05)
+    def kopf(p):
+        q = spg(p); d = sm(.045, dell(q, (0, 1.015, .45), (.108, .09, .125)), dcone(q, (0, .985, .52), (0, .962, .735), .066, .028)); d = sm(.02, d, dcone(q, (.028, 1.052, .56), (.1, 1.085, .47), .018, .012))   # Brauenwulst
+        d = sm(.025, d, dcone(q, (.07, .975, .43), (.195, .93, .29), .058, .004), dcone(q, (.06, .94, .42), (.15, .845, .32), .052, .004))
+        mund = smax(.5-p[:, 2], p[:, 1]-ym-.05*np.maximum(0, .62-p[:, 2]), .01); return smax(d, -mund, .008)
+    def ohr(p):
+        q = spg(p); d = sm(.03, dell(q, (.092, 1.13, .415), (.05, .1, .032), rot(-.12, 0, -.3)), dcone(q, (.1, 1.16, .41), (.155, 1.37, .35), .036, .003)); return smax(d, -dell(q, (.1, 1.155, .452), (.03, .11, .036), rot(-.15, .1, -.3)), .01)
+    f = lambda p: smax(smin(smin(rumpf(p), kopf(p), .05), ohr(p), .025), .003-p[:, 1], .012); m.f = f
+    seg = [((0, .62, -.34), (0, .63, -.1), .12, .1), ((0, .61, .08), (0, .64, .22), .13, .13), ((0, .74, .3), (0, .9, .38), .11, .09), ((0, 1.0, .42), (0, .97, .7), .1, .03)]; nm = ['huefte', 'brust', 'hals', 'kopf']
+    for n, x in (('vL', .11), ('vR', -.11)): seg += [((x, .5, .2), (x, .34, .187), .055, .04), ((x, .28, .19), (x, .04, .25), .038, .045)]; nm += [n+'1', n+'2']
+    for n, x in (('hL', .116), ('hR', -.116)): seg += [((x, .5, -.24), (x, .33, -.38), .09, .04), ((x, .28, -.4), (x, .04, -.3), .036, .045)]; nm += [n+'1', n+'2']
+    for i in range(3): seg.append((A(*T[i])+A(0, 0, -.05 if not i else 0), T[i+1], .045+.005*i, .05+.005*i)); nm.append(f'schweif{i+1}')
+    for S_, x in (('L', 1), ('R', -1)): seg.append(((x*.09, 1.15, .41), (x*.155, 1.37, .35), .045, .01)); nm.append('ohr'+S_)
+    W = m.skin(nm, seg, .018)
+    socke = lambda p: np.where(p[:, 2] < -.5, .3, p[:, 1]-np.where(p[:, 2] > -.02, .33+.5*(p[:, 2]-.19), .3-.35*(p[:, 2]+.36)))
+    brust = lambda p: np.where(p[:, 2] > .02, smax(abs(p[:, 0])-.078+.1*step(.9, .98, p[:, 1])*0, np.where(p[:, 1] < .95, (.2+.42*(p[:, 1]-.45))-p[:, 2]+.02*sin(p[:, 1]*55), .3), .01), .3)+.3*(p[:, 1] < .42)+.3*((p[:, 1] > .93))
+    def maske(p):                      # dunkler Streifen durch das Auge bis zur Wange
+        q = spg(p); return smax(abs(q[:, 1]-(1.022+.28*(.55-q[:, 2])))-(.022+.16*np.maximum(0, .55-q[:, 2])), smax(.36-q[:, 2], q[:, 2]-.66+.8*np.maximum(0, .045-q[:, 0]), .01), .01)
+    lefze = lambda p: np.where(p[:, 2] > .33, p[:, 1]-(.962+.12*np.maximum(0, .6-p[:, 2])-.35*np.maximum(0, .42-p[:, 2])), .3)*(p[:, 1] > .86)+.3*(p[:, 1] <= .86)
+    spitz = lambda p: 1.235+.25*(abs(p[:, 0])-.12)-p[:, 1]
+    def fell(V, N, r):
+        C = mix(rot_, or_, step(.4, -.6, N[:, 1])*.75); C = mix(C, col('#a82416'), step(.35, .95, N[:, 1])*(V[:, 2] < .3)*.75); C = mix(C, cr, ((r & 2) > 0)); C = mix(C, kohle, ((r & 1) > 0) | ((r & 16) > 0)); C = mix(C, cr, ((r & 8) > 0)); C = mix(C, kohle, ((r & 4) > 0))
+        q = spg(V); i = dell(q, (.1, 1.155, .452), (.034, .115, .042), rot(-.15, .1, -.3)); C = mix(C, col('#5a1a1e'), (i < 0)*(V[:, 1] > 1.06)*1.); return mix(C, col('#5c1020'), (N[:, 1] < -.6)*(V[:, 2] > .52)*(V[:, 1] > .9)*1.)
+    m.sdf(f, (-.23, -.02, -1.0), (.23, 1.42, .8), 19000, fell, W, h=.0085, cuts=(socke, brust, maske, lefze, spitz), hull=.0045)
+    kf = lambda p: smax(smin(dcone(p, (0, .925, .47), (0, .921, .69), .05, .021), dcone(p, (0, .9, .5), (0, .905, .6), .03, .02), .02), p[:, 1]-ym+.003-.05*np.maximum(0, .62-p[:, 2]), .006)
+    m.sdf(kf, (-.08, .83, .4), (.08, .99, .74), 1500, lambda V, N, r: mix(cr, col('#5c1020'), (N[:, 1] > .7)*1.), 'kiefer', h=.006, hull=.004)
+    m.ball((0, .942, .61), (.02, .008, .085), col('#e8506a'), 'kiefer', seg=12, mat='nass')
     for x in (1, -1):
-        for k in range(3): m.punkt((x*.42, .672-.034*k, .02-.02*k), .034-.005*k, .0058, col('#1a4fb0'), 'oben', .35, n=(x, 0, .1))                       # Kiemen
-        for a, b, c, q in ((.36, .56, -.09, .026), (.31, .46, -.12, .023), (.27, .36, -.16, .02), (.2, .27, -.26, .017), (.13, .2, -.36, .014), (.09, .2, -.46, .011)): m.punkt((x*a, b, c), q, q, col('#b8fff4'), W, mat='nass')       # Leuchtpunkte
-    # Seestern am Kopf
-    p, M = m.frei((-.185, 1.02, .26)); n = M[:, 2]; kor, kh = col('#ff7a4a'), col('#ffc09a')
-    for i in range(5): a = i/5*W2+PI/2; d = M@A(cos(a), sin(a), -.18); q = M@A(cos(a), sin(a), 0); m.rohr([p+n*.022, p+q*.035+n*.024, p+d*.068+n*.022, p+d*.09+n*.018], [.03, .027, .019, .008], kor, 'oben', 10); [m.ball(p+q*l+n*h, .0065, kh, 'oben', seg=8) for l, h in ((.032, .047), (.055, .037))]
-    m.ball(p+n*.02, .03, kor, 'oben', seg=14); m.ball(p+n*.048, .009, kh, 'oben', seg=8)
-    fr = m.rahmen(0, .93); t = np.arange(36)/36*W2; m.bild(fr, np.stack([.036*cos(t)*(1-.5*np.maximum(sin(t), 0)), np.where(sin(t) > 0, .07*sin(t)**2, .034*sin(t))], 1), hell, .004, 'oben', mat='nass')
-    # Flecken
-    for x, y, q in ((.33, .93, .034), (.4, .86, .022), (-.36, .92, .028)): m.bild(m.rahmen(x, y, .1), np.stack([q*cos(t), q*.8*sin(t)], 1), c3, .004, 'oben', mat='nass')
-    # Flossen: Ohren und Schwanz
-    def flosse(c, L, B, M, W, zack=3, vio=col('#8b6cff')):
-        def fn(U):
-            t = (U[:, 1]+1)/2; x = U[:, 0]; w = B*(.22+.95*t**.75); y = t*L*(1+.13*cos(x*PI*zack)*t-.3*x*x*t); return np.stack([x*w, y, U[:, 2]*.03*(1.25-t)+.014*cos(x*PI*zack)*t], 1)
-        m.ball(c, 1, lambda U: mix(mix(c1, vio, step(-.1, .9, U[:, 1])), col('#d9f4ff'), step(.45, 1., cos(U[:, 0]*PI*zack))*.75), W, M, 34, fn, mat='nass', hull=.006)
-    for x, S_ in ((1, 'L'), (-1, 'R')): flosse((x*.37, .79, .02), .36, .16, rot(0, 0, -x*1.12)@rot(0, x*.35, 0), 'ohr'+S_, 3); flosse((x*.0, .235, -.6), .29, .12, rot(-1.15, 0, 0)@rot(0, 0, -x*.75), 'fluke', 3)
-    flosse((0, .52, -.27), .24, .13, rot(-1.0, 0, 0)@rot(0, PI/2, 0), 'koerper', 3)                  # Rückenflosse
-    for i, (c, q) in enumerate((((.5, 1.2, .02), .05), ((.6, 1.36, -.04), .032), ((-.52, 1.24, .05), .038))):
-        m.ball(c, q, lambda U: mix(col('#7fd0ff'), col('#eafaff'), step(-.6, .7, U[:, 1])), f'blase{i+1}', seg=18, mat='nass', hull=.0045)
+        for z, l in ((.705, .036), (.672, .018), (.645, .016), (.615, .014)): m.rohr([(x*(.021+.13*(.705-z)), ym+.012, z), (x*(.022+.13*(.705-z)), ym-l*.5, z), (x*(.02+.13*(.705-z)), ym-l, z-.003)], [.0075, .006, .0005], col('#fffaf0'), 'kopf', 6, mat='glanz')
+        m.rohr([(x*.017, ym-.01, .685), (x*.018, ym+.02, .686)], [.006, .0006], col('#fffaf0'), 'kiefer', 6, mat='glanz')
+        for z, w in ((.265, 'v'), (-.29, 'h')):
+            for d in (-.026, 0, .026): m.kralle((x*.115+d, .028, z+.066-abs(d)*.35), (d*4, -.12, 1), .042, .0105, col('#0f0b10'), w+('L' if x > 0 else 'R')+'2', mat='glanz')
+        m.blick((x*.086, 1.028, .535), (x*.8, .12, .62), ZORN, .05, '#28c8ff', 'L' if x > 0 else 'R', x, rand='#0d090f', schlitz=.28)
+    m.ball((0, .972, .757), (.021, .016, .018), lambda U: mix(col('#0d090f'), col('#4a3c48'), step(.3, .95, U[:, 1])), 'kopf', seg=14, mat='glanz')
+    for x, y, l, q in ((0, .8, .17, .055), (.05, .78, .15, .045), (-.05, .78, .15, .045), (0, .7, .17, .055), (.06, .69, .14, .045), (-.06, .69, .14, .045), (0, .6, .15, .05)):
+        p = m.haut((x, y, .5)); m.rohr(spline([p-A(0, -.02, .03), p+A(x*.2, -l*.45, .012), p+A(x*.35, -l, .035)], 7), q*np.array([.7, 1, .92, .7, .45, .22, .02]), cr, W(p[None]), 9, hull=.004)
+    HE = ('#ffd84e', '#ff9a18', '#ec3410'); HM = ('#f4591c', '#ffb224', '#ec3410')
+    # Feuermähne: lodert vom Kopf bis zu den Schultern nach hinten
+    def zunge(p, yaw, hoch, l, q, w=1.):  # Wurzel, Seite, Steigung, Länge, Dicke, Schwung
+        p = A(*p); d = A(sin(yaw)*cos(hoch), sin(hoch), -cos(yaw)*cos(hoch)); u = A(0, 1, 0)-d*d[1]; u /= np.linalg.norm(u); return [p-d*q*1.1, p+d*l*.3-u*l*.07*w, p+d*l*.62-u*l*.02*w, p+d*l*.85+u*l*.12*w, p+d*l+u*l*.3*w], q
+    m.flammen([zunge((0, 1.07, .47), 0, .85, .36, .042)]+[zunge((x*.035, 1.06, .42), x*.35, .5, .33, .042) for x in (1, -1)]+[zunge((0, 1.05, .4), 0, .35, .4, .05)]+[zunge((x*.05, 1.01, .37), x*.45, .12, .3, .042) for x in (1, -1)], HM, 'maehne1', 5200, h=.007, k=.02)
+    m.flammen([zunge((0, .97, .34), 0, .3, .42, .058), zunge((0, .87, .27), 0, .25, .42, .06), zunge((0, .79, .17), 0, .22, .36, .05)]+[z for x in (1, -1) for z in (zunge((x*.06, .93, .34), x*.4, .05, .34, .048), zunge((x*.085, .84, .28), x*.4, -.05, .34, .05), zunge((x*.09, .75, .24), x*.35, -.12, .28, .042))], HM, 'maehne2', 6500, h=.0075, k=.022)
+    # Flammenschweif: eine große, gedrehte Flamme mit vielen Spitzen
+    e = A(*T[3]); Z = [([e+A(0, -.12, .06), e+A(0, .06, -.07), e+A(-.02, .25, -.13), e+A(.03, .45, -.07), e+A(-.01, .66, .02), e+A(.03, .8, .1)], .125)]
+    for i, (a, h, l) in enumerate(((.2, .0, .42), (1.1, .06, .34), (2.0, -.02, .46), (2.9, .07, .33), (3.8, .0, .44), (4.7, .05, .36), (5.6, -.03, .4))):
+        o = A(cos(a), 0, sin(a)); tw = A(-sin(a), 0, cos(a)); b = e+A(0, h, -.06); Z.append(([b+o*.04-A(0, .06, 0), b+o*.115+A(0, l*.25, 0), b+o*.13+tw*.03+A(0, l*.55, 0), b+o*.1+tw*.06+A(0, l*.8, 0), b+o*.13+tw*.07+A(0, l, 0)], .06))
+    m.flammen(Z, HE, 'flamme', 7500, h=.0105, k=.03)
     def ex(t, k):
-        d = {'spitze': {'r': (.08*sin(W2*k*t+.5), 0, .1*sin(W2*k*t))}, 'spitze2': {'r': (.14*sin(W2*k*t-.3), 0, .14*sin(W2*k*t-.8))}, 'ohrL': {'r': (0, .1*sin(W2*2*t), .16*sin(W2*2*t+.4))}, 'ohrR': {'r': (0, -.1*sin(W2*2*t), -.16*sin(W2*2*t+.4))}, 'armL': {'r': (0, 0, .25*sin(W2*2*t))}, 'armR': {'r': (0, 0, -.25*sin(W2*2*t))},
-             'schweif1': {'r': (0, .16*sin(W2*k*t), 0)}, 'schweif2': {'r': (0, .26*sin(W2*k*t-.8), 0)}, 'fluke': {'r': (.2*sin(W2*k*t-1.4), 0, 0)}}
-        for i in range(3): d[f'blase{i+1}'] = {'t': (.03*sin(W2*t+i*2), .06*sin(W2*t+i*2.1), 0)}
-        return d
-    an = hops(ex); alt = an['Idle'][1]
-    def froh(t):                        # wippt aufgeregt, winkt, hüpft kurz
-        h = max(0, sin(PI*np.clip((t-.55)/.14, 0, 1))); v = keys(t, (0, 0), (.47, 0), (.54, -.13), (.6, .07), (.68, .02), (.71, -.1), (.8, .03), (.88, 0), (1, 0))+.02*sin(W2*3*t); w = step(.1, .16, t)*step(.46, .4, t)
-        return {**alt(t), 'root': {'t': (0, .15*h, 0)}, 'koerper': {'s': sq(v)}, 'armL': {'r': (0, 0, w*(.15+.4*sin(W2*9*t))+.3*h)}, 'armR': {'r': (0, 0, -.8*h)}, **gesicht(abs(t-.05) < .018 or .56 < t < .68, immer=.8+.35*h)}
-    def typisch(t):                     # holt Schwung, Luftsprung mit Drehung, landet wackelig
-        u = np.clip((t-.24)/.34, 0, 1); h = 4*u*(1-u); v = keys(t, (0, 0), (.2, -.26), (.27, .16), (.42, 0), (.55, .12), (.61, -.26), (.7, .1), (.78, -.06), (.88, .02), (1, 0)); a = keys(t, (0, 0), (.2, -.9), (.3, 1.3), (.55, 1.5), (.62, .2), (.72, .9), (1, 0)); y = W2*(3*u*u-2*u**3); wk = step(.6, .66, t)*step(1, .8, t)*sin(W2*5*t)
-        e = ex(t, 2); b = keys(t, (0, 0), (.25, 0), (.5, 1), (.8, .6), (1, 0))
-        for i, d in enumerate(((.12, .3), (.16, .42), (-.15, .35))): e[f'blase{i+1}'] = {'t': (d[0]*b, d[1]*b, 0), 's': (1+b,)*3}
-        return {**e, 'root': {'t': (0, .62*h, 0), 'r': (0, y, 0)}, 'koerper': {'s': sq(v), 'r': (0, 0, .13*wk)}, 'oben': {'r': (-.12*h, 0, .16*wk)}, 'armL': {'r': (0, 0, .3*a+.4*wk)}, 'armR': {'r': (0, 0, -.7*a+.4*wk)}, 'fussL': {'r': (.7*h, 0, .2*h)}, 'fussR': {'r': (.7*h, 0, -.2*h)}, 'spitze2': {'r': (.5*v, 0, .5*wk)}, **gesicht(.32 < t < .52, immer=keys(t, (0, .8), (.2, .6), (.3, 1.3), (.6, 1.2), (.75, 1), (1, .8)))}
-    m.haltung = {'oben': {'r': (-.05, .05, -.1)}, 'koerper': {'r': (0, 0, .06)}, 'armL': {'r': (0, 0, 1.05)}, 'armR': {'r': (0, 0, -.55)}, 'fussL': {'r': (0, .25, 0)}, 'fussR': {'r': (0, -.25, 0)}, 'spitze2': {'r': (0, .5, 0)}, 'schweif1': {'r': (-.1, .3, 0)}, 'schweif2': {'r': (.3, .3, 0)}, 'ohrL': {'r': (0, 0, .2)}, 'ohrR': {'r': (0, 0, .25)}}
-    an['Idle'] = (3, froh); an['Emote'] = (2.6, typisch); m.save(out, an, MATS)
+        if k == 0: q = keys(t, (0, 0), (.12, 0), (.6, 1), (1, 1)); g = 1-.65*q; return {**{f'schweif{i+1}': {'r': (-.18*q, 0, 0)} for i in range(3)}, 'flamme': {'s': (g,)*3}, 'maehne1': {'s': (g,)*3}, 'maehne2': {'s': (g,)*3}}
+        n = {1: 6, 2: 2, 3: 4}[k]; g = keys(t, (0, 1), (.3, 1.1), (.46, 1.45), (.65, 1.25), (1, 1)) if k == 3 else 1; w = lambda o, a: g*(1+a*sin(W2*n*t+o)+a*.4*sin(W2*2*n*t+o))
+        return {**{f'schweif{i+1}': {'r': (.05*sin(W2*2*t-i*.6), .16*sin(W2*t-i*.7), 0)} for i in range(3)}, 'flamme': {'s': (w(0, .04), w(1, .08), w(2, .04)), 'r': (.07*sin(W2*n*t+.5), 0, .07*sin(W2*n*t))}, 'maehne1': {'s': (1, w(2, .07), w(3, .06))}, 'maehne2': {'s': (1, w(4, .07), w(5, .06))}}
+    def typisch(t):                     # duckt sich, heult, Mähne und Schweif lodern auf
+        a = keys(t, (0, 0), (.18, 1), (.3, 0), (1, 0)); b = keys(t, (0, 0), (.22, 0), (.36, 1), (.7, 1), (.86, 0), (1, 0)); e = ex(t, 1); z = .03*sin(W2*24*t)*b; f = 1+.6*b
+        for n in ('flamme', 'maehne1', 'maehne2'): e[n]['s'] = tuple(np.array(e[n]['s'])*f)
+        e['schweif1'] = {'r': (.3*b, .1*sin(W2*2*t), 0)}
+        return {**e, **gesicht(.4 < t < .68, auf=.75*b), 'root': {'t': (0, -.05*a, -.04*a)}, 'huefte': {'r': (.12*a-.1*b, 0, 0)}, 'hals': {'r': (.35*a-.45*b, 0, 0)}, 'kopf': {'r': (-.15*a-.55*b+z, 0, 0)}, 'ohrL': {'r': (-.5*b, 0, 0)}, 'ohrR': {'r': (-.5*b, 0, 0)}, **{n+'1': {'r': (-.25*a+.1*b, 0, 0)} for n in VORN}, **{n+'2': {'r': (.25*a, 0, 0)} for n in VORN}}
+    m.haltung = {'hals': {'r': (.1, 0, 0)}, 'kopf': {'r': (.04, 0, 0), 's': (.2, .2, .2)}, 'vL1': {'r': (-.14, 0, 0)}, 'vR1': {'r': (.1, 0, 0)}, 'hL1': {'r': (.12, 0, 0)}, 'hR1': {'r': (-.1, 0, 0)}}
+    m.save(out, vier(ex, .43, .48, typisch, 3.2), MATS)
+
+# ==================== MOOSEL: Waldhirsch mit Blättermantel ====================
+def moosel(out):
+    m = Modell('Moosel', [('root', None, (0, 0, 0)), ('huefte', 'root', (0, .68, -.3)), ('brust', 'huefte', (0, .68, .04)), ('hals', 'brust', (0, .82, .3)), ('kopf', 'hals', (0, 1.03, .52)), ('kiefer', 'kopf', (0, .97, .58)), ('ohrL', 'kopf', (.1, 1.08, .5)), ('ohrR', 'kopf', (-.1, 1.08, .5)), ('schweif', 'huefte', (0, .76, -.5))]+beine(.155, .145, .2, -.33, .58, .32, .2, -.44)+GN)
+    m.ol = col('#101c14'); fell_, hell, erde, horn = col('#d9bf86'), col('#f7efcf'), col('#3a2620'), col('#7a5532'); ym = .93
+    def rumpf(p):
+        q = spg(p); d = sm(.1, dell(q, (0, .68, .2), (.2, .235, .24)), dell(q, (0, .82, .1), (.12, .15, .22)), dell(q, (0, .67, -.08), (.17, .175, .26)), dell(q, (0, .7, -.32), (.16, .175, .18)))
+        d = sm(.07, d, dcone(q, (0, .8, .28), (0, 1.02, .5), .165, .1), dell(q, (.13, .66, .2), (.085, .19, .13)), dell(q, (.105, .62, -.33), (.09, .2, .15), rot(.25, 0, 0)))
+        d = sm(.045, d, dcone(q, (.152, .55, .2), (.158, .34, .2), .085, .056), dcone(q, (.145, .52, -.28), (.148, .33, -.45), .09, .05)); d = sm(.03, d, dcone(q, (.158, .34, .2), (.158, .1, .215), .054, .043), dcone(q, (.148, .33, -.45), (.15, .1, -.38), .048, .043))
+        return sm(.018, d, *[smax(dcone(q, (x, .11, z), (x, -.02, z+.035), .045, .083), .003-p[:, 1], .01) for x, z in ((.158, .218), (.15, -.375))])
+    def kopf(p):
+        q = spg(p); d = sm(.05, dell(q, (0, 1.05, .54), (.098, .095, .125)), dcone(q, (0, 1.01, .62), (0, .955, .8), .072, .05), dell(q, (0, .95, .815), (.055, .045, .05))); d = sm(.02, d, dcone(q, (.035, 1.09, .64), (.09, 1.12, .55), .02, .014))
+        mund = smax(.63-p[:, 2], p[:, 1]-ym-.18*np.maximum(0, .76-p[:, 2]), .01); return smax(smax(d, -mund, .008), -dell(q, (.026, .957, .865), (.011, .009, .018)), .006)
+    f = lambda p: smax(smin(rumpf(p), kopf(p), .05), .003-p[:, 1], .01); m.f = f
+    seg = [((0, .69, -.38), (0, .69, -.1), .17, .16), ((0, .7, .08), (0, .75, .22), .2, .18), ((0, .86, .33), (0, .97, .44), .14, .11), ((0, 1.05, .52), (0, .96, .8), .1, .05)]; nm = ['huefte', 'brust', 'hals', 'kopf']
+    for n, x in (('vL', .155), ('vR', -.155)): seg += [((x, .54, .2), (x, .37, .2), .08, .056), ((x, .31, .2), (x, .04, .225), .053, .07)]; nm += [n+'1', n+'2']
+    for n, x in (('hL', .147), ('hR', -.147)): seg += [((x, .56, -.3), (x, .36, -.43), .11, .05), ((x, .3, -.44), (x, .04, -.36), .048, .07)]; nm += [n+'1', n+'2']
+    W = m.skin(nm, seg, .02)
+    bein = lambda p: np.where(p[:, 2] > .5, .3, p[:, 1]-np.where(p[:, 2] > -.05, .37+.35*(p[:, 2]-.2), .36-.3*(p[:, 2]+.4)))
+    huf = lambda p: np.where(p[:, 2] > .5, .3, p[:, 1]-.088); q_ = spg
+    blesse = lambda p: np.where(p[:, 2] > .56, abs(p[:, 0])-(.02+.045*step(.7, .8, p[:, 2])+.03*step(.62, .56, p[:, 2])), .3)+.3*(p[:, 1] < .93+.0*p[:, 2])
+    def mantel(v):                      # Hals, Schultern, Rückenkamm
+        y, z, x = v[:, 1], v[:, 2], abs(v[:, 0]); un = .64-.12*step(.05, .28, z)*step(.16, .05, x); un = un+.17*step(.12, -.3, z); return (z < .47) & (y > un) & (z > -.46) & (y < 1.06) & ((z < .38) | (y < 1.02))
+    def haut(V, N, r):
+        C = mix(fell_, hell, step(.1, -.8, N[:, 1])*.8); C = mix(C, col('#a67a42'), step(.1, .95, N[:, 1])*.8); C = mix(C, col('#0f3a26'), mantel(V)*.95); C = mix(C, erde, (r & 1) > 0); C = mix(C, col('#8a6a44'), (r & 2) > 0); C = mix(C, hell, (r & 4) > 0); C = mix(C, col('#231a18'), step(.822, .835, V[:, 2])*(V[:, 1] > .935)); return mix(C, col('#5c1020'), (N[:, 1] < -.6)*(V[:, 2] > .66)*(V[:, 1] > .9)*1.)
+    m.sdf(f, (-.28, -.02, -.62), (.28, 1.2, .9), 14000, haut, W, h=.0095, cuts=(bein, huf, blesse), hull=.0048)
+    kf = lambda p: smax(dcone(p, (0, .955, .6), (0, .915, .8), .055, .036), p[:, 1]-ym+.003-.18*np.maximum(0, .76-p[:, 2]), .006)
+    m.sdf(kf, (-.08, .85, .5), (.08, 1.03, .87), 1200, lambda V, N, r: mix(hell*.9, col('#5c1020'), (N[:, 1] > .7)*1.), 'kiefer', h=.0065, hull=.004)
+    # Geweih: ein Stück Holz, Sprossen nach vorn
+    sp = [([(.05, 1.13, .53), (.16, 1.24, .42), (.34, 1.37, .34), (.45, 1.57, .38), (.4, 1.78, .5)], .054, .014), ([(.12, 1.21, .45), (.17, 1.27, .6), (.16, 1.4, .72)], .037, .009), ([(.3, 1.34, .35), (.3, 1.48, .48), (.24, 1.6, .56)], .035, .009), ([(.42, 1.48, .35), (.54, 1.58, .32), (.62, 1.74, .36)], .027, .006), ([(.2, 1.27, .4), (.24, 1.36, .26), (.22, 1.48, .16)], .025, .006)]
+    sp = [(spline(P, 9), np.linspace(1, 0, 9)**.8*(a-b)+b) for P, a, b in sp]; gew = lambda p: sm(.014, *[np.min([dcone(spg(p), P[i], P[i+1], R[i], R[i+1]) for i in range(8)], 0) for P, R in sp])+.0025*sin(p[:, 1]*70+9*sin(p[:, 0]*22))
+    m.sdf(gew, (-.7, 1.05, .1), (.7, 1.85, .78), 6500, lambda V, N, r: mix(mix(erde, horn, step(1.1, 1.45, V[:, 1])), col('#d2b98a'), step(1.45, 1.8, V[:, 1]+.1*sin(V[:, 0]*60)*.3))*(1+.18*sin(V[:, 1]*70+9*sin(V[:, 0]*22)))[:, None], 'kopf', h=.0095, hull=.0045)
+    # Blätter: spitze Klingen
+    d1, d2, d3 = col('#0f4a2c'), col('#239048'), col('#b4e84c')
+    def klinge(p, d, n, l, b, W, bieg=.06, hell_=0., hull=.0042, seg=10):
+        d = A(*d)/np.linalg.norm(d); n = A(*n)-d*(A(*n)@d); n /= np.linalg.norm(n); M = np.stack([np.cross(d, n), d, n], 1)
+        def fn(U): t = (U[:, 1]+1)/2; w = b*1.75*np.maximum(t, 0)**.45*np.maximum(1-t, 0)**.75; return np.stack([U[:, 0]*w, t*l, U[:, 2]*.011+.35*b*(.4-abs(U[:, 0]))*(1-t)*2*t**.3+bieg*t*t], 1)
+        m.ball(p, 1, lambda U: mix(mix(d1, d2, step(-.9, .3, U[:, 1])), d3, np.clip(step(.35, 1, U[:, 1])*.55+step(.2, .0, abs(U[:, 0]))*.45+hell_, 0, .85)), W, M, seg, fn, hull=hull)
+    V = m.parts['matt'][0][0]; g = np.random.default_rng(4); ax = lambda v: np.clip((v[..., 2]+.42)/1.0, 0, 1)
+    V = V[mantel(V) & (V[:, 0] >= -.002)]; V = V[g.permutation(len(V))]; P = []
+    for v in V:
+        if v[0] < .04: v = v*A(0, 1, 1)
+        elif v[0] < .05: continue
+        if all(np.linalg.norm(v-q) > .082 for q in P): P.append(v)
+    P = np.array(P); N = grad(f, P)
+    for v, n in zip(P, N):
+        k = g.random(2); vorn = step(.18, .34, v[2])
+        for x in ((1, -1) if v[0] > 0 else (1,)):
+            S_ = A(x, 1, 1); nn = n*S_; d = A(x*v[0]*1.6, -.75-.2*vorn, -.75*(1-vorn)+.12*vorn) if n[1] < .75 else A(x*v[0]*2, -.15, -1); d = d-nn*(d@nn); klinge(v*S_-nn*.006, d, nn, .225+.05*k[0]+.04*vorn, .062+.01*k[1], W((v*S_)[None]), .045+.03*n[1], .12*k[1], hull=.0042, seg=8)
+    for z, y, l in ((.36, 1.05, .2), (.24, 1.02, .22), (.1, .97, .22), (-.04, .9, .2), (-.18, .87, .18), (-.31, .87, .16)): klinge((0, y-.03, z), (0, .62, -.8), (0, .8, .6), l*1.35, .075, W(A([0, y-.05, z])), -.02, .1)      # Kamm
+    for x in (1, -1):
+        S_ = 'L' if x > 0 else 'R'
+        klinge((x*.085, 1.09, .5), (x, .22, -.55), (x*.3, .3, 1), .2, .05, 'ohr'+S_, .02, .2, seg=16); klinge((x*.4, 1.76, .5), (x*-.2, 1, .5), (x, .1, .3), .15, .035, 'kopf', .02, .3); klinge((x*.615, 1.72, .36), (x*.5, 1, .2), (x*.3, .2, 1), .13, .032, 'kopf', .02, .3)
+        # Schulterpanzer aus großen Blättern
+        for (a, b, c), l, w, d in (((.15, .84, .1), .4, .1, (.35, -.62, -.75)), ((.17, .8, .2), .4, .1, (.3, -.95, -.32)), ((.165, .77, .3), .34, .085, (.22, -1, .1))): q = m.haut((x*a, b, c)); klinge(q+A(x*.02, .02, 0), (x*d[0], d[1], d[2]), (x, .35, .1), l, w, W(q[None]), .05, .22, seg=18, hull=.005)
+        for (a, b, c), d, l in (((.16, 1.4, .72), (.05, .9, .5), .13), ((.24, 1.6, .56), (-.2, 1, .3), .13), ((.22, 1.48, .16), (0, 1, -.5), .13), ((.45, 1.57, .36), (.7, .4, -.3), .15), ((.34, 1.37, .32), (.5, -.3, -.7), .15), ((.52, 1.56, .31), (.8, -.1, .3), .12)): klinge((x*a, b-.02, c), (x*d[0], d[1], d[2]), (x*.2, .3, 1), l, .036, 'kopf', .02, .25)
+        for n, xx, z in (('v', .158, .2), ('h', .15, -.41)):                                                             # Blätter über den Hufen
+            for a in (-.9, 0, .9): klinge((x*xx+.035*sin(a), .17, z-.035*cos(a)), (sin(a)*.5, -.75, -cos(a)*.6), (sin(a), .3, -cos(a)), .095, .03, n+S_+'2', .02, .1, seg=8)
+        m.blick((x*.083, 1.062, .615), (x*.85, .1, .5), [(-1, -.3), (-.6, -.6), (.3, -.55), (.95, -.05), (.95, .32), (.1, .22)], .048, '#ffb61e', S_, x, rand='#120d0c', schlitz=.45, weiss='#fff2c8')
+    for a, l in ((0, .24), (.55, .2), (-.55, .2)): klinge((0, .79, -.47), (sin(a), -.25, -1), (0, 1, -.3), l, .05, 'schweif', .03, .15)
+    for a in (-.4, 0, .4): klinge((a*.05, .925, .68), (a, -1, -.25), (a, .2, 1), .14-abs(a)*.08, .03, 'kiefer', .01, .1, seg=8)                                  # Blattbart
+    ex = lambda t, k: {'schweif': {'r': (.12*sin(W2*2*t), .2*sin(W2*2*t), 0)}}
+    def typisch(t):                     # scharrt mit dem Huf, bäumt sich auf, stampft, röhrt
+        s_ = step(.03, .06, t)*step(.27, .23, t); p_ = max(0, sin(W2*9*t))*s_; b = keys(t, (0, 0), (.28, 0), (.42, 1), (.5, 1), (.57, 0), (1, 0)); r_ = keys(t, (0, 0), (.6, 0), (.68, 1), (.86, 1), (.95, 0), (1, 0)); st = max(0, 1-abs(t-.59)/.03); d = {}
+        for i, n in enumerate(VORN): d[n+'1'] = {'r': ((-.45*p_ if i else 0)-1.0*b+.0*r_, 0, 0)}; d[n+'2'] = {'r': ((.9*p_ if i else 0)+1.35*b, 0, 0)}
+        for n in HINTEN: d[n+'1'] = {'r': (.52*b, 0, 0)}
+        return {**ex(t, 2), **gesicht(auf=.7*r_), **d, 'root': {'t': (0, .1*b-.03*st, -.1*b)}, 'huefte': {'r': (-.52*b, 0, 0)}, 'hals': {'r': (.3*s_+.25*b-.1*r_, 0, 0)}, 'kopf': {'r': (.2*s_+.1*b-.3*r_, .06*sin(W2*8*t)*r_, 0)}}
+    m.haltung = {'kopf': {'s': (.14, .14, .14)}, 'hals': {'r': (.06, 0, 0)}, 'vL1': {'r': (-.12, 0, 0)}, 'vR1': {'r': (.06, 0, 0)}, 'hL1': {'r': (.1, 0, 0)}, 'hR1': {'r': (-.08, 0, 0)}}
+    m.save(out, vier(ex, .42, .38, typisch, 3.8), MATS)
+
+# ==================== TROPFLI: Seeschlange ====================
+def tropfli(out):
+    P0 = [(0, 1.16, .23), (0, 1.0, .1), (0, .76, .05), (0, .5, .13), (0, .25, .12), (.0, .135, -.12), (.08, .115, -.42), (.3, .09, -.62), (.56, .09, -.56), (.74, .15, -.32)]; R0 = [.08, .083, .112, .152, .158, .14, .112, .083, .055, .03]
+    P = spline(P0, 46); R = np.interp(np.linspace(0, 9, 46), np.arange(10), R0); ym = 1.165
+    m = Modell('Tropfli', [('root', None, (0, 0, 0)), ('k1', 'root', P0[4]), ('k2', 'k1', P0[3]), ('k3', 'k2', P0[2]), ('hals', 'k3', P0[1]), ('kopf', 'hals', (0, 1.17, .24)), ('kiefer', 'kopf', (0, 1.17, .36)), ('s1', 'root', P0[5]), ('s2', 's1', P0[6]), ('s3', 's2', P0[7]), ('s4', 's3', P0[8]), ('fluke', 's4', P0[9]), ('armL', 'k2', (.12, .56, .13)), ('armR', 'k2', (-.12, .56, .13)), ('ohrL', 'kopf', (.09, 1.2, .27)), ('ohrR', 'kopf', (-.09, 1.2, .27))]+GN)
+    m.ol = col('#0b1434'); tief, blau, hell, tuerk = col('#173a86'), col('#2388dc'), col('#e4f4ee'), col('#3df0d8'); T_ = np.gradient(P, axis=0); T_ /= np.linalg.norm(T_, axis=1, keepdims=True)
+    def kopf(p):
+        q = spg(p); d = sm(.04, dell(q, (0, 1.215, .3), (.098, .078, .13)), dell(q, (0, 1.19, .43), (.068, .045, .14)), dell(q, (0, 1.18, .53), (.046, .032, .07))); d = sm(.018, d, dcone(q, (.03, 1.225, .47), (.088, 1.268, .32), .016, .02)); mund = smax(.37-p[:, 2], p[:, 1]-ym-.0*p[:, 2], .01); return smax(smax(d, -mund, .008), -dell(q, (.02, 1.206, .565), (.007, .005, .012)), .004)
+    leib = lambda p: np.min([dcone(p, P[i], P[i+1], R[i], R[i+1]) for i in range(45)], 0)
+    f = lambda p: smax(smin(leib(p), kopf(p), .05), .003-p[:, 1], .02); m.f = f
+    def lage(p):                        # Stelle entlang des Körpers und Winkel zum Bauch
+        D = np.stack([np.linalg.norm(p-q, axis=1)-R[i] for i, q in enumerate(P)], 1); i = D.argmin(1); T1 = T_[i]; v = p-P[i]; b = np.where((np.arange(46)[i] < 24)[:, None], A(0, 0, 1), A(0, -1, 0)); b = b*1.; w = step(18, 27, i)[:, None]; b = A(0, 0, 1)*(1-w)+A(0, -1, 0)*w; b = b-T1*(b*T1).sum(1, keepdims=True); b /= np.maximum(np.linalg.norm(b, axis=1, keepdims=True), 1e-6); u = v-T1*(v*T1).sum(1, keepdims=True); a = (u*b).sum(1)/np.maximum(np.linalg.norm(u, axis=1), 1e-6); return i+np.clip((v*T1).sum(1)/.05, -.5, .5), a
+    bauch = lambda p: np.where((p[:, 2] > .3) & (p[:, 1] > 1.1), p[:, 1]-1.178-.1*np.maximum(0, .42-p[:, 2]), (.62-lage(p)[1])*.12)
+    ruck = lambda p: np.where((p[:, 2] > .26) & (p[:, 1] > 1.1), 1.246-p[:, 1]+.35*np.maximum(0, p[:, 2]-.42)+.2*np.maximum(0, abs(p[:, 0])-.06), (lage(p)[1]+.45+.16*sin(lage(p)[0]*1.15))*.12)
+    def haut(V, N, r):
+        i, a = lage(V); C = mix(blau, col('#36a8ea'), step(-.2, .6, a)); C = mix(C, tief, (r & 2) > 0); ri = step(.35, .5, abs((i*.62) % 1-.5)); B = mix(hell, col('#8fc6d6'), ri*.8*((V[:, 1] < 1.08) | (V[:, 2] < .25))); C = mix(C, B, (r & 1) > 0); return mix(C, col('#5c1030'), (N[:, 1] < -.6)*(V[:, 2] > .4)*(V[:, 1] > 1.12)*1.)
+    kn = ['kopf', 'hals', 'k3', 'k2', 'k1', 's1', 's2', 's3', 's4', 'fluke']; mitte = [.15, 1.4, 2.4, 3.4, 4.35, 5.4, 6.5, 7.5, 8.5, 9.3]
+    def W(V):
+        i = np.clip(np.interp(np.stack([np.linalg.norm(V-q, axis=1)-R[k] for k, q in enumerate(P)], 1).argmin(1), np.arange(46), np.linspace(0, 9, 46))+0, 0, 9); v = V-spline(P0, 46)[np.round(i*5).astype(int)]; i = i+np.clip((v*T_[np.round(i*5).astype(int)]).sum(1)/.25, -.2, .2); i = np.where((V[:, 1] > 1.1) & (V[:, 2] > .22), 0, i); w = np.zeros((len(V), len(m.bones)))
+        for k in range(10): w[:, m.ix[kn[k]]] = np.interp(i, mitte, np.eye(10)[k])
+        return w
+    m.sdf(f, (-.2, -.02, -.8), (.82, 1.34, .66), 14000, haut, W, h=.0085, cuts=(bauch, ruck), mat='nass', hull=.0046)
+    kf = lambda p: smax(sm(.02, dell(p, (0, ym-.006, .42), (.058, .034, .125)), dell(p, (0, ym-.004, .53), (.038, .022, .06))), p[:, 1]-ym+.003, .006)
+    m.sdf(kf, (-.09, 1.09, .27), (.09, 1.2, .62), 1300, lambda V, N, r: mix(hell, col('#5c1030'), (N[:, 1] > .7)*1.), 'kiefer', h=.006, mat='nass', hull=.004); m.ball((0, ym+.0, .45), (.022, .007, .085), col('#e8508a'), 'kiefer', seg=12, mat='nass')
+    for x in (1, -1):
+        S_ = 'L' if x > 0 else 'R'
+        for z, xx, l in ((.565, .027, .034), (.535, .038, .016), (.505, .046, .015), (.475, .052, .013)): m.rohr([(x*xx, ym+.012, z), (x*xx*1.03, ym-l*.5, z), (x*xx*.98, ym-l, z-.004)], [.007, .0055, .0005], col('#fffdf5'), 'kopf', 6, mat='glanz')
+        m.blick((x*.075, 1.226, .42), (x*.85, .22, .5), ZORN, .047, '#ff2f6e', S_, x, rand='#0a1030', schlitz=.26)
+        F1 = ('#1f6fd0', '#35c8ee', '#b8fff2', '#123a8c'); F2 = ('#1a4aa8', '#2a9ae8', '#9ff6ff', '#0f2c70')
+        m.segel([((x*.07, 1.27, .3), (x*.2, 1.52, .02)), ((x*.085, 1.24, .28), (x*.36, 1.38, -.02)), ((x*.092, 1.2, .27), (x*.4, 1.2, .0)), ((x*.088, 1.16, .27), (x*.3, 1.04, .06))], .42, F1, 'ohr'+S_, .007, bieg=(0, 0, -.03))                                                   # Kopfflossen
+        m.segel([((x*.1, .66, .12), (x*.46, .86, -.16)), ((x*.13, .6, .12), (x*.66, .66, -.2)), ((x*.14, .54, .13), (x*.68, .42, -.16)), ((x*.14, .48, .12), (x*.55, .24, -.1)), ((x*.13, .42, .1), (x*.36, .16, -.04))], .3, F1, 'arm'+S_, .012, bieg=(0, -.04, -.04))          # Schwingen
+        m.rohr([(x*.09, .64, .12), (x*.28, .74, .02), (x*.44, .84, -.12), (x*.5, .89, -.2)], [.04, .03, .018, .003], col('#1d55b4'), 'arm'+S_, 9, mat='nass', hull=.0045)
+        for k in (12, 16, 20, 24, 28, 32, 36): t_ = T_[k]; b = A(0, 0, 1)*(k < 22)+A(0, -1, 0)*(k >= 22); b = b-t_*(b@t_); b /= np.linalg.norm(b); sd = np.cross(b, t_)*x; pk = P[k]+(sd*.97-b*.12)*R[k]; m.punkt(pk, .0125*(1.25-k/50), .021*(1.25-k/50), tuerk, W, n=sd-b*.12, mat='feuer', lift=.004)                                 # Leuchtstreifen
+    # Stirnhorn: geschwungener Tropfen, Rückensegel, Schwanzflosse
+    H_ = spline([(0, 1.255, .36), (0, 1.35, .26), (0, 1.44, .1), (0, 1.62, .02)], 14); HR = np.interp(np.linspace(0, 1, 14), [0, .3, 1], [.034, .036, .003]); hf = lambda p: np.min([dcone(p*A(1.5, 1, 1), H_[i], H_[i+1], HR[i], HR[i+1]) for i in range(13)], 0)/1.3
+    m.sdf(hf, (-.06, 1.19, -.04), (.06, 1.68, .44), 1800, lambda V, N, r: mix(mix(col('#1d55b4'), tuerk, step(1.3, 1.5, V[:, 1])), col('#e8fffb'), step(1.48, 1.63, V[:, 1])), 'kopf', h=.0075, mat='nass', hull=.004)
+    def ruecken(k): t_ = T_[k]; b = -A(0, 0, 1)*(k < 20)+A(0, 1, 0)*(k >= 24)+(A(0, .5, -.85) if 20 <= k < 24 else 0); b = b-t_*(b@t_); return b/np.linalg.norm(b)
+    for a, b, l in ((3, 9, .19), (9, 16, .24), (16, 22, .2), (24, 31, .13)):
+        K = [(P[k]+ruecken(k)*R[k]*.9, P[k]+ruecken(k)*(R[k]+l*(1-.45*q))-T_[k]*l*(-.55)) for q, k in zip(np.linspace(0, 1, 3), np.linspace(a, b, 3).astype(int))]; m.segel(K, .4, F2, W(P[[(a+b)//2]]), .008)
+    e = A(*P0[9]); d = T_[-1]; o = A(0, 1, 0)-d*d[1]; o /= np.linalg.norm(o); m.segel([(e-d*.05+o*.02, e+d*.1+o*.3), (e+o*.015, e+d*.24+o*.2), (e+d*.02, e+d*.17), (e-o*.015, e+d*.22-o*.09), (e-d*.05-o*.02, e+d*.08-o*.12)], .3, F1, 'fluke', .009)
+    KE = ['s1', 's2', 's3', 's4', 'fluke']
+    def koerper(t, a, n=1): return {**{k: {'r': (0, a*sin(W2*n*t-i*.8), 0)} for i, k in enumerate(KE)}, 'k2': {'r': (0, 0, .3*a*sin(W2*n*t))}, 'k3': {'r': (0, 0, .3*a*sin(W2*n*t-.7))}, 'hals': {'r': (0, .35*a*sin(W2*n*t-1), .25*a*sin(W2*n*t-1.4))}}
+    def fl(t, n, a): return {'armL': {'r': (0, a*sin(W2*n*t), a*sin(W2*n*t+.5))}, 'armR': {'r': (0, -a*sin(W2*n*t), -a*sin(W2*n*t+.5))}, 'ohrL': {'r': (0, .7*a*sin(W2*n*t-.5), 0)}, 'ohrR': {'r': (0, -.7*a*sin(W2*n*t-.5), 0)}}
+    def bend(d, k, x): v = d.get(k, {}); d[k] = {**v, 'r': tuple(np.array(v.get('r', (0, 0, 0)))+np.array((x, 0, 0)))}
+    def idle(t): d = {**koerper(t, .13), **fl(t, 1, .12), 'kopf': {'r': (.03*sin(W2*2*t), .12*sin(W2*t-1.8), 0)}, **gesicht(abs(t-.7) < .02)}; bend(d, 'k3', .03*sin(W2*2*t)); return d
+    def walk(t): d = {**koerper(t, .34), **fl(t, 2, .2), 'k1': {'r': (.1, .14*sin(W2*t+.6), 0)}, 'root': {'t': (.05*sin(W2*t), 0, 0)}, 'kopf': {'r': (0, -.16*sin(W2*t-1), 0)}, **gesicht()}; bend(d, 'hals', -.08); return d
+    def attack(t):
+        a = keys(t, (0, 0), (.32, -1), (.45, 1), (.55, .9), (1, 0)); d = {**koerper(t, .1), **gesicht(auf=keys(t, (0, 0), (.3, .3), (.42, 1.15), (.5, 1), (.56, 0), (1, 0)))}; z = keys(t, (0, 0), (.32, -.1), (.46, .3), (.6, .25), (1, 0)); fz = keys(t, (0, 0), (.3, -.45), (.46, .5), (1, 0))
+        for k, w in (('k1', .16), ('k2', .3), ('k3', .34), ('hals', .1)): bend(d, k, w*a)
+        return {**d, 'kopf': {'r': (-.45*a, 0, 0)}, 'root': {'t': (0, 0, z)}, 'armL': {'r': (0, fz, -fz*.5)}, 'armR': {'r': (0, -fz, fz*.5)}, 'ohrL': {'r': (0, .4*max(a, 0), 0)}, 'ohrR': {'r': (0, -.4*max(a, 0), 0)}}
+    def faint(t):
+        q = keys(t, (0, 0), (.15, -.12), (.6, 1), (.68, .95), (1, 1)); d = {**koerper(0, 0), **gesicht(t > .35)}
+        for k, w in (('k1', .5), ('k2', .5), ('k3', .42), ('hals', .0)): bend(d, k, w*q)
+        return {**d, 'root': {'t': (0, -.03*max(q, 0), 0)}, 'kopf': {'r': (-1.05*q, 0, .15*q)}, 'armL': {'r': (0, .3*q, -.35*q)}, 'armR': {'r': (0, -.3*q, .35*q)}, 'ohrL': {'r': (0, .5*q, 0)}, 'ohrR': {'r': (0, -.5*q, 0)}}
+    def typisch(t):                     # richtet sich auf, spreizt alle Flossen, faucht
+        a = keys(t, (0, 0), (.15, 1), (.28, 0), (1, 0)); b = keys(t, (0, 0), (.2, 0), (.34, 1), (.74, 1), (.9, 0), (1, 0)); z = .05*sin(W2*22*t)*b; d = {**koerper(t, .16, 2), **gesicht(auf=1.1*b*(t > .24)), 'kopf': {'r': (-.2*a+.0*b, .3*sin(W2*2*t)*b, 0)}}
+        for k, w in (('k1', -.05), ('k2', -.12), ('k3', -.1), ('hals', .22)): bend(d, k, w*b+.16*a)
+        return {**d, 'root': {'t': (0, .03*b, 0), 's': (1+.05*b,)*3}, 'armL': {'r': (0, -.5*b+z, .3*b)}, 'armR': {'r': (0, .5*b+z, -.3*b)}, 'ohrL': {'r': (0, -.55*b+z, 0)}, 'ohrR': {'r': (0, .55*b+z, 0)}}
+    m.haltung = {'kopf': {'s': (.16, .16, .16)}}
+    m.save(out, {'Idle': (3.5, idle), 'Walk': (1.4, walk), 'Attack': (1., attack), 'Faint': (1.5, faint), 'Emote': (3.4, typisch)}, MATS)
 
 if __name__ == '__main__':
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
