@@ -33,7 +33,7 @@ const SPD=[
 ['Sylvaron',1,9,84,86,84,76,0,'quad','#4fae58','#2a6f3a','#fff0a0','lhtsmg',.1,'Der Hüter alter Wälder. In seinem Geweih blüht Licht.'],
 ['Glimmko',2,-1,42,54,42,52,16,'quad','#ff8a4a','#c94a2a','#ffe066','etf',.45,'Sein Schweif glimmt wie ein Lagerfeuer. Es ist neugierig und frech.'],
 ['Brandur',2,-1,60,72,56,66,34,'quad','#f06a3a','#a83a22','#ffd24a','etfm',.3,'Seine Mähne knistert. Wer es reizt, riecht Rauch.'],
-['Pyrathos',2,5,80,94,78,80,0,'quad','#e2522e','#5a3a3a','#ffc83a','ehtfms',.1,'Ein Löwe aus Magma. Seine Schritte lassen Stein glühen.'],
+['Pyrathos',2,5,80,94,78,80,0,'quad','#e2522e','#5a3a3a','#ffc83a','ehtfms',.1,'Ein Jäger aus Magma. Seine Schritte lassen Stein glühen.'],
 ['Tropfli',3,-1,48,46,50,46,16,'blob','#6ab8ff','#2f78d8','#ffffff','aF',.45,'Ein verspielter Tropfen. Es hüpft in jede Pfütze.'],
 ['Wogar',3,-1,64,62,64,62,34,'snake','#4a9cf0','#2560b8','#c8f0ff','F',.3,'Es gleitet lautlos durch Flüsse und liebt starke Strömung.'],
 ['Maelstryx',3,8,86,84,82,80,0,'snake','#2f6fd0','#2a2f6a','#9ff0ff','Fhsg',.1,'Die Schlange der Tiefe. Wo sie taucht, entsteht ein Strudel.'],
