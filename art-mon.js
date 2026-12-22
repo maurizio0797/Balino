@@ -1085,9 +1085,9 @@ function fallback(sp){gsh(48,20);S(pE(48,66,18,20),sp.c1,{d:3});eye(40,62,4,{far
 const FIT={2:[0.841,0,0],4:[0.969,-5.8,0],5:[0.875,-5.6,0],7:[1,-3,0],8:[0.979,-4.9,-3],10:[0.958,-1.0,0],13:[0.91,-2.7,0],18:[1,-3,0],30:[0.892,2.2,0],34:[0.979,0,0],37:[0.925,0,0],39:[0.91,-5.4,0],43:[0.956,0,0],45:[1,0.5,0],47:[0.985,0.8,0],51:[0.915,-3.8,0],53:[1,-1.5,0],55:[0.979,-5.4,0],56:[0.929,0,0],57:[0.833,0,0]};
 function paint(G,sp,id){g=G;R=rng(id*7919+13);g.save();g.lineJoin=g.lineCap='round';const f=FIT[id];if(f){g.translate(48+f[1],88+f[2]);g.scale(f[0],f[0]);g.translate(-48,-88)}(D[id]||fallback)(sp,id);g.restore()}
 return{paint,D,FIT,K:{S,L,F,pE,pC,pT,pP,pM,tr,samp,tube,soft,gsh,glow,spark,hl,eye,claw,fang,leg,paw,hleg,fleg,haunch,horn,crys,fire,leafS,feather,strands,furTex,scales,spots,nose,blush,beastHead,birdHead,dragonHead,serpHead,serpBody,batWing,fwing,foldWing,quills,ghostP,mix,al,OL,LIT,get g(){return g},get R(){return R}}}})();
-function paintMon(g,sp,id){_AM.paint(g,sp,id)}
+function paintMon(g,sp,id){if(monPic(id))return drawPic(g,id);_AM.paint(g,sp,id)}
 const _mi={};
 const MMAT={blob:'wet',quad:'fur',snake:'scale',bird:'feather',bug:'scale',rock:'rock',biped:'wet',ghost:'ghost',fish:'scale',dragon:'scale'};
 const MMT={1:'leaf',5:'rock',6:'ice',8:'ghost'},MGLOW=[0,.12,.6,.1,.55,0,.25,.1,.3,.6,.2];
 function monMat(id){const sp=SP[id],k=sp.k;if(k=='quad'||k=='bird')return sp.t1==6?'fur':k=='bird'?'feather':'fur';if(k=='blob'||k=='biped')return MMT[sp.t1]||(sp.t1==2?'rock':sp.t1==7||sp.t1==9||sp.t1==4?'soft':'wet');if(k=='rock')return sp.t1==6?'ice':'rock';return MMAT[k]||'soft'}
-function monImg(id){if(_mi[id])return _mi[id];const sp=SP[id],c=mk(96,96,g=>paintMon(g,sp,id));return _mi[id]=FX.relight(c,{mat:monMat(id),rim:sh(TC[sp.t1],.55),rimS:.6,glow:Math.max(MGLOW[sp.t1],sp.t2>=0?MGLOW[sp.t2]*.8:0),seed:id*13})}
+function monImg(id){if(_mi[id])return _mi[id];const sp=SP[id],c=mk(96,96,g=>paintMon(g,sp,id));if(monPic(id))return _mi[id]=c;return _mi[id]=FX.relight(c,{mat:monMat(id),rim:sh(TC[sp.t1],.55),rimS:.6,glow:Math.max(MGLOW[sp.t1],sp.t2>=0?MGLOW[sp.t2]*.8:0),seed:id*13})}
