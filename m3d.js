@@ -192,7 +192,12 @@ function get(id,hu){const m=get0(id);return hue(m,hu||0)}
 function get0(id){if(!cache[id]){const m=new Mod();D[id].build(m,T3);m.done();m.def=D[id];cache[id]=m;get0.n=(get0.n||0)+1;m.use=get0.n;const ks=Object.keys(cache).filter(k=>!isNaN(k));if(ks.length>14){let o=null;for(const k of ks)if(k!=id&&(!o||cache[k].use<cache[o].use))o=k;free(cache[o]);delete cache[o]}}cache[id].use=++get0.n;return cache[id]}
 function free(m){m.g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){const u=o.material.uniforms;if(u&&u.map.value)u.map.value.dispose();o.material.dispose()}})}
 // Pose: act idle|look|move|atk|hit|faint, p 0..1
-function pose(m,id,a={}){const t=a.t==null?tick/1000:a.t,p=a.p||0;m.rest();const B=m.B,bl=(t*.31+id*.37)%1;m.blink(a.act=='faint'||a.act=='hit'||(a.act!='atk'&&a.blink!==0&&bl>.965));D[id].anim&&D[id].anim(B,t,a.act||'idle',p,sin);
+function pose(m,id,a={}){const t=a.t==null?tick/1000:a.t,p=a.p||0;m.rest();const B=m.B,bl=(t*.31+id*.37)%1;m.blink(a.act=='faint'||a.act=='hit'||(a.act!='atk'&&a.blink!==0&&bl>.965));const an=D[id].anim;
+ // Angriff blendet weich aus der Ruhe heraus und wieder zurück, damit nichts springt
+ const w=a.act=='atk'?sst(0,.13,p)*(1-sst(.8,1,p)):1;if(an&&w<1){an(B,t,'idle',0,sin);for(const b of m.list){const u=b.userData;(u.q0||(u.q0=new THREE.Quaternion())).copy(b.quaternion);(u.p0||(u.p0=V())).copy(b.position);(u.s0||(u.s0=V())).copy(b.scale)}m.rest()}
+ an&&an(B,t,a.act||'idle',p,sin);if(an&&w<1)for(const b of m.list){const u=b.userData;b.quaternion.slerp(u.q0,1-w);b.position.lerp(u.p0,1-w);b.scale.lerp(u.s0,1-w)}
+ // Füße bleiben auf dem Boden: gemessene Höhe je Art, 21 Stützstellen
+ if(a.act=='atk'&&api.FL&&api.FL[id]&&!a.roh){const l=api.FL[id],x=min(1,max(0,p))*20,i=min(19,x|0);B.root.position.y+=(l[i]+(l[i+1]-l[i])*(x-i))/1000}
  if(a.act=='hit'){const k=sin(min(1,p)*PI);B.root.rotation.x-=k*.3;B.root.position.z-=k*.14}
  if(a.act=='faint'){const k=sst(0,1,p);B.root.rotation.z+=k*(D[id].fz||1.1);B.root.position.y-=k*.05}m.g.updateMatrixWorld(true)}
 // zeichnet Modell auf eine 2D-Fläche. vw = sichtbare Höhe in Modelleinheiten, Füße bei foot (0..1 von oben)

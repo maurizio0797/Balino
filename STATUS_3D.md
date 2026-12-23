@@ -251,6 +251,12 @@ Die alte Fassung lädt three.js aus dem Netz. Im Test war das gesperrt, darum li
 Alle 135 Arten in Ruhe von hinten und im Angriff von vorne und hinten angesehen. Behoben:
 Farnox und Sylvaron (Moosfell statt glatter Haut), Funkel (Blitzschweif), Krakenox (Stacheln), Prismion (Strahl geht nach vorne).
 
+## Angriffe als Bewegung
+
+Alle 135 Angriffe als Bildfolge (8 Bilder, vorne und hinten) angesehen und in 40 Schritten gemessen. Behoben:
+Sprünge am Anfang und Ende, Einsinken in den Boden (`M3.FL`), lose Hände bei Nebelin, Irrwisch und Schemchen,
+Drehung von Sternchen und Astralux, abgeschnittene Ränder im Kampfbild.
+
 ## Hallen
 
 | Nr. | Leitung | Stand |
