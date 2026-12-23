@@ -187,7 +187,7 @@ async function pAction(){for(;;){setTxt(`Was soll ${mname(B.p.m)} tun?`);
  else if(c==1){hideDlg();const r=await bagMenu();if(r)return r}
  else if(c==2){const i=await pickMon(false);if(i>=0){await bs(`Komm zurück, ${mname(B.p.m)}!`,500);await sendOut(i);return{k:'sw'}}}
  else return{k:'run'}}}
-async function flash(){const f=$('fade');f.style.transition='none';for(let i=0;i<3;i++){f.style.background='#fff';f.style.opacity=.8;await sleep(60);f.style.opacity=0;await sleep(60)}f.style.background='#000';void f.offsetWidth;f.style.transition=''}
+async function flash(){const f=$('fade');if(CFG.calm)return;f.style.transition='none';for(let i=0;i<3;i++){f.style.background='#fff';f.style.opacity=.8;await sleep(60);f.style.opacity=0;await sleep(60)}f.style.background='#000';void f.offsetWidth;f.style.transition=''}
 async function battle(o){setMusic('battle');sfx('al');await flash();await fade(1);hideDlg();
  B={bio:o.bio||A.b,o,foes:o.team,fi:0,fx:null,sh:0,cap:null,evo:null};B.e=mkSide(o.team[0]);B.p=mkSide(G.party.find(m=>m.hp>0));B.e.ex=260;B.p.ex=-260;if(o.tr&&o.pal){B.tp={pal:o.pal,x:0};B.e.ex=0;B.e.sc=0}mode='battle';dex(B.e.m.s,1);setTxt('');await fade(0);await anim(520,p=>{const q=1-ease(p);if(!B.tp)B.e.ex=260*q;else B.tp.x=260*q;B.p.ex=-260*q});
  await bs(o.tr?`${o.tr.name} fordert dich heraus!`:`Ein wildes ${mname(B.e.m)} erscheint!`,950);if(o.tr)await bs(`${o.tr.name} schickt ${mname(B.e.m)}!`);if(B.tp)await anim(380,p=>{B.tp.x=p*170;B.e.sc=ease(p)});await bs(`Los, ${mname(B.p.m)}!`,600);
@@ -315,7 +315,7 @@ function drawBattle(){g.setTransform(S,0,0,S,0,0);const sx=B.sh>.5&&!CFG.calm?(r
  g.restore();if(!B.evo){hpBox(B.e,12,12,0);hpBox(B.p,224,166,1)}}
 
 // ===== Zeichnen: Welt =====
-function drawParts(dt){const t=BIO[A.b].pt,fl=t=='firefly'||t=='dust'||t=='star'||t=='ember';
+function drawParts(dt){if(A.id>=100){parts.length=0;return}const t=BIO[A.b].pt,fl=t=='firefly'||t=='dust'||t=='star'||t=='ember';
  if(parts.length<(t=='snow'?46:24)&&rnd()<.4)parts.push({x:rnd()*VW,y:fl?rnd()*VH:-8,vx:t=='sand'?90+rnd()*60:(rnd()-.5)*18,vy:t=='ember'?-18-rnd()*20:fl?(rnd()-.5)*10:20+rnd()*26,l:0,s:rnd()});
  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.x+=p.vx*dt/1000+Math.sin(tick/700+p.s*9)*.25;p.y+=p.vy*dt/1000;p.l+=dt/(fl?4200:9000);if(p.l>1||p.y>VH+10||p.x>VW+10||p.y<-12){parts.splice(i,1);continue}
   const a=Math.sin(p.l*3.14);g.globalAlpha=fl?a:Math.min(1,a*3);
