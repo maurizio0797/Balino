@@ -48,7 +48,7 @@ void main(){vec2 p=og+v*ex;float H=hh(p);vec2 gr=vec2(dFdx(H)/dFdx(p.x),dFdy(H)/
  else if(ps<5.5){vec2 i=floor(p),r=abs(fract(p)-.5);float ed=min(.5-r.x,.5-r.y);q0=mix(p0,vec3(1.),h1(i)*.3);q0=mix(q0,p1*1.05,smoothstep(.014,.0,abs(fb(p*2.+h1(i)*9.)-.5))*.35);float dm=abs(r.x+r.y-.3);q0=mix(q0,p1,1.-smoothstep(.02,.04,dm));q0=mix(q0,p1*.8,1.-smoothstep(.02,.045,ed));}
  else{q0=mix(p0,p1,fb(p*1.3)*.5);}
  float rim=smoothstep(.36,.5,M.r+fr*.5)*(1.-kp);c=mix(c,c2*.8,rim*.55);c=mix(c,q0,kp);float in_=kp*(1.-smoothstep(.5,.64,M.r));c*=1.-in_*.24;
- float lt=(L-.78)*(st==4.||st==6.?.72:1.);lt=lt<0.?-.4*(1.-exp(lt*2.6)):lt;c=c*(1.+min(0.,lt)*1.15)+c*max(0.,lt)*.9;c=mix(c,c*vec3(.86,.88,1.06),clamp(-lt*1.6,0.,.6));
+ float lt=(L-.78)*(st==5.?.34:st==4.||st==6.?.72:1.);lt=lt<0.?-.4*(1.-exp(lt*2.6)):lt;c=c*(1.+min(0.,lt)*1.15)+c*max(0.,lt)*.9;c=mix(c,c*vec3(.86,.88,1.06),clamp(-lt*1.6,0.,.6));
  if(hasO>.5){vec4 o=texture2D(ov,p/sz);c=c*(1.-o.a)+o.rgb;}
  gl_FragColor=vec4(clamp(c,0.,1.),1.);}`;
 let Q=null;
