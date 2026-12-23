@@ -343,7 +343,7 @@ function drawWorld(dt){const b=A.b,B_=BIO[b],w=A.w,h=A.h,px=P.mv>0?P.x+(P.tx-P.x
  const glows=[],prow=Math.ceil(py-.001);
  for(let y=y0;y<=Math.min(h-1,y1+2);y++){
   for(let x=Math.max(0,x0-1);x<=Math.min(w-1,x1+1);x++){const o=A.o[y*w+x];if(!o||o=='B'||o=='D')continue;const v=(hsh(x,y,A.id+7)*6)|0;
-   if(o=='T'||o=='Y'){g.drawImage(timg('T'+b+v,48,64,q=>pTree(q,b,v)),x*32-8,y*32-30,48,64);if(B_.tr[v%B_.tr.length]=='lamp')glows.push([x*32+16,y*32-4,1])}
+   if(o=='T'){g.drawImage(timg('T'+b+v,48,64,q=>pTree(q,b,v)),x*32-8,y*32-30,48,64);if(B_.tr[v%B_.tr.length]=='lamp')glows.push([x*32+16,y*32-4,1])}
    else if(o=='g'){const gv=v%4;g.drawImage(timg('G'+b+gf+gv,32,32,q=>pGrass(q,b,gf,gv)),x*32,y*32,32,32)}
    else if(o=='f')g.drawImage(timg('f'+b+v,32,32,q=>pDeco(q,b,v)),x*32,y*32,32,32);
    else if(o=='P'){const tw=A.def.k=='town'?1:0;g.drawImage(timg('P'+b+v+tw,32,44,q=>{q.translate(0,12);typeof pProp=='function'?pProp(q,b,v,tw):pMisc(q,'R',b)}),x*32,y*32-12,32,44)}
@@ -442,7 +442,7 @@ setInterval(()=>{const inG=!!G&&mode!='title'&&!document.body.classList.contains
 // ===== Start =====
 // Startbild: 3D-Szene auf ganzer Fläche, ohne WebGL ein vorgerendertes Bild
 const T3=()=>typeof TITEL!='undefined'&&TITEL&&GL;
-function titleOn(){const t=$('title');document.body.classList.add('title');if(T3()){t.prepend($('gl'));TITEL.start();TITEL.size()}else if(typeof PICT!='undefined')document.documentElement.style.setProperty('--i-titel','url('+PICT[innerWidth>innerHeight?1:0]+')')}
+function titleOn(){const t=$('title');document.body.classList.add('title');if(T3()){t.prepend($('gl'));TITEL.start();TITEL.size()}else if(typeof PICT!='undefined')document.documentElement.style.setProperty('--ly',innerWidth>innerHeight?'35%':'17.6%'),document.documentElement.style.setProperty('--i-titel','url('+PICT[innerWidth>innerHeight?1:0]+')')}
 function startWorld(){$('title').style.display='none';document.body.classList.remove('title');if(T3()){if(TITEL.on)TITEL.stop();if($('gl').parentNode!=$('screen'))$('screen').prepend($('gl'))}document.body.classList.toggle('silent',!!G.f.silent);mode='world';rs();skin()}
 const tmenu=()=>{const s=loadSave(),c=$('bCont');c.style.display=s?'':'none';if(s)try{const q=JSON.parse(s),a=q.a<AREAS.length?q.a:q.ret?q.ret.a:0;c.querySelector('small').textContent=q.name+' in '+AREAS[a].n+', '+Object.keys(q.f).filter(k=>/^b[0-7]$/.test(k)).length+' von 8 Siegeln'}catch(e){}$('bNew').className=s?'':'pri'};
 async function newGame(){const T=$('title'),m=$('tm'),old=[...m.children];if(loadSave()){const r=await choose([{t:'Neu beginnen',s:'Der alte Spielstand wird ersetzt.'}],{cls:'mid',title:'Neues Spiel'});if(r<0)return}
