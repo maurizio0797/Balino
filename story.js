@@ -73,7 +73,7 @@ const STORY = {
      'Wir haben uns früher immer um alles gestritten. Weißt du noch? Dann lass uns das richtig machen.',
      'Unser erster Kampf. Ich gebe nicht nach. Du auch nicht, okay?'
     ]);
-    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), G.f.kn0 ? 3 : 4, [0]]] }); // nur Rempler: der erste Kampf muss mit jedem Partner zu gewinnen sein
+    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), G.f.kn0 ? 2 : 3, [0]]] }); // nur Rempler: der erste Kampf muss mit jedem Partner zu gewinnen sein
     if (r == 'lose') { G.f.kn0 = 1; await talk('Kira', ['He, nicht traurig sein! Wir üben nur.', 'Komm, gleich noch mal. Ich passe diesmal besser auf.']); return; }
     G.f.kira0 = 1;
     await talk('Kira', [
