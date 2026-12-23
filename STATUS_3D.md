@@ -246,6 +246,11 @@ Die alte Fassung lädt three.js aus dem Netz. Im Test war das gesperrt, darum li
 | 21 | Himmelsspitze | geprüft |
 | 22 | Wächterhalle | geprüft |
 
+## Angriff und Rückseite
+
+Alle 135 Arten in Ruhe von hinten und im Angriff von vorne und hinten angesehen. Behoben:
+Farnox und Sylvaron (Moosfell statt glatter Haut), Funkel (Blitzschweif), Krakenox (Stacheln), Prismion (Strahl geht nach vorne).
+
 ## Hallen
 
 | Nr. | Leitung | Stand |
