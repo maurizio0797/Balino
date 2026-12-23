@@ -36,7 +36,7 @@ const uni=m=>(x,y,z)=>{let d=9;for(const b of m.bod)d=min(d,b.F(x,y,z));return d
 const cone=(p,d,l,r,bend=[0,0,0],n=5)=>tube([p,[p[0]+d[0]*l*.5+bend[0]*.35,p[1]+d[1]*l*.5+bend[1]*.35,p[2]+d[2]*l*.5+bend[2]*.35],[p[0]+d[0]*l+bend[0],p[1]+d[1]*l+bend[1],p[2]+d[2]*l+bend[2]]],t=>r*pow(1-t,.8)+.0015,{n,m:7});
 // Lider: Wulst über und unter dem Auge in Hautfarbe
 function lids(m,o){for(const e of(m.dc||[]).filter(e=>e.eye)){const b=m.bod.find(b=>b.F===e.F)||m.bod[0],s=e.s||{},T_=e.top,n=T_.length-1,at=(u,v)=>{const x=max(0,min(n,(u*.5+.5)*n)),y=max(0,min(n,(v*.5+.5)*n)),i=min(n-1,x|0),j=min(n-1,y|0),a=x-i,c=y-j,M=(p,q,t)=>p.map((w,k)=>w+(q[k]-w)*t);return M(M(T_[i][j],T_[i+1][j],a),M(T_[i][j+1],T_[i+1][j+1],a),c)};
-  const W=min(1,(s.wd||44)/64*1.04),H=(s.ht||54)/64*.86,sl=((s.sl||0)*.6+.2)*(s.s||1),d=e.d,up=[],lo=[];for(let i=0;i<=8;i++){const u=i/8*2-1,q=1-u*u;const p=at(u*W*1.06,H*(.3+.5*q)+u*sl*H*.6);up.push([p[0]+d.x*-.004,p[1],p[2]-d.z*.006]);const p2=at(u*W*.98,-H*(.02+.78*q)+u*sl*H*.3);lo.push([p2[0],p2[1],p2[2]-d.z*.002])}
+  const W=min(1,(s.wd||44)/64*1.04),H=min(.96,(s.ht||54)/64*1.03),sl=((s.sl||0)*.6+.2)*(s.s||1),d=e.d,up=[],lo=[];for(let i=0;i<=8;i++){const u=i/8*2-1,q=1-u*u;const p=at(u*W*1.06,H*(.3+.5*q)+u*sl*H*.6);up.push([p[0]+d.x*-.004,p[1],p[2]-d.z*.006]);const p2=at(u*W*.98,-H*(.02+.78*q)+u*sl*H*.3);lo.push([p2[0],p2[1],p2[2]-d.z*.002])}
   const q=C('#fff');painter(b)(...up[4].map((v,i)=>i==1?v+.02:v),q);const c='#'+q.clone().multiplyScalar(o.lid||.74).getHexString(),w=e.w*(o.lw||.085);const G=[[tube(up,t=>w*pow(sin(PI*min(1,.1+t*.84)),.7),{n:14,m:7}),e.p]];if(o.lo!==0)G.push([tube(lo,t=>w*.45*pow(sin(PI*(.06+t*.88)),.8),{n:12,m:6}),e.p]);
   if(b.SI&&m.bod.includes(b))graft(m,G,{c,mt:o.mt==5?0:o.mt,tex:.1,noOl:1,gloss:o.gloss},b)}}
 // Krallen an Pfoten mit Zehen
@@ -53,7 +53,7 @@ function shadeAO(m,low){const CC=m.bod.map(()=>new Map()),cs=.16,F=(x,y,z)=>{let
  (m.sk||[]).forEach(([g])=>one(g,[0,0,0]));(m.ad||[]).forEach(x=>{const o=x.userData.o,r=x.userData.r;if(o.map||o.flame||o.em>.4||o.op<1||x.geometry.attributes.position.count>6000)return;one(x.geometry,[r.x,r.y,r.z])})}
 const SPEC={};
 // Bauablauf jeder Art erweitern
-function wrap(id){const d=D[id];if(!d||d.wr)return;d.wr=1;const b0=d.build,S=SPEC[id]||{},K=S.k||'n';d.build=(m,T_)=>{const low=(Mod.rf||1)<1;m.ek=S.ek||.86;M3.qo=null;b0.call(d,m,T_);m.qo=M3.qo;if(S.pre)S.pre(m,T,low);m.bod=m.bod||[];
+function wrap(id){const d=D[id];if(!d||d.wr)return;d.wr=1;const b0=d.build,S=SPEC[id]||{},K=S.k||'n';d.build=(m,T_)=>{const low=(Mod.rf||1)<1;m.ek=(S.ek||.86)*1.08;M3.qo=null;b0.call(d,m,T_);m.qo=M3.qo;if(S.pre)S.pre(m,T,low);m.bod=m.bod||[];
   const kt=MT[K],set=(M,k)=>{if(!M||!M.uniforms||!M.uniforms.mt)return;const u=M.uniforms;if(!u.mt.value)u.mt.value=k;u.ms.value=S.ms||1;if(M.ol)M.ol.uniforms=u};
   m.bod.forEach((b,i)=>{const o=b.o;if(o.em>.4||o.flame)return;set(b.M,o.mt!=null?o.mt:S.bk&&S.bk[i]!=null?MT[S.bk[i]]:kt)});
   (m.ad||[]).forEach(x=>{const o=x.userData.o;if(o.map||o.flame||o.em>.4)return;if(o.mt!=null)return;set(x.material,o.flat?(K=='i'||/#[c-f].[e-f].f/.test(o.c||'')?9:3):o.ds&&(K=='s'||K=='m')?4:K=='f'&&o.fur?1:K=='v'?5:K=='b'||K=='e'||K=='l'||K=='r'||K=='g'||K=='c'||K=='s'&&!o.gloss?kt:0)});

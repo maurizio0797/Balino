@@ -22,7 +22,7 @@ const chainHas=s=>G.ch&&(G.ch.s==s||evoAt(s,A.def.lv[1])==G.ch.s);
 function reset(){L.forEach(weg);L=[];weg(F);F=null;if(grp)GL.scene.remove(grp);grp=new THREE.Group();GL.scene.add(grp);area=A;tS=0;arten=[];lastP='';
  if(A.def.k=='town'&&TAME[A.id]){const c=[];for(let i=0;i<A.w*A.h;i++){const x=i%A.w,y=i/A.w|0;if(A.reach&&A.reach[i]&&A.g[i]=='.'&&frei(x,y)&&y>4&&y<A.h-4)c.push([x,y])}TAME[A.id].concat(A.id==0?[]:TAME[A.id][0]).forEach((s,i)=>{if(!c.length)return;let q=c[ri(0,c.length-1)];for(let n=0;n<30&&L.some(u=>hypot(u.x-q[0],u.y-q[1])<6);n++)q=c[ri(0,c.length-1)];const u=unit(s,0,q[0],q[1],'t');u.mood='zahm';L.push(u)})}
  else if(A.def.enc&&on())arten=wahl()}
-function spawn(){if(!arten.length||!G.party.length)return;const lim=AQ.lv>1?2:4;if(L.length>=lim)return;const c=[];for(let y=max(1,P.y-8);y<=min(A.h-2,P.y+7);y++)for(let x=max(1,P.x-8);x<=min(A.w-2,P.x+8);x++){const d=hypot(x-P.x,y-P.y);if(d<4.2||d>9.5||!gras(x,y)||!frei(x,y)||A.reach&&!A.reach[y*A.w+x]||L.some(u=>hypot(u.x-x,u.y-y)<2.5))continue;c.push([x,y])}if(!c.length)return;
+function spawn(){if(!arten.length||!G.party.length)return;const lim=AQ.lv>2?2:4;if(L.length>=lim)return;const c=[];for(let y=max(1,P.y-8);y<=min(A.h-2,P.y+7);y++)for(let x=max(1,P.x-8);x<=min(A.w-2,P.x+8);x++){const d=hypot(x-P.x,y-P.y);if(d<4.2||d>9.5||!gras(x,y)||!frei(x,y)||A.reach&&!A.reach[y*A.w+x]||L.some(u=>hypot(u.x-x,u.y-y)<2.5))continue;c.push([x,y])}if(!c.length)return;
  let t=0;arten.forEach(e=>t+=e[1]);let r=rnd()*t,s=arten[0][0];for(const e of arten){r-=e[1];if(r<=0){s=e[0];break}}
  const m=wildUp(mkMon(s,ri(A.def.lv[0],A.def.lv[1]))),[x,y]=c[ri(0,c.length-1)];if(!M3.has(m.s))return;const u=unit(m.s,m.g||0,x,y,'w');u.mon=m;u.mood=art(m.s);u.hx=x;u.hy=y;if(u.mood=='schläft')u.wait=1e9;L.push(u);if(m.g){sfx('gold');emo(u,'*',4000)}}
 function emo(u,k,ms=1300){u.em={k,t:tick,ms}}
@@ -75,10 +75,10 @@ async function hand(){const x=P.x+DX[P.dir],y=P.y+DY[P.dir];if(F&&F.wr.visible&&
  const u=L.find(u=>u.k=='t'&&(u.x==x&&u.y==y||hypot(u.X-x,u.Y-y)<.6));if(u){u.d=3-P.dir;u.wait=2500;u.act='look';u.ta=1000;LAUT(u.s);emo(u,'h',1700);dex(u.s,1);await say(SP[u.s].n+' '+FREU[ri(0,4)]);return true}
  const w=at(x,y);if(w){await meet(w,0);return true}return false}
 const vorn=()=>{const x=P.x+DX[P.dir],y=P.y+DY[P.dir];return F&&F.wr.visible&&F.x==x&&F.y==y||L.some(u=>u.x==x&&u.y==y)};
-return{on,at,meet,tick:tick_,draw,hand,vorn,emo,note,reset:()=>{area=null},get F(){return F},get L(){return L},art}})();
+return{get grp(){return grp},on,at,meet,tick:tick_,draw,hand,vorn,emo,note,reset:()=>{area=null},get F(){return F},get L(){return L},art}})();
 // ===== Einbau in Welt und Ansicht =====
 if(typeof W3!='undefined'&&W3){const _f=W3.frame;W3.frame=(dt,px,py)=>{_f(dt,px,py);try{LEB.tick(dt)}catch(e){console.error(e)}}}
 {const _d=drawWorldGL;drawWorldGL=dt=>{const t=performance.now();_d(dt);LEB.draw();AQ.tick(dt,performance.now()-t)};
  const _i=interact;interact=async()=>{const x=P.x+DX[P.dir],y=P.y+DY[P.dir];if(!npcAt(x,y)&&await LEB.hand())return;return _i()}}
 // ===== Bildqualität passt sich an: erst Leuchten aus, dann weniger Ferne und Animos =====
-const AQ={lv:0,n:0,s:0,tick(dt){if(CFG.gq||document.hidden)return;this.s+=dt;if(++this.n<110)return;const m=this.s/this.n;this.n=this.s=0;if(m>36&&this.lv<2)this.lv++;else if(m<19&&this.lv>0&&!this.war)this.lv--,this.war=1},get low(){return CFG.gq==2||!CFG.gq&&this.lv>0}};
+const AQ={lv:0,n:0,s:0,tick(dt){if(CFG.gq||document.hidden)return;this.s+=dt;if(++this.n<15||this.s<1700&&this.s<47*this.n)return;const m=this.s/this.n;this.n=this.s=0;if(m>34&&this.lv<3)this.lv=Math.min(3,this.lv+(m>47?2:1));else if(m<19&&this.lv>0&&!this.war)this.lv--,this.war=1},get low(){return CFG.gq==2||!CFG.gq&&this.lv>1},get sk(){return !CFG.gq&&this.lv==1?.72:1}};

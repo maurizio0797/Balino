@@ -40,6 +40,22 @@ Getestet in Chromium mit Software-Grafik. **Auf einem echten Handy wurde nicht g
 
 Kosten: Eine Art zu bauen dauert im Test im Schnitt rund 220 statt 140 Tausendstelsekunden. Pro Bild werden bis zu 35 % mehr Dreiecke gezeichnet.
 
+## Fünfte Runde: Licht, Laub und Gesichter
+
+| Neu | Stand |
+|---|---|
+| Echte Schatten von Häusern, Bäumen, Gras, Figuren und Animos; ziehende Wolkenschatten | alle 22 Gebiete je an einer Stelle angesehen |
+| Bäume, Tannen und Büsche mit echtem Laub; bunte Wolkenbäume in der Himmelsspitze | angesehen |
+| Hohes Gras wächst weich aus dem Boden, bewegt sich im Wind und weicht der Figur aus; kurzer Rasen überall | Bild angesehen, Bewegung nicht auf echtem Gerät |
+| Wege mit natürlichen Kanten, neues Wasser, neue Lava, Ufer mit Schilf, Steinen und Seerosen | angesehen |
+| Menschen: neue Gesichter, bessere Körper und Haltung | 12 Figuren angesehen |
+| Häuser: dunklerer Sockel, lebendigerer Putz | 5 Häuser aus der Nähe angesehen |
+| Kampfplätze mit Schatten und neuem Boden; Strand und Sumpf mit Erdplatz; feine senkrechte Striche entfernt | 7 Kampfplätze angesehen |
+| Animos: alle 135 mit größeren, wacheren Augen, kräftigeren Farben und mehr Lichtkante; Körper nicht umgebaut | alle 135 von vorne angesehen |
+| Bildqualität sinkt schneller, wenn ein Gerät zu langsam ist | nur mit Software-Grafik geprüft |
+
+Kosten: Ein Bild braucht im Test (Software-Grafik) in der höchsten Stufe etwa 1,6- bis 1,9-mal so lange wie vorher. Die Sparstufe lässt Schatten und Leuchten weg.
+
 ## Offen
 
 - Ohne WebGL (oder wenn three.js fehlt) bleibt die Welt in 2D. Startbild, Menüs, Zeichen und Kampf nutzen dort Ersatzbilder.

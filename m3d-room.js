@@ -2,7 +2,7 @@
 // ===== Innenräume: Wände, Böden, Möbel und die acht Hallen von innen =====
 if(typeof W3!='undefined'&&W3)(()=>{const{Kit,extr,arch,moved,sdf,gr,rock,cry,lathe,put,rbox,Lf,bush,barrel,flowers,LO,jit,out,win,door,siegel,tor,cyl}=W3,{ball,tube,blade,flat,finish,mat,V,chain}=M3.T,{sin,cos,PI,abs,max,min,sqrt,hypot,atan2}=Math,C3=c=>new THREE.Color(c),box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
 const HOM=[{w:'#e8d3ab',p:'#9a6236',f:'#b9824f'},{w:'#cfdcc0',p:'#7d5a38',f:'#a97a4c'},{w:'#d9c7dc',p:'#7a5548',f:'#b58a5e'}];
-const GY=[{w:'#6b8a4c',p:'#7a5636',f:'#a8b27c',f2:'#7d9156',a:'#7ddc5a'},{w:'#7fc0da',p:'#3a7fa8',f:'#cfe7ea',f2:'#9ccbd8',a:'#4ab4f6'},{w:'#4a3a3e',p:'#2e2328',f:'#6b585a',f2:'#4b3c40',a:'#ff8a34'},{w:'#d9a066',p:'#a86e40',f:'#e6bc85',f2:'#c9935c',a:'#d9a066'},{w:'#57496e',p:'#3a3048',f:'#5f5a58',f2:'#464450',a:'#b88af0'},{w:'#c9d6dc',p:'#8fa2b4',f:'#e2e4de',f2:'#bfc9cc',a:'#8fe0dc'},{w:'#a9d6f0',p:'#6fa8d6',f:'#dceefa',f2:'#b4d6ee',a:'#cdeeff'},{w:'#352e58',p:'#241f40',f:'#4a4470',f2:'#383258',a:'#8f84f0'},{w:'#f4eedd',p:'#d8b45a',f:'#fbf6ea',f2:'#e9dfc4',a:'#e8bb50'}];
+const GY=[{w:'#6b8a4c',p:'#7a5636',f:'#a8b27c',f2:'#7d9156',a:'#7ddc5a'},{w:'#7fc0da',p:'#3a7fa8',f:'#cfe7ea',f2:'#9ccbd8',a:'#4ab4f6'},{w:'#4a3a3e',p:'#2e2328',f:'#6b585a',f2:'#4b3c40',a:'#ff8a34'},{w:'#d9a066',p:'#a86e40',f:'#e6bc85',f2:'#c9935c',a:'#d9a066'},{w:'#57496e',p:'#3a3048',f:'#5f5a58',f2:'#464450',a:'#b88af0'},{w:'#c9d6dc',p:'#8fa2b4',f:'#e2e4de',f2:'#bfc9cc',a:'#8fe0dc'},{w:'#a9d6f0',p:'#6fa8d6',f:'#dceefa',f2:'#b4d6ee',a:'#cdeeff'},{w:'#352e58',p:'#241f40',f:'#4a4470',f2:'#383258',a:'#8f84f0'},{w:'#d9cdb4',p:'#c79a3e',f:'#ddd2ba',f2:'#c6b48c',a:'#e8bb50'}];
 // Boden malen
 function floor(q,a,TP){const w=a.w,h=a.h,r=rng(a.id*7+1),gy=a.gym!=null,S=gy?GY[a.gym]:HOM[a.id%3];q.fillStyle=S.f;q.fillRect(0,0,w*TP,h*TP);
  const st=(x,y,W,H,c,rad=3)=>{q.fillStyle=c;rr(q,x*TP,y*TP,W*TP,H*TP,rad);q.fill()};
@@ -56,7 +56,7 @@ function room(a,grp){const w=a.w,h=a.h,gy=a.gym!=null,S=gy?GY[a.gym]:HOM[a.id%3]
  const G=out(k,e,l,gy?.85:.75);grp.add(G);
  // Lichtkegel als weiche, additive Flächen
  const beam=(P,c,o)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P.flat(),3));const A=C3(c);g.setAttribute('color',new THREE.Float32BufferAttribute([A.r*o,A.g*o,A.b*o,A.r*o,A.g*o,A.b*o,0,0,0,0,0,0],3));g.setIndex([0,2,1,1,2,3]);const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:false}));m.frustumCulled=false;m.renderOrder=5;grp.add(m);return m};
- if(!gy)beam([[4.08,1.7,2.1],[4.92,1.7,2.1],[4.7,.05,5.2],[6.0,.05,5.2]],'#ffdf9a',.3);if(a.gym==7)beam([[5.45,2.1,2.05],[5.55,2.1,2.05],[4.9,.03,9.6],[6.1,.03,9.6]],'#cfc6ff',.6);
+ if(!gy)beam([[4.08,1.7,2.1],[4.92,1.7,2.1],[4.7,.05,5.2],[6.0,.05,5.2]],'#ffdf9a',.3);if(a.gym==7)beam([[5.45,2.1,2.05],[5.55,2.1,2.05],[4.9,.03,9.6],[6.1,.03,9.6]],'#cfc6ff',.3);
  for(const f of fx)grp.add(f.m);RM={a,fx};a.rm3=1}
 // ---------- Hallen innen ----------
 function hall(a,o){const{k,e,l,r,wl,both,zs,H,B,S,w,h,fx}=o,n=a.gym,cx=w/2,FL=(x,y,z,s,c0='#ff5a14',c1='#ffe680')=>{for(let i=0;i<4;i++)e.add(put(new THREE.ConeGeometry(.07*s,.3*s+.08*s*sin(i*3),6),x+cos(i*1.6)*.06*s,y+.13*s,z+sin(i*1.6)*.06*s),gr(c0,c1,y,y+.28*s))};
