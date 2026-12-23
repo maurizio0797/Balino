@@ -420,7 +420,7 @@ function quick(i){if(mode!='world'||busy||UI.length||P.mv>0)return;buzz(9);QM=i;
  bt($('bA'),()=>press('a'));bt($('bB'),()=>{K.b=1;press('b')},()=>K.b=0);bt($('bM'),()=>press('m'));
  $('dlg').addEventListener('pointerdown',()=>press('a'));cv.addEventListener('pointerdown',()=>{const h=UI[UI.length-1];if(h&&!h.dir)press('a')});
  document.addEventListener('contextmenu',e=>e.preventDefault())})();
-function rs(){const b=document.body,land=innerWidth>innerHeight*1.2&&innerHeight<620;b.classList.toggle('land',land);const s=$('screen'),app=$('app'),k=KS=Math.min(CFG.sz,land?innerHeight/330:(Math.min(innerWidth,560)-24)/360);$('pad').style.setProperty('--k',k);const
+function rs(){const b=document.body,land=innerWidth>innerHeight*1.2;b.classList.toggle('land',land);const s=$('screen'),app=$('app'),k=KS=Math.min(land?CFG.sz*Math.max(1,Math.min(1.35,innerHeight/640)):CFG.sz,land?innerHeight/330:(Math.min(innerWidth,560)-24)/360);$('pad').style.setProperty('--k',k);const
   mw=land?Math.min(innerWidth-2*204*k-12,(innerHeight-12)*13/11):Math.min(app.clientWidth-12,(innerHeight-(200*k+58))*13/11);
  s.style.width=Math.max(220,mw)+'px';s.style.margin=land?'0':'0 auto';app.style.setProperty('--u',s.clientWidth/100+'px');b.classList.toggle('dock',!land&&innerHeight-s.clientHeight-64-200*k>=142);
  // Menüs: Bildfläche plus Leiste, im Hochformat bis zur Steuerung
@@ -443,7 +443,7 @@ setInterval(()=>{const inG=!!G&&mode!='title'&&!document.body.classList.contains
 // Startbild: 3D-Szene auf ganzer Fläche, ohne WebGL ein vorgerendertes Bild
 const T3=()=>typeof TITEL!='undefined'&&TITEL&&GL;
 function titleOn(){const t=$('title');document.body.classList.add('title');if(T3()){t.prepend($('gl'));TITEL.start();TITEL.size()}else if(typeof PICT!='undefined')document.documentElement.style.setProperty('--i-titel','url('+PICT[innerWidth>innerHeight?1:0]+')')}
-function startWorld(){$('title').style.display='none';document.body.classList.remove('title');if(T3()&&TITEL.on){TITEL.stop();$('screen').prepend($('gl'))}document.body.classList.toggle('silent',!!G.f.silent);mode='world';rs();skin()}
+function startWorld(){$('title').style.display='none';document.body.classList.remove('title');if(T3()){if(TITEL.on)TITEL.stop();if($('gl').parentNode!=$('screen'))$('screen').prepend($('gl'))}document.body.classList.toggle('silent',!!G.f.silent);mode='world';rs();skin()}
 const tmenu=()=>{const s=loadSave(),c=$('bCont');c.style.display=s?'':'none';if(s)try{const q=JSON.parse(s),a=q.a<AREAS.length?q.a:q.ret?q.ret.a:0;c.querySelector('small').textContent=q.name+' in '+AREAS[a].n+', '+Object.keys(q.f).filter(k=>/^b[0-7]$/.test(k)).length+' von 8 Siegeln'}catch(e){}$('bNew').className=s?'':'pri'};
 async function newGame(){const T=$('title'),m=$('tm'),old=[...m.children];if(loadSave()){const r=await choose([{t:'Neu beginnen',s:'Der alte Spielstand wird ersetzt.'}],{cls:'mid',title:'Neues Spiel'});if(r<0)return}
  m.textContent='';const l=El('label',0,'Wie heißt du?'),inp=El('input'),ok=El('button','pri','Los geht’s'),bk=El('button',0,'Zurück');inp.id='nm';l.htmlFor='nm';inp.maxLength=10;inp.value='Kai';inp.autocomplete='off';m.append(l,inp,bk,ok);bk.style.order=1;T3()&&TITEL.near(1);document.body.classList.add('name');

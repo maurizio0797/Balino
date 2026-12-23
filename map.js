@@ -1,7 +1,7 @@
 'use strict';
 // ===== Weltkarte: gemalte Übersicht aller Orte mit Reisen, Zielen und wilden Animos =====
 const MAPP=(()=>{let x=0,y=0;const p=[];AREAS.forEach(a=>{p.push([x,y]);const l=a.k=='town'?.9:1.15;if(a.dir=='E'){x+=l;y+=l*.22}else if(a.dir=='N'){y+=l;x+=l*.28}});
- const mx=Math.max(...p.map(q=>q[0])),my=Math.max(...p.map(q=>q[1]));return p.map(([px,py],i)=>[40+px/mx*(VW-84)+Math.sin(i*2.3)*6,256-py/my*208+Math.cos(i*1.7)*4])})();
+ const mx=Math.max(...p.map(q=>q[0])),my=Math.max(...p.map(q=>q[1]));return p.map(([px,py],i)=>[40+px/mx*(VW-84)+Math.sin(i*2.3)*6,241-py/my*194+Math.cos(i*1.7)*4])})();
 const mapCur=()=>{if(G.a<AREAS.length)return G.a;if(G.a>=200&&G.ret)return G.ret.a;const i=AREAS.findIndex(a=>a.gym==G.a-100);return i<0?AREAS.length-1:i};
 const mapGoal=()=>{if(!G.f.starter)return 0;const k=[0,1,2,3,4,5,6,7].find(i=>!G.f['b'+i]);return k==null?AREAS.length-1:AREAS.findIndex(a=>a.gym==k)};
 function mapPath(g,a,b){g.beginPath();for(let i=a;i<=b;i++){const[x,y]=MAPP[i];if(i==a)g.moveTo(x,y);else{const[px,py]=MAPP[i-1],d=AREAS[i-1].dir=='E';g.bezierCurveTo(px+(d?(x-px)*.5:0),py+(d?0:(y-py)*.5),x-(d?(x-px)*.5:0),y-(d?0:(y-py)*.5),x,y)}}}
