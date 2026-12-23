@@ -77,7 +77,7 @@ function genOut(id){
 function genGym(n){const L=GYMS[n],w=11,h=12,g=new Array(w*h).fill('F'),o=new Array(w*h).fill(''),I=(x,y)=>y*w+x;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(x==0||y<2||x==w-1||y==h-1)o[I(x,y)]='W';
  o[I(5,11)]='X';o[I(2,3)]=o[I(8,3)]='R';
- const npcs=[{x:5,y:3,dir:0,pal:n==8?PAL.linde:npal(n*5+2),name:L.n,tr:{key:'g'+n,name:L.n,team:L.team,pre:L.pre,post:L.post[L.post.length-1],leader:n}}];
+ const npcs=[{x:5,y:3,dir:0,pal:n==8?PAL.linde:PAL['g'+n],name:L.n,tr:{key:'g'+n,name:L.n,team:L.team,pre:L.pre,post:L.post[L.post.length-1],leader:n}}];
  if(n<8){const lv=L.team[0][1]-1,T1=TRN[(n*2)%TRN.length],T2=TRN[(n*2+1)%TRN.length];
   npcs.push({x:2,y:6,dir:2,pal:npal(n+1),name:T1[1],tr:{key:'g'+n+'a',name:T1[0]+' '+T1[1],team:[[L.team[0][0],lv]],pre:['Erst musst du an mir vorbei!'],post:'Die Wächter sind stärker als ich. Viel Glück.'}});
   npcs.push({x:8,y:8,dir:1,pal:npal(n+4),name:T2[1],tr:{key:'g'+n+'b',name:T2[0]+' '+T2[1],team:[[L.team[1][0],lv],[L.team[0][0],lv]],pre:['Niemand stört die Halle ohne Kampf.'],post:'Du bist bereit.'}})}

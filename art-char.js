@@ -7,15 +7,24 @@
 // mo Mund, gl Brille, gv Handschuhe, ep Epauletten, tr Saumbesatz, sh Schuh, so Sohle, sz Groesse, ms Schnurrbart, bd Bart,
 // stb Bartschatten, pr Requisit (cane|rod|basket|book), sht kurze Hose, cape Umhang, slw weite Aermel, bl2 Wangenroete
 const PAL={
- hero:{sk:'#f3cba6',hc:'#3a2620',hs:'spiky',t:'#1f9e9a',t2:'#e6f3ee',b:'#2f3a55',a:'#ff8a3a',bp:'#d39a3a',o:'jacket',len:27,col:'stand',sc:'#ff7a2e',bl:'#3b2a22',bk:'#d8d0c0',cap:1,ec:'#7a4a26',sh:'#eceae4',so:'#3a3440',sa:'#ff7a2e',gv:'#2b2a33',ey:'cool',mo:'smirk'},
- kira:{sk:'#f6d6b6',hc:'#d23e33',hs:'pony',t:'#f1ece2',t2:'#3a86d8',b:'#2a2c48',a:'#3a86d8',o:'jacket',len:27,open:1,in:'#3a86d8',col:'stand',bl:'#2a2c48',bk:'#e8e0d0',ec:'#2f8a64',sh:'#f2f0ea',so:'#3a86d8',ey:'bold',mo:'grin',bl2:1},
+ hero:{sk:'#f3cba6',hc:'#3a2620',hs:'spiky',t:'#1f9e9a',t2:'#e6f3ee',b:'#2f3a55',a:'#ff8a3a',bp:'#d39a3a',o:'jacket',len:27,col:'stand',sc:'#ff7a2e',bl:'#3b2a22',bk:'#d8d0c0',cap:1,ec:'#7a4a26',sh:'#eceae4',so:'#3a3440',sa:'#ff7a2e',gv:'#2b2a33',ey:'bold',mo:'smile'},
+ kira:{sk:'#f6d6b6',hc:'#d23e33',hs:'pony',t:'#f1ece2',t2:'#3a86d8',b:'#2a2c48',a:'#3a86d8',o:'jacket',len:27,open:1,in:'#3a86d8',col:'stand',bl:'#2a2c48',bk:'#e8e0d0',ec:'#2f8a64',sh:'#f2f0ea',so:'#3a86d8',ey:'bold',mo:'grin',bl2:1,x:'kira'},
  linde:{sk:'#e8c09a',hc:'#c4cad2',hs:'bun',t:'#f3f5f7',b:'#4e5a68',a:'#58b848',o:'lab',len:33,open:1,in:'#4f9e44',col:'lapel',ec:'#4a6a58',gl:'#2e2e3a',sh:'#5a4034',so:'#2a2220',ey:'soft',mo:'smile',stb:0},
  mom:{sk:'#f3cba6',hc:'#6a4030',hs:'bob',t:'#d96f7e',b:'#8a5462',a:'#fff2d6',o:'apron',len:33,fl:1.2,ap:'#fff4dc',col:'round',ec:'#6a4a30',sh:'#7a4a3a',so:'#3a2a24',ey:'soft',mo:'smile',bl2:1},
- vael:{sk:'#e6d6cc',hc:'#eceef6',hs:'long',t:'#1d1b33',t2:'#2b2848',b:'#13111f',a:'#7ae0ff',o:'mantle',len:35.6,fl:1.6,col:'high',tr:'#7ae0ff',ec:'#6ac8f0',sh:'#1a1826',so:'#7ae0ff',ey:'calm',mo:'flat',bk:'#d8e8f0',cape:'#2e2a52'},
+ vael:{sk:'#e6d6cc',hc:'#eceef6',hs:'long',t:'#1d1b33',t2:'#2b2848',b:'#13111f',a:'#7ae0ff',o:'mantle',len:35.6,fl:1.6,col:'high',tr:'#7ae0ff',ec:'#6ac8f0',sh:'#1a1826',so:'#7ae0ff',ey:'calm',mo:'flat',bk:'#d8e8f0',cape:'#2e2a52',x:'vael'},
  ord:{sk:'#e6c6a6',hc:'#2a2a3a',hs:'short',t:'#2a2748',b:'#1a1830',a:'#b8b0e8',hat:'#2a2748',ht:'hood',o:'robe',len:35.6,fl:1.8,tr:'#b8b0e8',bl:'#b8b0e8',ec:'#9a90d8',sh:'#1a1828',so:'#2a2838',ey:'calm',mo:'flat',slw:1},
  nera:{sk:'#c99878',hc:'#4a2266',hs:'sharp',t:'#33275c',b:'#1a1830',a:'#ff5a9a',o:'uniform',len:31.5,fl:.6,tr:'#ff5a9a',col:'high',bl:'#1a1426',bk:'#ff5a9a',ec:'#ff4a8e',sh:'#18141f',so:'#2a2232',ey:'sharp',mo:'smirk',ep:'#ff5a9a',gv:'#18141f'},
  dorn:{sk:'#eecdae',hc:'#8a8a92',hs:'short',t:'#33275c',b:'#1a1830',a:'#f0c040',o:'uniform',len:31.5,fl:.6,tr:'#f0c040',col:'high',bl:'#1a1426',bk:'#f0c040',ec:'#6a6a7a',sh:'#18141f',so:'#2a2232',ey:'tired',mo:'flat',ep:'#f0c040',stb:1},
- guard:{sk:'#e6be98',hc:'#3a3a3a',hs:'short',t:'#cfa640',b:'#5a4a2a',a:'#b8333a',hat:'#cfa640',ht:'helmet',o:'armor',len:31,in:'#9a2e34',bl:'#4a3220',bk:'#e8d070',ec:'#4a3a2a',sh:'#4a3424',so:'#2a1e16',ey:'cool',mo:'flat'}};
+ guard:{sk:'#e6be98',hc:'#3a3a3a',hs:'short',t:'#cfa640',b:'#5a4a2a',a:'#b8333a',hat:'#cfa640',ht:'helmet',o:'armor',len:31,in:'#9a2e34',bl:'#4a3220',bk:'#e8d070',ec:'#4a3a2a',sh:'#4a3424',so:'#2a1e16',ey:'cool',mo:'flat'},
+ // die acht Wächter
+ g0:{sk:'#c98f62',hc:'#4f6a2f',hs:'long',t:'#5a7a3a',b:'#5a4028',a:'#d8b03a',o:'dress',len:33,fl:1.5,ec:'#5a8a34',sh:'#6a4a2e',so:'#2e2016',ey:'calm',mo:'smile',f:1,x:'leaf'},
+ g1:{sk:'#c98a5c',hc:'#e8eef0',hs:'short',t:'#2f78b4',t2:'#ffffff',b:'#e8dfc8',a:'#ff9a7a',o:'vest',in:'#f4f0e4',len:28,bl:'#c8a868',bk:'#e8c060',ec:'#2f8ab8',sh:'#8a6a44',so:'#3a2c1e',ey:'bold',mo:'grin',bd:1,ms:1,fat:.12,x:'sea'},
+ g2:{sk:'#b87850',hc:'#d8451f',hs:'spiky',t:'#4a3036',b:'#3a2c34',a:'#ff8a34',o:'apron',ap:'#8a5434',len:31,fl:.5,ec:'#e07a20',sh:'#3a2620',so:'#1e1412',gv:'#a8683a',ey:'cool',mo:'grin',f:1,bare:1,x:'forge'},
+ g3:{sk:'#a8704a',hc:'#6a4a34',hs:'bald',t:'#c88a4e',b:'#7a5638',a:'#5fd0c0',o:'robe',tr:'#efe0c0',bl:'#8a4a2a',len:33,fl:1.2,ec:'#5a3a22',sh:'#6a4a32',so:'#2e2018',ey:'calm',mo:'flat',bd:2,fat:.3,sz:1.1,bare:1,x:'rock'},
+ g4:{sk:'#e4cdbb',hc:'#c9b8dc',hs:'long',t:'#4a3568',b:'#2a2238',a:'#b07aff',hat:'#5d3f86',ht:'hood',o:'robe',tr:'#b07aff',bl:'#8a6ac0',len:35.4,fl:1.7,slw:1,ec:'#9a6ae0',sh:'#2a2238',so:'#1a1626',ey:'soft',mo:'smirk',old:1,x:'mist'},
+ g5:{sk:'#eec7a0',hc:'#e0a848',hs:'spiky',t:'#8a5a38',b:'#4a5a6a',a:'#5fc4c8',o:'jacket',col:'stand',open:1,in:'#fff2d8',len:27.4,sc:'#5fc4c8',bl:'#4a3220',bk:'#d8d0c0',gv:'#5a3a28',ec:'#3a8a9a',sh:'#5a3a28',so:'#2a1c14',ey:'bold',mo:'grin',x:'wind'},
+ g6:{sk:'#f4e2d8',hc:'#e6eef8',hs:'braid',t:'#7fb0dc',b:'#4a5a80',a:'#bfeaff',o:'mantle',tr:'#ffffff',col:'high',len:34.4,fl:1.3,ec:'#5a9ae0',sh:'#e6eef4',so:'#6a7a9a',ey:'calm',mo:'flat',f:1,cape:'#4a7fc0',x:'frost'},
+ g7:{sk:'#d8b8a0',hc:'#26223c',hs:'sharp',t:'#262044',b:'#1c1830',a:'#ffeeb0',o:'mantle',tr:'#8f84f0',col:'high',len:34.4,fl:.9,ec:'#a89af8',sh:'#1a1628',so:'#5a50a0',ey:'tired',mo:'smirk',cape:'#1d1838',stb:1,x:'moon'}};
 
 // ---- Dorfbewohner / Trainer ----
 const _CSK=['#f6d2b0','#efc39c','#e0ad84','#c68d62','#9c6844','#f9dcc6'],_CHC=['#2a1e1a','#4a3024','#6e4630','#a8683a','#d8b060','#1e1e28','#8a3a2a'],
