@@ -56,6 +56,18 @@ Kosten: Eine Art zu bauen dauert im Test im Schnitt rund 220 statt 140 Tausendst
 
 Kosten: Ein Bild braucht im Test (Software-Grafik) in der höchsten Stufe etwa 1,6- bis 1,9-mal so lange wie vorher. Die Sparstufe lässt Schatten und Leuchten weg.
 
+## Sechste Runde: Vollbild statt Gameboy
+
+| Neu | Stand |
+|---|---|
+| Spielbild füllt den ganzen Bildschirm, hoch und quer; Gehäuse, Rahmen und Goldtasten sind weg | Handy, kleines Handy, Tablet, Computer angesehen |
+| Durchsichtige Tasten auf dem Bild; in Gesprächen, Menüs und Kämpfen verschwinden sie, Tippen genügt | mit nachgestellten Fingertipps geprüft |
+| Oben klein: Ort, Team, Karte, Beutel, Menü | geprüft |
+| Am Computer keine Finger-Tasten, nur ein Hinweis zu den Tasten | geprüft |
+| Drehen während Spiel und Kampf | geprüft |
+
+Nicht auf echtem Handy geprüft. Hochkant werden mehr Bildpunkte gezeichnet als vorher; schwache Geräte senken die Auflösung selbst.
+
 ## Offen
 
 - Ohne WebGL (oder wenn three.js fehlt) bleibt die Welt in 2D. Startbild, Menüs, Zeichen und Kampf nutzen dort Ersatzbilder.

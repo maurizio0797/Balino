@@ -42,7 +42,7 @@ const STORY = {
      await give(0, 3);
      await talk('Prof. Linde', [
       'Im hohen Gras leben wilde Animos. Schwäche sie im Kampf, dann wirf eine Fangkapsel.',
-      'Mit der A-Taste sprichst du mit Leuten. Im Menü findest du dein Team, deine Taschen und das Speichern.',
+      'Mit der roten Taste sprichst du mit Leuten. Im Menü findest du dein Team, deine Taschen und das Speichern.',
       'Speichere oft. Die Welt da draußen ist größer, als sie aussieht.',
       'Kira wartet am Ortsausgang. Sie hat ihr Animo schon seit gestern. Sie platzt fast vor Ungeduld.'
      ]);

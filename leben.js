@@ -56,7 +56,7 @@ function tick_(dt){if(!hat3()||!G||mode!='world')return;if(area!==A||grp.parent!
   if(u.k=='w'){const d=hypot(u.X-P.x,u.Y-P.y);if(u.fort){u.in-=dt/350;if(u.in<=0){L.splice(i,1);weg(u);continue}}else if(d>13){L.splice(i,1);weg(u);continue}
    if(!ruh&&!P.mv&&alive().length&&d<.55&&!u.fort){run(()=>meet(u,1));break}}}
  for(const u of F?L.concat(F):L){if(!u.fort)u.in=min(1,u.in+dt/300);let dy=(YAW[u.d]-u.yaw)%(2*PI);if(dy>PI)dy-=2*PI;if(dy<-PI)dy+=2*PI;u.yaw+=dy*min(1,dt/110);if(u.ta>0){u.ta-=dt;if(u.ta<=0)u.act='idle'}
-  const vis_=abs(u.X+.5-GL.cx)<9&&u.Y-GL.cz<5&&GL.cz-u.Y<14;if(u!==F||F.wr.visible){u.wr.visible=u.sh.visible=vis_;if(!vis_)continue}
+  const vis_=abs(u.X+.5-GL.cx)<XR&&u.Y-GL.cz<NR&&GL.cz-u.Y<FR-3;if(u!==F||F.wr.visible){u.wr.visible=u.sh.visible=vis_;if(!vis_)continue}
   const mv=u===F?F.go:u.p<1,ho=mv?abs(sin(t*(u===F&&P.mv?11:8)+u.t0))*.07:0;
   M3.pose(u.m,u.s,{act:u.mood=='schläft'&&!u.seen?'idle':mv?'move':u.act,p:u.ta>0?1-u.ta/900:0,t:(u.mood=='schläft'?.4:1)*t+u.t0});if(u.mood=='schläft')u.m.blink(true);
   u.m.g.rotation.y=u.yaw;const s=u.in*(1+(u.mood=='schläft'?.02*sin(t*1.6+u.t0):0));u.wr.scale.set(u.in,s,u.in);u.wr.position.set(u.X+.5,ho+(u.k=='w'&&!A.cave?.17:0),u.Y+.66);u.sh.position.set(u.X+.56,.075,u.Y+.7);u.sh.material.opacity=u.in}
@@ -81,4 +81,4 @@ if(typeof W3!='undefined'&&W3){const _f=W3.frame;W3.frame=(dt,px,py)=>{_f(dt,px,
 {const _d=drawWorldGL;drawWorldGL=dt=>{const t=performance.now();_d(dt);LEB.draw();AQ.tick(dt,performance.now()-t)};
  const _i=interact;interact=async()=>{const x=P.x+DX[P.dir],y=P.y+DY[P.dir];if(!npcAt(x,y)&&await LEB.hand())return;return _i()}}
 // ===== Bildqualität passt sich an: erst Leuchten aus, dann weniger Ferne und Animos =====
-const AQ={lv:0,n:0,s:0,tick(dt){if(CFG.gq||document.hidden)return;this.s+=dt;if(++this.n<15||this.s<1700&&this.s<47*this.n)return;const m=this.s/this.n;this.n=this.s=0;if(m>34&&this.lv<3)this.lv=Math.min(3,this.lv+(m>47?2:1));else if(m<19&&this.lv>0&&!this.war)this.lv--,this.war=1},get low(){return CFG.gq==2||!CFG.gq&&this.lv>1},get sk(){return !CFG.gq&&this.lv==1?.72:1}};
+const AQ={lv:0,n:0,s:0,tick(dt){if(CFG.gq||document.hidden)return;this.s+=dt;if(++this.n<15||this.s<1700&&this.s<47*this.n)return;const m=this.s/this.n;const lv0=this.lv;this.n=this.s=0;if(m>34&&this.lv<3)this.lv=Math.min(3,this.lv+(m>47?2:1));else if(m<19&&this.lv>0&&!this.war)this.lv--,this.war=1;if(this.lv!=lv0)glSize()},get low(){return CFG.gq==2||!CFG.gq&&this.lv>1},get sk(){return !CFG.gq&&this.lv==1?.72:1}};

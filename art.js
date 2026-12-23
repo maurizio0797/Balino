@@ -1,5 +1,9 @@
 'use strict';
-const S=Math.max(2,Math.min(4,Math.ceil(Math.min(innerWidth,548)*(window.devicePixelRatio||1)/416)));
+// Sichtfläche in Zeichen-Einheiten: füllt immer den ganzen Bildschirm. Der Kampf ist für BW x BH gebaut und sitzt als Bühne bei OX/OY darin.
+const BW=416,BH=352;let VW=BW,VH=BH,OX=0,OY=0;
+function viewFit(){const w=Math.max(200,innerWidth||BW),h=Math.max(200,innerHeight||BH),s=Math.min(w/BW,h/BH),a=VW,b=VH;VW=Math.max(BW,Math.round(w/s));VH=Math.max(BH,Math.round(h/s));OX=Math.round((VW-BW)/2);OY=Math.round((VH-BH)*.46);return a!=VW||b!=VH}
+viewFit();
+const S=(()=>{let k=Math.max(2,Math.min(4,Math.ceil(VW&&innerWidth/VW*(window.devicePixelRatio||1))));while(k>2&&VW*VH*k*k>3.5e6)k--;return k})();
 function mk(w,h,fn){const c=document.createElement('canvas');c.width=w*S;c.height=h*S;const g=c.getContext('2d');g.scale(S,S);fn(g);return c}
 function rng(seed){let s=(seed>>>0)||1;return()=>{s^=s<<13;s>>>=0;s^=s>>17;s^=s<<5;s>>>=0;return s/4294967296}}
 function hsh(x,y,s=0){let n=(Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(s,982451653))|0;n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967296}

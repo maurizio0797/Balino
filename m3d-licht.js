@@ -1,7 +1,7 @@
 'use strict';
 // ===== Sonne: echte Schatten der Welt, Bodenfläche mit Licht, wandernde Wolkenschatten =====
-const LICHT=M3.ok?(()=>{const U=M3.U,{abs,round,min,max}=Math,DIR=new THREE.Vector3(-.60,.80,.10).normalize(),HB=13,N1=2048,N2=1024;
-let S=null;
+const LICHT=M3.ok?(()=>{const U=M3.U,{abs,round,min,max}=Math,DIR=new THREE.Vector3(-.60,.80,.10).normalize(),N1=2048,N2=1024;
+let S=null,HB=13;
 function init(){const r=GL.r,o={minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,generateMipmaps:false},cam=new THREE.OrthographicCamera(-HB,HB,HB,-HB,1,60);
  S={cam,a:new THREE.WebGLRenderTarget(N1,N1,o),b:new THREE.WebGLRenderTarget(N2,N2,o),B:new THREE.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1),k:''};U.sm.value=S.a.texture;U.sd.value=S.b.texture}
 // Szene mit Tiefen-Materialien zeichnen
@@ -12,8 +12,9 @@ const ST={cave:.55,volcano:.75,night:.7,snow:.85,sky:.7};
 function on(){return !!GL&&!AQ.low&&typeof A!='undefined'&&A&&A.id<100}
 function run(){if(!on()){U.sK.value=0;return}if(!S)init();
  const nf=A.cave?0:dayPhase().nf,k=(ST[A.b]||1)*(1-nf*.45)*(raining()?.55:1);U.sK.value=k;
+ {const n=XR>9?17:13;if(n!=HB){HB=n;const c=S.cam;c.left=c.bottom=-n;c.right=c.top=n;c.updateProjectionMatrix();S.k=''}}
  const X=round(GL.cx),Z=round(GL.cz),key=A.id+','+X+','+Z+','+GL.gen;
- if(key!=S.k){S.k=key;const c=S.cam,t=new THREE.Vector3(X+.9,0,Z-5.6);c.position.copy(t).addScaledVector(DIR,30);c.up.set(0,0,-1);c.lookAt(t);c.updateMatrixWorld();
+ if(key!=S.k){S.k=key;const c=S.cam,t=new THREE.Vector3(X+.9,0,Z-5.6+CAM_Z*1.5);c.position.copy(t).addScaledVector(DIR,30);c.up.set(0,0,-1);c.lookAt(t);c.updateMatrixWorld();
   // auf ganze Schattenpunkte einrasten, damit nichts flimmert
   const q=2*HB/N1,e=c.matrixWorld.elements,rx=new THREE.Vector3(e[0],e[1],e[2]),ry=new THREE.Vector3(e[4],e[5],e[6]),a=c.position.dot(rx),b=c.position.dot(ry);c.position.addScaledVector(rx,round(a/q)*q-a).addScaledVector(ry,round(b/q)*q-b);c.updateMatrixWorld();c.updateProjectionMatrix();
   U.sM.value.copy(S.B).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse.copy(c.matrixWorld).invert());U.sK.value=0;pass([GL.tg,GL.grp],S.a);U.sK.value=k}

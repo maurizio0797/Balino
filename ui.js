@@ -42,7 +42,7 @@ function showMon(s,txt,m){return new Promise(res=>{const sp=SP[s],p=El('div','pa
  else st.append(bar('KP',sp.hp,110,'#5cc468',sp.hp),bar('Angriff',sp.atk,110,'#ee7a4a',sp.atk),bar('Abwehr',sp.def,110,'#e4c484',sp.def),bar('Tempo',sp.spd,110,'#7cc4c8',sp.spd));
  id.appendChild(st);top.append(mcV(s),id);p.appendChild(top);
  if(m){const mv=El('div','mc-mv');m.mv.forEach(k=>{const M=MV[k],e=El('div','mc-m');e.innerHTML=tyS(M.t);e.append(El('b',0,M.n),El('i',0,M.p||'Hilfe'));mv.appendChild(e)});p.appendChild(mv)}
- p.append(El('div','ctx',txt),El('div','chn','Weiter mit A oder Tippen'));
+ p.append(El('div','ctx',txt),El('div','chn','Tippen zum Weitermachen'));
  const h={a:()=>{sfx('sel');UI.splice(UI.indexOf(h),1);p.remove();res()}};h.b=h.a;p.onclick=h.a;$('menu').appendChild(p);UI.push(h)})}
 // Animodex als Bilderraster
 function dexGrid(sel0){return new Promise(res=>{const N=SP.length,C=6,p=El('div','pan full dx'),seen=Object.keys(G.dex).length,got=Object.values(G.dex).filter(v=>v==2).length;p.appendChild(ptEl('Animodex',{sub:got+' gefangen · '+seen+' gesehen · '+N+' Arten'}));
@@ -59,9 +59,9 @@ function dexGrid(sel0){return new Promise(res=>{const N=SP.length,C=6,p=El('div'
 function diary(){return new Promise(res=>{const p=El('div','pan full'),t=El('div','tb');p.appendChild(ptEl('Reisetagebuch'));const min=Math.floor((G.pt||0)/60000);
  t.append(El('h3',0,'Nächstes Ziel'),El('p',0,goal()),El('h3',0,'Siegel'));const s=El('div','sgs');GYMS.slice(0,8).forEach((g,i)=>{const on=G.f['b'+i],d=El('div',on?'on':'off'),im=uiImg('siegel'+i,144);im&&d.appendChild(im);d.appendChild(El('span',0,on?g.badge:'noch offen'));s.appendChild(d)});t.appendChild(s);
  t.appendChild(El('h3',0,'Reise'));const z=El('div','zl');[['Taler',G.money],['Reisezeit',(min/60|0)+':'+String(min%60).padStart(2,'0')+' h'],['Gesehen',Object.keys(G.dex).length],['Gefangen',Object.values(G.dex).filter(v=>v==2).length],['Orte besucht',Object.keys(G.v).filter(i=>i<AREAS.length).length+' / '+AREAS.length],['Im Team',G.party.length+' / 6']].forEach(([a,b])=>{const d=El('div');d.append(El('span',0,a),El('b',0,b));z.appendChild(d)});t.appendChild(z);
- p.append(t,El('div','chn','Weiter mit A oder Tippen'));const h={a:()=>{sfx('sel');UI.splice(UI.indexOf(h),1);p.remove();res()},dir:(x,y)=>p.scrollTop+=y*70};h.b=h.a;p.onclick=h.a;$('menu').appendChild(p);UI.push(h)})}
+ p.append(t,El('div','chn','Tippen zum Weitermachen'));const h={a:()=>{sfx('sel');UI.splice(UI.indexOf(h),1);p.remove();res()},dir:(x,y)=>p.scrollTop+=y*70};h.b=h.a;p.onclick=h.a;$('menu').appendChild(p);UI.push(h)})}
 // Abspann
-function credits(L){return new Promise(res=>{hideDlg();const p=El('div','pan cred');let i=-1;const nx=()=>{if(++i>L.length){UI.splice(UI.indexOf(h),1);p.remove();res();return}p.textContent='';if(i==L.length)p.append(El('h3',0,'ANIMORA'),El('p',0,'Das verstummte Lied'));else p.appendChild(El('p',0,L[i]));p.appendChild(El('div','chn','Weiter mit A oder Tippen'))},h={a:nx,b:nx};p.onclick=nx;$('menu').appendChild(p);UI.push(h);nx()})}
+function credits(L){return new Promise(res=>{hideDlg();const p=El('div','pan cred');let i=-1;const nx=()=>{if(++i>L.length){UI.splice(UI.indexOf(h),1);p.remove();res();return}p.textContent='';if(i==L.length)p.append(El('h3',0,'ANIMORA'),El('p',0,'Das verstummte Lied'));else p.appendChild(El('p',0,L[i]));p.appendChild(El('div','chn','Tippen zum Weitermachen'))},h={a:nx,b:nx};p.onclick=nx;$('menu').appendChild(p);UI.push(h);nx()})}
 // Porträt im Dialog
 let TALKPAL=null;const _pt=new Map();
 function portrait(pal){if(_pt.has(pal))return _pt.get(pal);const hi=charImgHi(pal),K=hi.width/32,kid=(pal.sz||1)<.95,c=document.createElement('canvas');c.width=c.height=256;const q=c.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(hi,6.5*K,(kid?5.5:1.5)*K,19*K,19*K,0,0,256,256);_pt.set(pal,c);return c}
