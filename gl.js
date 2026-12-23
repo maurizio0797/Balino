@@ -2,7 +2,7 @@
 // ===== 3D-Weltansicht (geneigte Kamera, stehende Figuren und Objekte, Nebel in der Tiefe) =====
 let GL=null;
 let TP=48;const L3=()=>typeof LAND!='undefined'&&!!LAND&&typeof W3!='undefined'&&!!W3;const LEAN=.3,CAM_L=13,CAM_P=.64,CAM_H=CAM_L*Math.sin(CAM_P),CAM_D=CAM_L*Math.cos(CAM_P);
-function glInit(){try{if(typeof THREE=='undefined')return;const c=$('gl'),r=new THREE.WebGLRenderer({canvas:c,antialias:true,alpha:true,powerPreference:'high-performance'});
+function glInit(){try{if(typeof THREE=='undefined')return;const c=$('gl'),r=new THREE.WebGLRenderer({canvas:c,antialias:true,alpha:true,powerPreference:'high-performance'});/* Prüfung der Shader wartet sonst auf die Grafikkarte */if(location.hash!='#pruef')r.debug.checkShaderErrors=false;
  r.setPixelRatio(1);r.setSize(VW*S,VH*S,false);GL={r,scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(36,VW/VH,1,90),area:null,tex:new Map(),v:new THREE.Vector3(),cx:0,cz:0};
  c.addEventListener('webglcontextlost',e=>{e.preventDefault();GL=null;c.style.display='none'})}catch(e){GL=null}}
 function glTex(key,cvs){let t=GL.tex.get(key);if(!t){t=new THREE.CanvasTexture(cvs);t.anisotropy=4;GL.tex.set(key,t)}return t}

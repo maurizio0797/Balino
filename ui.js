@@ -11,7 +11,7 @@ const tyTag=t=>{const e=El('span','ty');e.innerHTML=tyS(t);e.appendChild(documen
 const tyIcons=(a,b)=>{const e=El('span','ti');e.innerHTML=tyS(a)+(b>=0?tyS(b):'');e.title=TY[a]+(b>=0?', '+TY[b]:'');return e};
 const _tp=[];function tyDraw(g,t,x,y,r){if(!_tp[t])_tp[t]=new Path2D(TYP[t][0]);g.save();g.translate(x-r,y-r);g.scale(r/12,r/12);g.beginPath();[[12,.6],[21.9,6.3],[21.9,17.7],[12,23.4],[2.1,17.7],[2.1,6.3]].forEach(([a,b],i)=>i?g.lineTo(a,b):g.moveTo(a,b));g.closePath();g.fillStyle=sh(TC[t],-.18);g.fill();g.lineWidth=1.6;g.strokeStyle='#fff5da';g.stroke();g.fillStyle='#fff';g.fill(_tp[t],'evenodd');g.restore()}
 // ----- Bilder der Bedienteile (3D-Modelle, ohne WebGL vorgerendert) -----
-const _uu={};const uiUrl=(n,px=128)=>{const k=n+px;if(_uu[k])return _uu[k];if(typeof UI3!='undefined'&&UI3&&GL&&UI3.has(n))return _uu[k]=UI3.draw(n,px).toDataURL();return typeof PICU!='undefined'&&PICU[n]||''};
+const _uu={};const uiUrl=(n,px=128)=>{const k=n+px;if(_uu[k])return _uu[k];if(typeof PICU!='undefined'&&PICU[n])return _uu[k]=PICU[n];if(typeof UI3!='undefined'&&UI3&&GL&&UI3.has(n))return _uu[k]=UI3.draw(n,px).toDataURL();return typeof PICU!='undefined'&&PICU[n]||''};
 const uiImg=(n,px)=>{const u=uiUrl(n,px);if(!u)return null;const i=new Image();i.src=u;i.alt='';i.draggable=false;return i};
 const hpCol=f=>f>.5?'#5cc468':f>.2?'#f0b840':'#ea5a48';
 const ptEl=(t,o={})=>{const p=El('div','pt',t);if(o.sub)p.appendChild(El('small',0,o.sub));if(o.mo!=null){const m=El('span','mo'),i=uiImg('taler',64);i&&m.appendChild(i);m.appendChild(document.createTextNode(o.mo));p.appendChild(m)}return p};
