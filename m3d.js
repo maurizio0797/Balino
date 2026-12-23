@@ -2,16 +2,16 @@
 // ===== 3D-Baukasten: weich verschmolzene Körper (Distanzfelder), Gelenke, gemaltes Licht, farbige Konturen =====
 const M3=(()=>{if(typeof THREE=='undefined')return{ok:0,D:{},has:()=>false};
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),{sqrt,min,max,abs,sin,cos,exp,PI}=Math,mixN=(a,b,t)=>a+(b-a)*t,sst=(a,b,x)=>{x=max(0,min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
-const U={t:{value:0},o:{value:.0035},fl:{value:0},fogC:{value:new THREE.Color('#fff')},fN:{value:900},fF:{value:1000}};
+const U={t:{value:0},o:{value:.0035},fl:{value:0},fogC:{value:new THREE.Color('#fff')},fN:{value:900},fF:{value:1000},pp:{value:new THREE.Vector3(0,-99,0)}};
 // ---------- Material ----------
 const VS=o=>`${o?'attribute vec3 on;':''}
 attribute vec4 mk;varying vec4 vM;varying vec3 vN,vP,vV;varying vec2 vU;
 #ifdef VC
 attribute vec3 vc;varying vec3 vC;
 #endif
-uniform float uT,uO,uF,uS;
+uniform float uT,uO,uF,uS;uniform vec3 uP;varying float vK;
 #include <skinning_pars_vertex>
-void main(){vM=mk;vU=uv;vP=position;vec3 transformed=position;vec3 objectNormal=${o?'on':'normal'};
+void main(){vK=0.;vM=mk;vU=uv;vP=position;vec3 transformed=position;vec3 objectNormal=${o?'on':'normal'};
 #ifdef VC
 vC=vc;
 #endif
@@ -20,14 +20,15 @@ vC=vc;
 #include <skinning_vertex>
 if(uF>0.){float y=max(0.,uv.y);transformed.x+=sin(uT*7.+y*5.)*y*y*uF;transformed.z+=cos(uT*5.3+y*4.)*y*y*uF*.7;}
 #ifdef USE_INSTANCING
-objectNormal=mat3(instanceMatrix)*objectNormal;transformed=(instanceMatrix*vec4(transformed,1.)).xyz;
+objectNormal=mat3(instanceMatrix)*objectNormal;{vec2 q=instanceMatrix[3].xz-uP.xz;vK=smoothstep(1.55,.75,abs(q.x))*smoothstep(.3,.7,q.y)*smoothstep(4.4,3.,q.y)*smoothstep(.35,.7,position.y)*.86;}transformed=(instanceMatrix*vec4(transformed,1.)).xyz;
 if(uS>0.){float q=transformed.x*.83+transformed.z*.61;transformed.x+=(sin(uT*1.7+q)+sin(uT*2.9+q*1.7)*.4)*uS*position.y*position.y;}
 #else
 if(uS>0.){transformed.x+=(sin(uT*1.3+position.z*2.)+sin(uT*2.3+position.x*3.)*.5)*uS*position.y*position.y;}
 #endif
 vec4 mv=modelViewMatrix*vec4(transformed,1.);vN=normalize(normalMatrix*objectNormal);
 ${o?'mv.xyz+=vN*uO*-mv.z;':''}vV=-mv.xyz;gl_Position=projectionMatrix*mv;}`;
-const FS=`varying vec4 vM;varying vec3 vN,vP,vV;varying vec2 vU;
+const DT=`varying float vK;void dit(){if(vK>.01){vec2 q=floor(mod(gl_FragCoord.xy,4.));float b=mod(q.x+q.y*2.+mod(q.y,2.)*1.,4.)*.25+mod(floor(q.x*.5)+floor(q.y*.5),2.)*.125;if(b<vK)discard;}}`;
+const FS=DT+`varying vec4 vM;varying vec3 vN,vP,vV;varying vec2 vU;
 #ifdef VC
 varying vec3 vC;
 #endif
@@ -35,7 +36,7 @@ uniform vec3 c0,c1,c2,c3,c4,fogC;uniform float fu,gl,tx,tf,em,uF,uW,fl,fN,fF,wa,
 float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float ed(float m){float a=max(fwidth(m),.0004);return smoothstep(-a,a,m);}
-void main(){vec3 N=normalize(vN),E=normalize(vV);if(!gl_FrontFacing)N=-N;vec3 c=c0;float al=1.;
+void main(){dit();vec3 N=normalize(vN),E=normalize(vV);if(!gl_FrontFacing)N=-N;vec3 c=c0;float al=1.;
 #ifdef VC
 c=vC;
 #endif
@@ -56,11 +57,11 @@ if(uF>0.){float k=pow(1.-fr,1.5)-vU.y*.55;o=mix(c1,c0,smoothstep(.0,.24,k));o=mi
 else o=mix(o,c,em);
 o=mix(o,vec3(1.),fl);o=mix(o,fogC,smoothstep(fN,fF,vV.z));
 gl_FragColor=vec4(o,al*uW);}`;
-const OFS=`varying vec4 vM;varying vec3 vV;uniform vec3 c0,c1,c2,c3,c4,fogC,oc;uniform float ok,fl,fN,fF,uW;
+const OFS=DT+`varying vec4 vM;varying vec3 vV;uniform vec3 c0,c1,c2,c3,c4,fogC,oc;uniform float ok,fl,fN,fF,uW;
 #ifdef VC
 varying vec3 vC;
 #endif
-void main(){vec3 c=c0;
+void main(){dit();vec3 c=c0;
 #ifdef VC
 c=vC;
 #else
@@ -68,7 +69,7 @@ c=mix(c,c1,step(0.,vM.x));c=mix(c,c2,step(0.,vM.y));c=mix(c,c3,step(0.,vM.z));c=
 #endif
 vec3 o=mix(c*c*.26+vec3(.03,.015,.03),oc,ok);o=mix(o,vec3(1.),fl);o=mix(o,fogC,smoothstep(fN,fF,vV.z));gl_FragColor=vec4(o,1.);}`;
 const C=c=>new THREE.Color(c||'#000');
-function mat(o={}){const un={uT:U.t,uO:U.o,fl:U.fl,fogC:U.fogC,fN:U.fN,fF:U.fF,uF:{value:o.flame||0},uS:{value:o.sway||0},uW:{value:o.op||1},gl:{value:o.gloss||0},fu:{value:o.fur||0},tx:{value:o.tex==null?.1:o.tex},tf:{value:o.tf||9},em:{value:o.em||0},wa:{value:o.water||0},bk:{value:0},map:{value:o.map||null},oc:{value:C(o.ol)},ok:{value:o.ol?1:0}};
+function mat(o={}){const un={uP:U.pp,uT:U.t,uO:U.o,fl:U.fl,fogC:U.fogC,fN:U.fN,fF:U.fF,uF:{value:o.flame||0},uS:{value:o.sway||0},uW:{value:o.op||1},gl:{value:o.gloss||0},fu:{value:o.fur||0},tx:{value:o.tex==null?.1:o.tex},tf:{value:o.tf||9},em:{value:o.em||0},wa:{value:o.water||0},bk:{value:0},map:{value:o.map||null},oc:{value:C(o.ol)},ok:{value:o.ol?1:0}};
  const cs=[o.c||'#fff',...(o.cs||[])];for(let i=0;i<5;i++)un['c'+i]={value:C(cs[i])};const df={};if(o.map)df.MAP=1;if(o.vc)df.VC=1;const sk=!!o.skin,ex={derivatives:true};
  const m=new THREE.ShaderMaterial({uniforms:un,vertexShader:VS(0),fragmentShader:FS,defines:df,skinning:sk,extensions:ex,transparent:!!o.map||o.op<1,depthWrite:!o.map&&!(o.op<1),side:o.ds?THREE.DoubleSide:THREE.FrontSide,polygonOffset:!!o.map,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
  m.ol=o.noOl||o.map||o.flame?null:new THREE.ShaderMaterial({uniforms:un,vertexShader:VS(1),fragmentShader:OFS,defines:df,skinning:sk,side:THREE.BackSide});return m}
