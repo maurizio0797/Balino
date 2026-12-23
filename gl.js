@@ -32,12 +32,12 @@ void main(){float k=texture2D(m,vec2(vU.x,1.-vU.y)).r;if(k<.5)discard;vec2 p=vec
  gl_FragColor=vec4(col,smoothstep(.5,.6,k)*mix(.84,.97,lava));}`;
 function glQuad(w,h){const q=new THREE.PlaneGeometry(w,h);q.translate(0,h/2,0);return q}
 function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<100;
- const l3=L3()&&out;(GL.rts||[]).forEach(t=>t.dispose());GL.rts=[];if(GL.wtex){GL.wtex.dispose();GL.wtex=null}TP=l3?32:Math.min(64,Math.floor(3072/Math.max(w,h)));if(GL.grp){sc.remove(GL.grp);GL.grp.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(o.material.map&&o.material.map._own)o.material.map.dispose();o.material.dispose&&o.material.dispose()}})}
+ const l3=L3()&&out,r3=!out&&W3&&!!W3.room;(GL.rts||[]).forEach(t=>t.dispose());GL.rts=[];if(GL.wtex){GL.wtex.dispose();GL.wtex=null}TP=l3?32:r3?72:Math.min(64,Math.floor(3072/Math.max(w,h)));if(GL.grp){sc.remove(GL.grp);GL.grp.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(o.material.map&&o.material.map._own)o.material.map.dispose();o.material.dispose&&o.material.dispose()}})}
  const grp=GL.grp=new THREE.Group();sc.add(grp);GL.area=a;GL.glows=[];
  const fogC=a.cave?'#0d0b1a':B_.glow?'#0e0c2c':out?B_.sky[1]:'#120e1c';sc.background=new THREE.Color(fogC);sc.fog=new THREE.Fog(fogC,CAM_L+4.5,CAM_L+(out?15:30));
  // --- Boden als eine große Textur
  const gc=document.createElement('canvas');gc.width=w*TP;gc.height=h*TP;const q=gc.getContext('2d'),same=(x,y,c)=>x<0||y<0||x>=w||y>=h||a.g[y*w+x]==c;
- if(!l3)for(let y=0;y<h;y++)for(let x=0;x<w;x++){const c=a.g[y*w+x],v=(hsh(x,y,a.id)*4)|0;let im;
+ if(r3)W3.floor3(q,a,TP);else if(!l3)for(let y=0;y<h;y++)for(let x=0;x<w;x++){const c=a.g[y*w+x],v=(hsh(x,y,a.id)*4)|0;let im;
   if(c=='.')im=timg('g'+b+v,32,32,k=>pGround(k,b,v));else if(c=='F')im=timg('F'+b+((x+y)&1),32,32,k=>pFloor(k,b,(x+y)&1));
   else{const m=(same(x,y-1,c)?1:0)|(same(x+1,y,c)?2:0)|(same(x,y+1,c)?4:0)|(same(x-1,y,c)?8:0)|(same(x+1,y-1,c)?16:0)|(same(x+1,y+1,c)?32:0)|(same(x-1,y+1,c)?64:0)|(same(x-1,y-1,c)?128:0),vv=v&1;im=timg(c+b+vv+'_'+m+'_0',32,32,k=>pMask(k,b,vv,m,c,0))}
   q.drawImage(im,x*TP,y*TP,TP+.5,TP+.5);
@@ -48,7 +48,7 @@ function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<10
   if(o=='W'){q.fillStyle=sh(B_.g,-.62);q.fillRect(x*TP,y*TP,TP+.5,TP+.5)}
   }
  for(const bl of a.blds){const gr=q.createLinearGradient(0,(bl.y+3)*TP,0,(bl.y+3.9)*TP);gr.addColorStop(0,'rgba(0,0,20,.34)');gr.addColorStop(1,'rgba(0,0,20,0)');q.fillStyle=gr;q.fillRect(bl.x*TP-6,(bl.y+3)*TP,5*TP+12,TP*.9)}
- if(!l3){const NS=3,nc=document.createElement('canvas');nc.width=w*NS;nc.height=h*NS;const k=nc.getContext('2d'),im=k.createImageData(nc.width,nc.height),dd=im.data;for(let y=0,p=0;y<nc.height;y++)for(let x=0;x<nc.width;x++,p+=4){const v=128+(FX.fbm(x/NS/5,y/NS/5,a.id+3)-.5)*170+(noise(x/NS/1.4,y/NS/1.4,a.id+9)-.5)*56;dd[p]=v+10;dd[p+1]=v+4;dd[p+2]=v-12;dd[p+3]=255}k.putImageData(im,0,0);q.save();q.imageSmoothingQuality='high';q.globalCompositeOperation='soft-light';q.globalAlpha=.8;q.drawImage(nc,0,0,w*TP,h*TP);q.restore()}
+ if(!l3&&!r3){const NS=3,nc=document.createElement('canvas');nc.width=w*NS;nc.height=h*NS;const k=nc.getContext('2d'),im=k.createImageData(nc.width,nc.height),dd=im.data;for(let y=0,p=0;y<nc.height;y++)for(let x=0;x<nc.width;x++,p+=4){const v=128+(FX.fbm(x/NS/5,y/NS/5,a.id+3)-.5)*170+(noise(x/NS/1.4,y/NS/1.4,a.id+9)-.5)*56;dd[p]=v+10;dd[p+1]=v+4;dd[p+2]=v-12;dd[p+3]=255}k.putImageData(im,0,0);q.save();q.imageSmoothingQuality='high';q.globalCompositeOperation='soft-light';q.globalAlpha=.8;q.drawImage(nc,0,0,w*TP,h*TP);q.restore()}
  if(!l3){const gt=new THREE.CanvasTexture(gc);gt.anisotropy=Math.min(8,GL.r.capabilities.getMaxAnisotropy());gt._own=1;
  const gm=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:gt}));gm.rotation.x=-Math.PI/2;gm.position.set(w/2,0,h/2);grp.add(gm)}
  const und=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshBasicMaterial({color:out?sh(B_.g,-.12):'#0a0814'}));und.rotation.x=-Math.PI/2;und.position.set(w/2,l3?-.9:-.02,h/2);grp.add(und);
@@ -56,7 +56,7 @@ function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<10
  const GO={u:S*.5,mat:'leaf',tex:.6,rim:'#fff8c0',rimS:.35,form:.6},PO={u:S*.55,mat:'wood',rim:'#fff0c8',rimS:.45},RO={u:S*.55,mat:'rock',rim:'#fff0c8',rimS:.45};const inst={},add=(key,fn,qw,qh,x,z,s)=>{(inst[key]||(inst[key]={fn,qw,qh,list:[]})).list.push(x,z,s||1)};
  const T3D=[];const tree=(x,y)=>{const v=(hsh(x,y,a.id+7)*6)|0,ty=B_.tr[v%B_.tr.length],k3=typeof W3!='undefined'&&W3&&W3.kind(ty,b,hsh(x,y,31),a);if(k3){const far=x<-1||y<-1||x>w||y>h;if(far&&l3&&a.g[Math.max(0,Math.min(h-1,y))*w+Math.max(0,Math.min(w-1,x))]=='p')return;T3D.push([k3,x+.5+(far?(hsh(x,y,12)-.5)*.6:0),y+.62+(hsh(x,y,13)-.5)*(far?.6:.2),(far?1.05:.9)+hsh(x,y,5)*.3,hsh(x,y,6)*6.28,ty=='rock'||ty=='pillar'?0:(hsh(x,y,8)-.5)*.12]);if(ty=='lamp'&&!far)GL.glows.push([x+.5,1.1,y+.9,1]);return}add('T'+b+v,()=>limg('T'+b+v,48,64,k=>pTree(k,b,v),{u:S*.62,mat:TMAT[B_.tr[v%B_.tr.length]]||'tree',rim:'#fff2c0',rimS:.5,seed:v*9}),1.5,2,x+.5,y+.93,.92+hsh(x,y,5)*.22);if(B_.tr[v%B_.tr.length]=='lamp'&&x>=0&&y>=0&&x<w&&y<h)GL.glows.push([x+.5,1.1,y+.9,1])};
  GL.gr=[[],[]];GL.chests=[];GL.water=[];for(let i=0;i<w*h;i++)if(a.g[i]=='w')GL.water.push(i%w,i/w|0);
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){const o=a.o[y*w+x];if(l3&&(!o||o=='f')&&W3.zier(a,x,y,o,T3D))continue;if(!o||o=='B'||o=='D'||o=='f'||o=='X'||o=='Y')continue;const v=(hsh(x,y,a.id+7)*6)|0;
+ if(!r3)for(let y=0;y<h;y++)for(let x=0;x<w;x++){const o=a.o[y*w+x];if(l3&&(!o||o=='f')&&W3.zier(a,x,y,o,T3D))continue;if(!o||o=='B'||o=='D'||o=='f'||o=='X'||o=='Y')continue;const v=(hsh(x,y,a.id+7)*6)|0;
   if(o=='T')tree(x,y);
   else if(l3&&(o=='P'||o=='l'||o=='R'||o=='S')){T3D.push([o=='P'?(a.def.k=='town'?'town|':'wild|')+b+'|'+v:o=='l'?'lat|'+b+'|0':o=='S'?'sign|'+b+'|0':'boulder|'+b+'|'+v%3,x+.5,y+.6,o=='P'?1.02:1,o=='P'||o=='R'?(hsh(x,y,6)-.5)*.5:0,0]);if(o=='l')GL.glows.push([x+.5+(b=='beach'||b=='swamp'?.28:0),1.2,y+.6,0])}
   else if(o=='g'&&W3&&W3.grass(b,x,y,T3D)){}
@@ -65,7 +65,7 @@ function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<10
   else if(o=='c')GL.chests.push({i:y*w+x,x,y});
   else if(o=='Q'){const fk=a.fur[y*w+x],fv=fk=='bed'||fk=='table'?v%3:0;add('Q'+fk+fv,()=>limg('Q'+fk+fv,32,34,k=>pFurn(k,fk,fv),PO),1,1.0625,x+.5,y+.93,fk=='shelf'?1.3:fk=='chair'?.95:1.12)}
   else{add(o+b,()=>limg(o+b,32,34,k=>{k.translate(0,2);pMisc(k,o,b)},o=='R'?RO:PO),1,1.0625,x+.5,y+(o=='W'?1:.93),o=='W'?1.02:o=='l'?1.25:1);if(o=='l')GL.glows.push([x+.5,1.25,y+.9,0])}}
- if(a.id>=100){const WO={u:S*.55,mat:'wood',rim:'#fff0c8',rimS:.4},wd=(k,x,col)=>{add('wd'+k+col,()=>limg('wd'+k+col,32,34,q=>pWall(q,k,col),WO),1,1.0625,x+.5,2.06,1);if(k=='torch'||k=='window')GL.glows.push([x+.5,k=='torch'?.75:.6,2.1,0])};
+ if(r3)W3.room(a,grp);else if(a.id>=100){const WO={u:S*.55,mat:'wood',rim:'#fff0c8',rimS:.4},wd=(k,x,col)=>{add('wd'+k+col,()=>limg('wd'+k+col,32,34,q=>pWall(q,k,col),WO),1,1.0625,x+.5,2.06,1);if(k=='torch'||k=='window')GL.glows.push([x+.5,k=='torch'?.75:.6,2.1,0])};
   if(a.gym!=null){const col=a.gym<8?TC[GYMS[a.gym].t]:'#c8a030';wd('banner',2,col);wd('banner',8,col);wd('torch',1,'');wd('torch',9,'');wd('torch',4,'');wd('torch',6,'')}
   else if(a.house){const fr=x=>a.o[2*w+x]!='Q'||a.fur[2*w+x]=='bed';[2,4,6].forEach((x,i)=>{if(fr(x))wd(i==1?'window':'frame',x,['#8ac8e8','#e8c8a0','#c8e0a8'][(a.id+i)%3])});wd('torch',fr(5)?5:3,'')}}
  if(out)for(let y=-7;y<h+5;y++)for(let x=-9;x<w+9;x++)if(x<0||y<0||x>=w||y>=h)tree(x,y);
@@ -74,7 +74,7 @@ function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<10
  for(const key in inst){const it=inst[key],n=it.list.length/3,k0=key[0],sw=k0=='G'?.05:k0=='T'?(SWAY[B_.tr[(+key[key.length-1])%B_.tr.length]]||0):0,m=new THREE.InstancedMesh(glQuad(it.qw,it.qh),glMat(key,it.im=it.fn(),sw),n);m.frustumCulled=false;
   for(let i=0;i<n;i++){const s=it.list[i*3+2];P_.set(it.list[i*3],key[0]=='T'?-.1*s:key[0]=='B'?-.08:0,it.list[i*3+1]);SC.set(s,s,s);M.compose(P_,Q,SC);m.setMatrixAt(i,M)}
   grp.add(m);if(key[0]=='G'&&key[2]=='|')GL.gr[+key[1]].push(m)}
- if(a.id>=100&&typeof floorDeco=='function')floorDeco(q,a,TP);
+ if(!r3&&a.id>=100&&typeof floorDeco=='function')floorDeco(q,a,TP);
  // --- echte Schlagschatten (Sonne von links oben), weich in den Boden gebrannt
  {const SQ=TP/4,sc_=document.createElement('canvas');sc_.width=Math.ceil(w*SQ);sc_.height=Math.ceil(h*SQ);const k=sc_.getContext('2d'),dx=.62,dz=.34;
   for(const key in inst){const it=inst[key],k0=key[0];if(k0=='G'||k0=='W')continue;const im=it.im,iw=im.width,ih=im.height,sq=k0=='B'?.55:k0=='T'?.8:.9;
@@ -116,7 +116,7 @@ function drawWorldGL(dt){if(GL.area!==A)glBuild();const l3_=L3(),b=A.b,B_=BIO[b]
  if(A.id<100&&!A.cave&&!B_.glow&&dp.nf<.4&&!raining()){const ri=rayImg();
   g.globalCompositeOperation='lighter';for(let i=0;i<4;i++){const x=((i*173+tick/70)%(VW+320))-220;g.globalAlpha=(.07+.045*Math.sin(tick/1900+i*2.1))*(1-dp.nf*2.5);g.drawImage(ri,x,0,300+i*40,VH)}g.globalAlpha=1;g.globalCompositeOperation='source-over'}
  if(B_.glow||A.cave||dp.nf>.25){const ga=B_.glow||A.cave?1:dp.nf;g.globalCompositeOperation='lighter';const gi=timg('glow',96,96,q=>{const r=q.createRadialGradient(48,48,2,48,48,48);r.addColorStop(0,'rgba(255,215,120,.55)');r.addColorStop(1,'rgba(255,200,90,0)');q.fillStyle=r;q.fillRect(0,0,96,96)});
-  for(const[x,y,z,t]of GL.glows){if(Math.abs(x-GL.cx)>9||z-GL.cz>5||GL.cz-z>13)continue;const[sx,sy]=glProj(x,y,z),zz=t?70:130;g.globalAlpha=(t?.5:1)*ga;g.drawImage(gi,sx-zz/2,sy-zz/2,zz,zz)}g.globalAlpha=1;g.globalCompositeOperation='source-over'}
+  for(const[x,y,z,t]of GL.glows){if(Math.abs(x-GL.cx)>9||z-GL.cz>5||GL.cz-z>13)continue;const[sx,sy]=glProj(x,y,z),zz=t?80:105;g.globalAlpha=(t?.55:.75)*ga;g.drawImage(gi,sx-zz/2,sy-zz/2,zz,zz)}g.globalAlpha=1;g.globalCompositeOperation='source-over'}
  if(A.cave){const[sx,sy]=glProj(px+.5,.7,py+.7),r=g.createRadialGradient(sx,sy,60,sx,sy,250);r.addColorStop(0,'rgba(8,6,22,0)');r.addColorStop(1,'rgba(8,6,22,.9)');g.fillStyle=r;g.fillRect(0,0,VW,VH)}
  if(!_vg)_vg=mk(VW,VH,q=>{const r=q.createRadialGradient(VW/2,VH/2,150,VW/2,VH/2,300);r.addColorStop(0,'rgba(0,0,0,0)');r.addColorStop(1,'rgba(10,8,30,.4)');q.fillStyle=r;q.fillRect(0,0,VW,VH)});g.drawImage(_vg,0,0,VW,VH)}
 glTex.n=0;glInit();
