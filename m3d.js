@@ -32,6 +32,7 @@ const FS=DT+`varying vec4 vM;varying vec3 vN,vP,vV;varying vec2 vU;
 #ifdef VC
 varying vec3 vC;
 #endif
+uniform float hu;vec3 ton(vec3 c){float l=sqrt(dot(c,vec3(.3,.59,.11)));if(hu>2.4)return mix(c,vec3(.10,.12,.18)+vec3(.42,.46,.58)*l,clamp(hu-2.5,0.,1.)*.86);vec3 a=hu<1.5?vec3(.34,.14,.03):vec3(.12,.12,.34),b=hu<1.5?vec3(.98,.68,.14):vec3(.56,.64,.95),d=hu<1.5?vec3(1.,.96,.72):vec3(1.);return l<.56?mix(a,b,l/.56):mix(b,d,(l-.56)/.44);}
 uniform vec3 c0,c1,c2,c3,c4,fogC;uniform float fu,gl,tx,tf,em,uF,uW,fl,fN,fF,wa,bk;uniform sampler2D map;
 float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -43,7 +44,7 @@ c=vC;
 #ifdef MAP
 vec4 tc=texture2D(map,vec2(vU.x*.5+bk,vU.y));if(tc.a<.02)discard;c=tc.rgb/max(tc.a,.001);al=tc.a;
 #else
-c=mix(c,c1,ed(vM.x));c=mix(c,c2,ed(vM.y));c=mix(c,c3,ed(vM.z));c=mix(c,c4,ed(vM.w));
+c=mix(c,c1,ed(vM.x));c=mix(c,c2,ed(vM.y));c=mix(c,c3,ed(vM.z));c=mix(c,c4,ed(vM.w));if(hu>.5)c=ton(c);
 #endif
 float n=n3(vP*tf)*.6+n3(vP*tf*2.7+3.)*.4;if(fu>0.){float q=n3(vec3(vP.x*34.,vP.y*7.+vP.z*9.,vP.z*30.));n=mix(n,q,.62*min(1.,fu));}
 vec3 L=normalize(vec3(-.5,.78,.62));float d=dot(N,L)+(n-.5)*tx*1.1;
@@ -57,7 +58,8 @@ if(uF>0.){float k=pow(1.-fr,1.5)-vU.y*.55;o=mix(c1,c0,smoothstep(.0,.24,k));o=mi
 else o=mix(o,c,em);
 o=mix(o,vec3(1.),fl);o=mix(o,fogC,smoothstep(fN,fF,vV.z));
 gl_FragColor=vec4(o,al*uW);}`;
-const OFS=DT+`varying vec4 vM;varying vec3 vV;uniform vec3 c0,c1,c2,c3,c4,fogC,oc;uniform float ok,fl,fN,fF,uW;
+const OFS=DT+`varying vec4 vM;varying vec3 vV;uniform float hu;vec3 ton(vec3 c){float l=sqrt(dot(c,vec3(.3,.59,.11)));if(hu>2.4)return mix(c,vec3(.10,.12,.18)+vec3(.42,.46,.58)*l,clamp(hu-2.5,0.,1.)*.86);vec3 a=hu<1.5?vec3(.34,.14,.03):vec3(.12,.12,.34),b=hu<1.5?vec3(.98,.68,.14):vec3(.56,.64,.95),d=hu<1.5?vec3(1.,.96,.72):vec3(1.);return l<.56?mix(a,b,l/.56):mix(b,d,(l-.56)/.44);}
+uniform vec3 c0,c1,c2,c3,c4,fogC,oc;uniform float ok,fl,fN,fF,uW;
 #ifdef VC
 varying vec3 vC;
 #endif
@@ -67,9 +69,9 @@ c=vC;
 #else
 c=mix(c,c1,step(0.,vM.x));c=mix(c,c2,step(0.,vM.y));c=mix(c,c3,step(0.,vM.z));c=mix(c,c4,step(0.,vM.w));
 #endif
-vec3 o=mix(c*c*.26+vec3(.03,.015,.03),oc,ok);o=mix(o,vec3(1.),fl);o=mix(o,fogC,smoothstep(fN,fF,vV.z));gl_FragColor=vec4(o,1.);}`;
+if(hu>.5)c=ton(c);vec3 o=mix(c*c*.26+vec3(.03,.015,.03),oc,ok);o=mix(o,vec3(1.),fl);o=mix(o,fogC,smoothstep(fN,fF,vV.z));gl_FragColor=vec4(o,1.);}`;
 const C=c=>new THREE.Color(c||'#000');
-function mat(o={}){const un={uP:U.pp,uT:U.t,uO:U.o,fl:U.fl,fogC:U.fogC,fN:U.fN,fF:U.fF,uF:{value:o.flame||0},uS:{value:o.sway||0},uW:{value:o.op||1},gl:{value:o.gloss||0},fu:{value:o.fur||0},tx:{value:o.tex==null?.1:o.tex},tf:{value:o.tf||9},em:{value:o.em||0},wa:{value:o.water||0},bk:{value:0},map:{value:o.map||null},oc:{value:C(o.ol)},ok:{value:o.ol?1:0}};
+function mat(o={}){const un={uP:U.pp,uT:U.t,uO:U.o,fl:U.fl,fogC:U.fogC,fN:U.fN,fF:U.fF,uF:{value:o.flame||0},uS:{value:o.sway||0},uW:{value:o.op||1},gl:{value:o.gloss||0},fu:{value:o.fur||0},tx:{value:o.tex==null?.1:o.tex},tf:{value:o.tf||9},em:{value:o.em||0},wa:{value:o.water||0},bk:{value:0},hu:{value:0},map:{value:o.map||null},oc:{value:C(o.ol)},ok:{value:o.ol?1:0}};
  const cs=[o.c||'#fff',...(o.cs||[])];for(let i=0;i<5;i++)un['c'+i]={value:C(cs[i])};const df={};if(o.map)df.MAP=1;if(o.vc)df.VC=1;const sk=!!o.skin,ex={derivatives:true};
  const m=new THREE.ShaderMaterial({uniforms:un,vertexShader:VS(0),fragmentShader:FS,defines:df,skinning:sk,extensions:ex,transparent:!!o.map||o.op<1,depthWrite:!o.map&&!(o.op<1),side:o.ds?THREE.DoubleSide:THREE.FrontSide,polygonOffset:!!o.map,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
  m.ol=o.noOl||o.map||o.flame?null:new THREE.ShaderMaterial({uniforms:un,vertexShader:VS(1),fragmentShader:OFS,defines:df,skinning:sk,side:THREE.BackSide});return m}
@@ -123,7 +125,7 @@ class Mod{constructor(){this.g=new THREE.Group();this.B={};this.rp={};this.list=
  b(n,par,p){const b=new THREE.Bone();b.name=n;const q=this.rp[n]=V(...p);if(par!=null){const r=this.rp[par];b.position.set(q.x-r.x,q.y-r.y,q.z-r.z);this.B[par].add(b)}else this.g.add(b);b.userData.p=b.position.clone();this.B[n]=b;this.list.push(b);return this}
  // verschmolzener Körper; paint=[[Farbe,Feldfunktion>0]]
  body(ps,o={}){ps=ps.flat(9);const F0=field(ps),F=o.disp?(x,y,z)=>F0(x,y,z)-o.disp(x,y,z):F0,lo=[9,9,9],hi=[-9,-9,-9];for(const p of ps){if(p.sub)continue;for(let i=0;i<p.bb.length;i+=2)for(let a=0;a<3;a++){lo[a]=min(lo[a],p.bb[i][a]-p.bb[i+1]-.05);hi[a]=max(hi[a],p.bb[i][a]+p.bb[i+1]+.05)}}
-  const sp=max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]),{P,N,T}=mesh(F,lo,hi,sp/(o.res||64),F0),g=new THREE.BufferGeometry();attr(g,'position',P,3);attr(g,'normal',N,3);g.setIndex(T);
+  const sp=max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]),{P,N,T}=mesh(F,lo,hi,sp/((o.res||64)*(Mod.rf||1)),F0),g=new THREE.BufferGeometry();attr(g,'position',P,3);attr(g,'normal',N,3);g.setIndex(T);
   const bn=[...new Set(ps.filter(p=>!p.sub).map(p=>p.b))],ix=bn.map(n=>this.list.indexOf(this.B[n])),SI=[],SW=[],wk=o.wk||22;for(let i=0;i<P.length;i+=3){if(o.wf){const s=o.wf(P[i],P[i+1],P[i+2]).map(([n,v])=>[v,this.list.indexOf(this.B[n])]).sort((a,b)=>b[0]-a[0]).slice(0,4);while(s.length<4)s.push([0,0]);const t=s.reduce((a,b)=>a+b[0],0)||1;s.forEach(q=>{SW.push(q[0]/t);SI.push(q[1])});continue}const w=bn.map(()=>0);for(const p of ps)if(!p.sub)w[bn.indexOf(p.b)]+=exp(-max(-.04,p.f(P[i],P[i+1],P[i+2]))*wk);const s=w.map((v,k)=>[v,ix[k]]).sort((a,b)=>b[0]-a[0]).slice(0,4);while(s.length<4)s.push([0,0]);const t=s.reduce((a,b)=>a+b[0],0)||1;s.forEach(q=>{SW.push(q[0]/t);SI.push(q[1])})}
   g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(SI,4));attr(g,'skinWeight',SW,4);const pt=o.paint||[];finish(g,pt.map(p=>p[1]));
   const M=mat({c:o.c,cs:pt.map(p=>p[0]),gloss:o.gloss,tex:o.tex,tf:o.tf,water:o.water,em:o.em,op:o.op,fur:o.fur,skin:1});(this.sk||(this.sk=[])).push([g,M]);for(const m of[M,M.ol])if(m){const s=new THREE.SkinnedMesh(g,m);s.frustumCulled=false;this.g.add(s);(this.sm||(this.sm=[])).push(s)}return F}
@@ -151,7 +153,15 @@ const sh_=(c,a)=>sh(c,a);
 const D={},cache={};let sc,cam;
 const T3={V,E,R,chain,field,tube,blade,web,ball,flat,shard,merge,curve,Mod,pic,eye,mat,finish,attr,sst,mixN,mesh,U};
 const has=id=>!!D[id]&&api.ok&&typeof GL!='undefined'&&!!GL;
-function get(id){if(!cache[id]){const m=new Mod();D[id].build(m,T3);m.done();m.def=D[id];cache[id]=m;get.n=(get.n||0)+1;m.use=get.n;const ks=Object.keys(cache).filter(k=>!isNaN(k));if(ks.length>14){let o=null;for(const k of ks)if(k!=id&&(!o||cache[k].use<cache[o].use))o=k;free(cache[o]);delete cache[o]}}cache[id].use=++get.n;return cache[id]}
+// Klangfarbe: 0 normal, 1 Goldton, 2 Silberton, 2.5–3.5 verstummt
+function hue(m,v){if((m.hu||0)==v)return m;m.hu=v;(m.g||m).traverse(o=>{const u=o.material&&o.material.uniforms;if(u&&u.hu)u.hu.value=v});return m}
+// Weltfassung: gröberes Netz, eigener Speicher, Doppelgänger teilen sich die Netze
+const WC={};
+function dup(m){const q=Object.create(Mod.prototype);q.g=m.g.clone();q.B={};q.list=[];q.eyes=[];const A_=[],B_=[];m.g.traverse(o=>A_.push(o));q.g.traverse(o=>B_.push(o));const mp=new Map(A_.map((o,i)=>[o,B_[i]]));m.list.forEach(b=>{const n=mp.get(b);n.userData=b.userData;q.list.push(n);q.B[b.name]=n});q.eyes=m.eyes.map(e=>mp.get(e));A_.forEach((o,i)=>{if(o.isSkinnedMesh)B_[i].bind(new THREE.Skeleton(q.list,o.skeleton.boneInverses),o.bindMatrix)});q.def=m.def;q.bx=m.bx;return q}
+function getW(id,hu){const k=id+'|'+(hu||0);let c=WC[k];if(!c){const m=new Mod();Mod.rf=.6;try{D[id].build(m,T3)}finally{Mod.rf=1}m.done();m.def=D[id];m.bx=new THREE.Box3().setFromObject(m.g);hue(m,hu||0);c=WC[k]={l:[m]}}c.use=++getW.n;let m=c.l.find(q=>!q.used);if(!m){m=dup(c.l[0]);c.l.push(m)}m.used=1;
+ const ks=Object.keys(WC);if(ks.length>9){let o=null;for(const q of ks)if(!WC[q].l.some(e=>e.used)&&(!o||WC[q].use<WC[o].use))o=q;if(o){free(WC[o].l[0]);delete WC[o]}}return m}getW.n=0;
+function get(id,hu){const m=get0(id);return hue(m,hu||0)}
+function get0(id){if(!cache[id]){const m=new Mod();D[id].build(m,T3);m.done();m.def=D[id];cache[id]=m;get0.n=(get0.n||0)+1;m.use=get0.n;const ks=Object.keys(cache).filter(k=>!isNaN(k));if(ks.length>14){let o=null;for(const k of ks)if(k!=id&&(!o||cache[k].use<cache[o].use))o=k;free(cache[o]);delete cache[o]}}cache[id].use=++get0.n;return cache[id]}
 function free(m){m.g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){const u=o.material.uniforms;if(u&&u.map.value)u.map.value.dispose();o.material.dispose()}})}
 // Pose: act idle|look|move|atk|hit|faint, p 0..1
 function pose(m,id,a={}){const t=a.t==null?tick/1000:a.t,p=a.p||0;m.rest();const B=m.B,bl=(t*.31+id*.37)%1;m.blink(a.act=='faint'||a.act=='hit'||(a.act!='atk'&&a.blink!==0&&bl>.965));D[id].anim&&D[id].anim(B,t,a.act||'idle',p,sin);
@@ -163,4 +173,4 @@ function shot(q,m,x,y,px,o){const r=GL.r,cv_=r.domElement,W=min(cv_.width,cv_.he
  const S_=[U.fN.value,U.fF.value,U.o.value];U.fN.value=900;U.fF.value=1e3;U.o.value=.0042*(o.lw||1)*2*Math.tan(8*PI/180)*2;U.fl.value=o.fl||0;m.g.rotation.y=o.yaw||0;const pr=m.g.parent;sc.add(m.g);
  const ac=r.autoClear;r.setRenderTarget(null);r.setClearColor(0,0);r.setScissorTest(true);r.setViewport(0,0,W,W);r.setScissor(0,0,W,W);r.clear();r.render(sc,cam);r.setScissorTest(false);r.setViewport(0,0,cv_.width,cv_.height);sc.remove(m.g);if(pr&&pr!=sc)pr.add(m.g);
  U.fl.value=0;[U.fN.value,U.fF.value,U.o.value]=S_;q.imageSmoothingQuality='high';q.drawImage(cv_,0,cv_.height-W,W,W,x,y,px/(o.k||1),px/(o.k||1))}
-const api={ok:1,D,T:T3,has,get,pose,shot,free,U,cache,V};return api})();
+const api={ok:1,D,T:T3,has,get,getW,hue,pose,shot,free,U,cache,V};return api})();

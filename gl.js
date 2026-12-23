@@ -56,7 +56,7 @@ function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<10
  const GO={u:S*.5,mat:'leaf',tex:.6,rim:'#fff8c0',rimS:.35,form:.6},PO={u:S*.55,mat:'wood',rim:'#fff0c8',rimS:.45},RO={u:S*.55,mat:'rock',rim:'#fff0c8',rimS:.45};const inst={},add=(key,fn,qw,qh,x,z,s)=>{(inst[key]||(inst[key]={fn,qw,qh,list:[]})).list.push(x,z,s||1)};
  const T3D=[];const tree=(x,y)=>{if(l3&&a.id==0&&x>=0&&x<3&&y>13&&y<18)return;const v=(hsh(x,y,a.id+7)*6)|0,ty=B_.tr[v%B_.tr.length],k3=typeof W3!='undefined'&&W3&&W3.kind(ty,b,hsh(x,y,31),a);if(k3){const far=x<-1||y<-1||x>w||y>h;if(far&&l3&&a.g[Math.max(0,Math.min(h-1,y))*w+Math.max(0,Math.min(w-1,x))]=='p')return;T3D.push([k3,x+.5+(far?(hsh(x,y,12)-.5)*.6:0),y+.62+(hsh(x,y,13)-.5)*(far?.6:.2),(far?1.05:.9)+hsh(x,y,5)*.3,hsh(x,y,6)*6.28,ty=='rock'||ty=='pillar'?0:(hsh(x,y,8)-.5)*.12]);if(ty=='lamp'&&!far)GL.glows.push([x+.5,1.1,y+.9,1]);return}add('T'+b+v,()=>limg('T'+b+v,48,64,k=>pTree(k,b,v),{u:S*.62,mat:TMAT[B_.tr[v%B_.tr.length]]||'tree',rim:'#fff2c0',rimS:.5,seed:v*9}),1.5,2,x+.5,y+.93,.92+hsh(x,y,5)*.22);if(B_.tr[v%B_.tr.length]=='lamp'&&x>=0&&y>=0&&x<w&&y<h)GL.glows.push([x+.5,1.1,y+.9,1])};
  GL.gr=[[],[]];GL.chests=[];GL.water=[];for(let i=0;i<w*h;i++)if(a.g[i]=='w')GL.water.push(i%w,i/w|0);
- if(!r3)for(let y=0;y<h;y++)for(let x=0;x<w;x++){const o=a.o[y*w+x];if(l3&&(!o||o=='f')&&W3.zier(a,x,y,o,T3D))continue;if(!o||o=='B'||o=='D'||o=='f'||o=='X')continue;const v=(hsh(x,y,a.id+7)*6)|0;
+ if(!r3)for(let y=0;y<h;y++)for(let x=0;x<w;x++){const o=a.o[y*w+x];if(l3&&(!o||o=='f')&&W3.zier(a,x,y,o,T3D))continue;if(!o||o=='B'||o=='D'||o=='f'||o=='X'||o=='M')continue;const v=(hsh(x,y,a.id+7)*6)|0;
   if(o=='T')tree(x,y);
   else if(l3&&(o=='P'||o=='l'||o=='R'||o=='S')){T3D.push([o=='P'?(a.def.k=='town'?'town|':'wild|')+b+'|'+v:o=='l'?'lat|'+b+'|0':o=='S'?'sign|'+b+'|0':'boulder|'+b+'|'+v%3,x+.5,y+.6,o=='P'?1.02:1,o=='P'||o=='R'?(hsh(x,y,6)-.5)*.5:0,0]);if(o=='l')GL.glows.push([x+.5+(b=='beach'||b=='swamp'?.28:0),1.2,y+.6,0])}
   else if(o=='g'&&W3&&W3.grass(b,x,y,T3D)){}
@@ -96,13 +96,13 @@ function glBuild(){const a=A,w=a.w,h=a.h,b=a.b,B_=BIO[b],sc=GL.scene,out=a.id<10
  GL.cx=P.x+.5;GL.cz=P.y+.5}
 function glProj(x,y,z){const v=GL.v.set(x,y,z).project(GL.cam);return[(v.x+1)/2*VW,(1-v.y)/2*VH,v.z]}
 function drawWorldGL(dt){if(GL.area!==A)glBuild();const l3_=L3(),b=A.b,B_=BIO[b],px=P.mv>0?P.x+(P.tx-P.x)*P.mv:P.x,py=P.mv>0?P.y+(P.ty-P.y)*P.mv:P.y,cam=GL.cam;
- GLU.t.value=tick/1000;const k=Math.min(1,dt/110);GL.cx+=(px+.5-GL.cx)*k;GL.cz+=(py+.5-GL.cz)*k;cam.position.set(GL.cx,CAM_H,GL.cz+CAM_D);cam.lookAt(GL.cx,.55,GL.cz-.55);cam.updateMatrixWorld();
+ GLU.t.value=tick/1000;const k=Math.min(1,dt/110);GL.cx+=(px+.5-GL.cx)*k;GL.cz+=(py+.5-GL.cz)*k;{const m=A.mon,d=m?Math.hypot(m.x-P.x,(m.y+1-P.y)*1.1):9,z=m&&P.y>m.y?Math.max(0,Math.min(1,(5.5-d)/2.5)):0;GL.mz=(GL.mz||0)+(z-(GL.mz||0))*Math.min(1,dt/420)}const mz=GL.mz;/* vor einem Wahrzeichen tritt die Kamera zurück */cam.position.set(GL.cx,CAM_H*(1+mz*.12),GL.cz+CAM_D*(1+mz*.42));cam.lookAt(GL.cx,.55+mz*1.05,GL.cz-.55-mz*.5);cam.updateMatrixWorld();
  const gf=Math.floor(tick/520)%2;GL.gr[0].forEach(m=>m.visible=!gf);GL.gr[1].forEach(m=>m.visible=!!gf);
  const fr=P.mv>0&&P.mv<.6?(P.stp%2?1:2):0;GL.pm.material.map=glTex('h'+P.dir+fr,charImg(PAL.hero,P.dir,fr));GL.pm.position.set(px+.5,0,py+.8);GL.pm.userData.sh.position.set(px+.55,.02,py+.83);GL.pg.material.map=GL.pm.material.map;GL.pg.position.copy(GL.pm.position);
  A.npcs.forEach((n,i)=>{const m=GL.nm[i];m.userData.sh.visible=m.visible=vis(n);if(!m.visible)return;m.userData.sh.position.set(n.x+.55,.02,n.y+.83);let id=n.pal._gl;if(!id)id=n.pal._gl=++glTex.n;m.material.map=glTex('n'+id+'_'+n.dir,charImg(n.pal,n.dir,0));m.position.set(n.x+.5,0,n.y+.8);m.scale.y=1+Math.sin(tick/640+n.x*1.7)*.012});
  if(W3)W3.frame(dt,px,py);
  GL.chests.forEach(c=>c.m.visible=A.o[c.i]=='c');
- if(CFG.bloom&&glPost())glPostRun(cam);else{GL.r.setRenderTarget(null);GL.r.render(GL.scene,cam)}
+ if(CFG.bloom&&!AQ.low&&glPost())glPostRun(cam);else{GL.r.setRenderTarget(null);GL.r.render(GL.scene,cam)}
  // --- 2D-Ebene darüber: Effekte, Licht, Stimmung
  g.setTransform(S,0,0,S,0,0);g.clearRect(0,0,VW,VH);
  for(let i=wfx.length-1;i>=0;i--){const e=wfx[i],kk=(tick-e.t)/(e.k?520:380);if(kk>=1){wfx.splice(i,1);continue}const[sx,sy]=glProj(e.x/32+(e.k?e.vx*kk/32:0),e.k?.25+Math.sin(kk*3.14)*.4:.05,e.y/32+.2);

@@ -22,7 +22,7 @@ function choose(items,o={}){return new Promise(res=>{const p=El('div','pan '+(o.
  const fin=v=>{sfx('sel');UI.splice(UI.indexOf(h),1);p.remove();res(v)};
  const bts=its.map((it,i)=>{if(it.gh)box.appendChild(El('div','gh',it.gh));const b=El('button','bt'+(it.d?' dis':'')+(it.back?' back':''));if(it.c)b.style.setProperty('--c',it.c);
   if(it.ic){const e=El('span','ic'),im=uiImg(it.ic,144);if(im)e.appendChild(im);else e.innerHTML=ICN[it.ic]||'';b.appendChild(e)}if(it.ty!=null)b.appendChild(tyIcons(it.ty));
-  if(it.mon!=null)b.appendChild(icon(it.mon));const s=El('span','bl');
+  if(it.mon!=null)b.appendChild(icon(it.mon,it.m?it.m.g:it.g));const s=El('span','bl');
   if(it.m){const m=it.m,mx=stats(m).hp,r=El('span','mr');r.append(El('b',0,mname(m)),El('span','lv','Lv '+m.l));if(m.hp<=0||m.st){const q=El('span','stt',m.hp<=0?'erschöpft':['','Gift','Brand','Lähmung'][m.st]);q.style.background=m.hp<=0?'#5a4a52':['','#8a3fb0','#c4481e','#9a7400'][m.st];r.appendChild(q)}r.appendChild(tyIcons(SP[m.s].t1,SP[m.s].t2));s.appendChild(r)}else s.appendChild(El('b',0,it.t));
   if(it.s&&!it.m){const u=El('i',it.sc||0,it.s);s.appendChild(u)}
   if(it.hp){const w=El('span','mh'),hb=El('div','hpb'),d=El('div'),f=Math.max(0,it.hp[0]/it.hp[1]);d.style.width=100*f+'%';d.style.background=hpCol(f);hb.appendChild(d);w.append(hb,El('u',0,Math.max(0,it.hp[0])+' / '+it.hp[1]));s.appendChild(w)}
