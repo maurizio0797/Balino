@@ -38,7 +38,7 @@ function mapBase(cur){const N=AREAS.length,far=Math.max(cur,...Object.keys(G.v).
   mapPath(g,0,N-1);g.setLineDash([1,5]);g.strokeStyle='rgba(60,50,40,.55)';g.lineWidth=2;g.stroke();g.setLineDash([]);g.beginPath();
   const pv=Math.min(N-1,far);if(pv>0){mapPath(g,0,pv);g.strokeStyle='#5a4428';g.lineWidth=5;g.stroke();mapPath(g,0,pv);g.strokeStyle='#f6e7b4';g.lineWidth=3;g.stroke()}g.beginPath();
   // Orte
-  const lab=(t,x,y,c)=>{g.font='800 8.5px Nunito,system-ui,sans-serif';g.textAlign='center';g.lineWidth=2.6;g.strokeStyle='rgba(20,16,40,.9)';g.strokeText(t,x,y);g.fillStyle=c||'#fff';g.fillText(t,x,y)};
+  const lab=(t,x,y,c)=>{g.font='800 8.5px Alegreya Sans,sans-serif';g.textAlign='center';g.lineWidth=2.6;g.strokeStyle='rgba(20,16,40,.9)';g.strokeText(t,x,y);g.fillStyle=c||'#fff';g.fillText(t,x,y)};
   for(let i=0;i<N;i++){const[x,y]=MAPP[i],a=AREAS[i],v=G.v[i]||i==cur;
    if(a.k=='town'){el(g,x,y+5,8,2.6,'rgba(0,0,0,.25)');
     if(v){g.lineWidth=1.3;rr(g,x-6,y-3,12,8.5,1.5);g.fillStyle='#fff6e0';g.fill();g.strokeStyle='#3a2a1e';g.stroke();poly(g,[x-8,y-2.5,x,y-10,x+8,y-2.5],BIO[a.b].roof||'#bb5f3c','#3a2a1e');rr(g,x-1.6,y+1,3.2,4.5,.6);g.fillStyle='#7a4a2a';g.fill();
@@ -51,7 +51,7 @@ function mapBase(cur){const N=AREAS.length,far=Math.max(cur,...Object.keys(G.v).
   for(let i=far+2;i<N;i++){const[x,y]=MAPP[i];for(let k=0;k<7;k++){const px=x+(hsh(i,k,31)-.5)*76,py=y+(hsh(i,k,32)-.5)*52,s=10+hsh(i,k,33)*10;el(g,px,py+2,s,s*.55,'rgba(30,40,70,.12)');el(g,px,py,s,s*.55,'rgba(244,248,255,.9)');el(g,px+s*.5,py-s*.2,s*.6,s*.4,'rgba(255,255,255,.92)')}}
   // Kompass, Titel, Rand
   {const x=VW-34,y=226;g.lineWidth=1.2;el(g,x,y,15,15,'rgba(255,246,220,.9)','#3a2a1e');poly(g,[x,y-13,x+3.4,y,x,y+13,x-3.4,y],'#d84a3a','#3a2a1e');poly(g,[x-13,y,x,y-3.4,x+13,y,x,y+3.4],'#f6e7b4','#3a2a1e');el(g,x,y,2,2,'#3a2a1e');lab('N',x,y-17,'#fff')}
-  rr(g,VW/2-66,5,132,19,9);g.fillStyle='rgba(27,24,48,.92)';g.fill();g.strokeStyle='#e8b84a';g.lineWidth=1.5;g.stroke();g.font='900 11px Cinzel,Georgia,serif';g.textAlign='center';g.fillStyle='#ffe9a8';g.fillText('WELTKARTE',VW/2,18.5);
+  rr(g,VW/2-66,5,132,19,9);g.fillStyle='rgba(27,24,48,.92)';g.fill();g.strokeStyle='#e8b84a';g.lineWidth=1.5;g.stroke();g.font='15px Berkshire Swash,Georgia,serif';g.textAlign='center';g.fillStyle='#ffe9a8';g.fillText('WELTKARTE',VW/2,18.5);
   const vg=g.createRadialGradient(VW/2,VH/2,VH*.45,VW/2,VH/2,VH*.85);vg.addColorStop(0,'rgba(10,10,40,0)');vg.addColorStop(1,'rgba(10,10,40,.45)');g.fillStyle=vg;g.fillRect(0,0,VW,VH)})}
 function worldMap(){return new Promise(res=>{const N=AREAS.length,cur=mapCur(),goal=mapGoal(),base=mapBase(cur),far=Math.max(cur,...Object.keys(G.v).map(Number).filter(i=>i<N));
  const p=document.createElement('div');p.className='pan wmap';const c=document.createElement('canvas');c.width=VW*S;c.height=VH*S;p.appendChild(c);const info=document.createElement('div');info.className='winfo';p.appendChild(info);$('menu').appendChild(p);

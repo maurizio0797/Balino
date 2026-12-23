@@ -204,4 +204,4 @@ function frame(dt,px,py){const t=tick/1000,U=M3.U;U.t.value=t;W3.roomTick&&W3.ro
  if(GL.lin)GL.lin.gl.forEach((g,i)=>{g.rotation.z=.1*sin(t*1.3+i*1.1);g.rotation.x=.06*sin(t*1.7+i)})}
 // Dialogbild und Kampfauftritt aus demselben Modell
 function face(p,px,o){const h=pool.find(q=>q.pal==p)||getH(p),c=document.createElement('canvas');c.width=c.height=px;const w=h.g.parent;hpose(h,1,0,0);h.blink(false);h.g.updateMatrixWorld(true);M3.shot(c.getContext('2d'),h,0,0,px,o);if(w)w.add(h.g);return c}
-return{treeKit,zier,shade,Kit,extr,arch,moved,crown,sdf,REG,TK,SHD,human,getH,people,kind,build,bld,frame,face,lab,linde,pool,grass}})():undefined;
+return{hpose,grassKit,treeKit,zier,shade,Kit,extr,arch,moved,crown,sdf,REG,TK,SHD,human,getH,people,kind,build,bld,frame,face,lab,linde,pool,grass}})():undefined;
