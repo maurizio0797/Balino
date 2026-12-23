@@ -12,6 +12,21 @@ Stufen: offen / in Arbeit / umgesetzt / geprüft
 
 Getestet in Chromium mit Software-Grafik. **Auf einem echten Handy wurde nicht getestet.**
 
+## Dritte Runde: die lebendige Welt
+
+| Neu | Stand |
+|---|---|
+| Wilde Animos sind sichtbar: neugierig, scheu, wild oder schlafend | geprüft |
+| Das erste Animo läuft mit und lässt sich streicheln (Bindung) | geprüft |
+| 9 Städte mit eigenem Grundriss und eigenem Wahrzeichen (grau vor dem Siegel, lebendig danach) | geprüft |
+| 15 komponierte Musikstücke, die mit jedem Siegel voller werden, Rufe je Art, Schritte, Umgebung | Pegel gemessen, **nicht angehört** |
+| Kampf: Akkord (drei verschiedene Attacken), Klang des Ortes, Wesen, 3 Schwierigkeiten | gespielt, Balance nur grob geprüft |
+| Seltene Klangfarbe Gold und Silber | Bild geprüft |
+| 9 Nebenaufträge, 22 Echos | Start aller Aufträge, zwei ganze Abläufe und die Echo-Funktion geprüft; Rest nur im Code |
+| Rückkämpfe und endloser Klangturm | geprüft (Testteam, mehrere Runden) |
+| Aussehen, Spitznamen, Lager, Attacken erinnern, Hilfe, Spielstand als Text | Menüs angesehen, Fangen, Freilassen, Wesen und Erinnern durchgespielt |
+| Bildqualität passt sich dem Gerät an | nicht auf echtem Gerät geprüft |
+
 ## Offen
 
 - Ohne WebGL (oder wenn three.js fehlt) bleibt die Welt in 2D. Startbild, Menüs, Zeichen und Kampf nutzen dort Ersatzbilder.
@@ -33,7 +48,7 @@ Getestet in Chromium mit Software-Grafik. **Auf einem echten Handy wurde nicht g
 
 ## Vergleich mit dem Original
 
-Karten, Türen, Kollision, Figuren, Werte, Attacken, Texte und Spielstände sind gleich. Geändert sind in der Kampflogik nur die Dauer der Attacken-Bilder und ein Bild bei Fehlschlag.
+Geschichte, Arten und Attacken sind gleich. Seit der dritten Runde sind neun Stadtkarten und die Kampfregeln anders. Alte Spielstände werden beim Laden angepasst.
 
 ## Messwerte
 

@@ -75,7 +75,7 @@ body.nots .ts{display:none}
 .stt{font-size:.74em;font-weight:800;color:#fff;border-radius:.3em;padding:.06em .4em;background:#8a3fb0}
 
 /* Hauptmenü */
-.pan.home{inset:0}.pan.home .hg{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:6px;min-height:0;grid-auto-rows:1fr}
+.pan.home{inset:0}.pan.home .hg{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;grid-auto-rows:minmax(48px,1fr)}
 .pan.home .bt{border:0;min-height:44px;height:100%;flex-direction:row;justify-content:flex-start;background:linear-gradient(180deg,#2a5d6c66,#0b1b2866);clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 9px,100% calc(100% - 9px),calc(100% - 9px) 100%,9px 100%,0 calc(100% - 9px),0 9px);padding:.2em .5em;font-size:1.02em}
 .pan.home .bt .ic{width:min(4.6em,68px);height:min(4.6em,68px)}
 .pan.home .bt.sel{background:var(--creme)}
@@ -244,3 +244,4 @@ body.tall .pan.full>.bt>canvas{width:min(4.6em,76px);height:min(4.6em,76px)}
 body.tall .pan.full>.bt .ic{width:3.1em;height:3.1em}
 body.tall .mc.own .mc-v{width:min(46%,calc(var(--mh)*.31));margin:0 auto .3em}
 body.tall .mc.own{gap:.25em}body.tall .mc.own .mc-id{gap:.18em}
+@media(max-width:350px),(max-height:620px){.pan.home .hg .bt{padding-left:6px;gap:7px}.pan.home .hg .ic,.pan.home .hg .ic img{width:38px;height:38px}.pan.home .hg .bl b{font-size:14.5px}}
