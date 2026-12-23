@@ -2,9 +2,53 @@
 
 Stufen: offen / in Arbeit / umgesetzt / geprüft
 
-**30 von 135 Arten** haben ein echtes 3D-Modell. Alle anderen zeigen noch die alte 2D-Zeichnung.
+- **135 von 135 Arten** haben ein echtes 3D-Modell.
+- **22 von 22 Gebieten**, **9 Hallen** und die Innenräume sind in 3D gebaut.
+- **66 Attacken** haben einen eigenen Ablauf.
+- Startbild, Menüs, Weltkarte und Steuerung sind neu.
 
-„Geprüft“ heißt: Modell von allen Seiten, Angriff, Treffer, Umfallen und Kampfbild am Bildschirm angesehen. Getestet in Chromium mit Software-Grafik, nicht auf einem echten Handy.
+„Geprüft“ heißt: am Bildschirm angesehen, ohne Fehlermeldung. Bei den Arten: vorne, hinten, Angriff, Treffer, Umfallen und Kampfbild.
+
+Getestet in Chromium mit Software-Grafik. **Auf einem echten Handy wurde nicht getestet.**
+
+## Offen
+
+- Ohne WebGL (oder wenn three.js fehlt) bleibt die Welt in 2D. Startbild, Menüs, Zeichen und Kampf nutzen dort Ersatzbilder.
+- Bildrate und Ladezeit auf echten Geräten sind nicht gemessen.
+
+## Abläufe
+
+| Ablauf | Stand |
+|---|---|
+| Neues Spiel, Name, Starterwahl, erster Trainerkampf | geprüft |
+| Fangen, volles Team, Lager | geprüft |
+| Entwicklung | geprüft |
+| Alle 8 Siegelkämpfe und Finale | geprüft (mit starkem Testteam) |
+| Niederlage und Aufwachen am Rastplatz | geprüft |
+| Alter Spielstand laden | geprüft |
+| Tastatur, Stick, Steuerkreuz, Linkshänder | geprüft |
+| Ruhiger Modus (ohne Blitz) | geprüft |
+| 360×800, 390×844, 844×390, 768×1024, 1440×900 | geprüft |
+
+## Vergleich mit dem Original
+
+Karten, Türen, Kollision, Figuren, Werte, Attacken, Texte und Spielstände sind gleich. Geändert sind in der Kampflogik nur die Dauer der Attacken-Bilder und ein Bild bei Fehlschlag.
+
+## Messwerte
+
+Alle Werte mit Software-Grafik (ohne Grafikkarte), 390×844. Ein echtes Gerät mit Grafikkarte verhält sich anders.
+
+| Messung | vor dem Umbau | jetzt |
+|---|---|---|
+| Startseite bedienbar | 0,2 s | 4,6 s |
+| Gebiet öffnen | nicht gemessen | 0,7 s |
+| Erster Kampf | 0,1 s | 4,7 s |
+| Bild im Kampf (Mitte / 95 %) | 16 / 16 ms | 98 / 115 ms |
+| Bild in der Welt (Mitte / 95 %) | 16 / 34 ms | 395 / 402 ms |
+| Speicher (JS) vor und nach zehn Gebietswechseln | nicht gemessen | 103 / 103 MB |
+| Dateigröße ANIMORA_3D.html | – | 5,5 MB |
+
+Die alte Fassung lädt three.js aus dem Netz. Im Test war das gesperrt, darum lief sie dort nur in 2D. Der Vergleich ist also nicht ganz fair.
 
 ## Arten
 
@@ -37,140 +81,152 @@ Stufen: offen / in Arbeit / umgesetzt / geprüft
 | 025 | Pilzling | geprüft |
 | 026 | Sporagon | geprüft |
 | 027 | Aschlin | geprüft |
-| 028 | Schlackor | offen |
-| 029 | Nebelin | offen |
-| 030 | Spukat | offen |
-| 031 | Umbrazar | offen |
-| 032 | Frostel | offen |
-| 033 | Glazior | offen |
-| 034 | Schneehupf | offen |
-| 035 | Firnbock | offen |
-| 036 | Lumi | offen |
-| 037 | Lumina | offen |
-| 038 | Auroriel | offen |
-| 039 | Dornigel | offen |
-| 040 | Stachelord | offen |
-| 041 | Zischel | offen |
-| 042 | Vipernox | offen |
-| 043 | Wolkuu | offen |
-| 044 | Zyklonar | offen |
-| 045 | Erzling | offen |
-| 046 | Magnetitan | offen |
-| 047 | Korallin | offen |
-| 048 | Riffgard | offen |
-| 049 | Irrwisch | offen |
-| 050 | Phantoglut | offen |
-| 051 | Sandwühl | offen |
-| 052 | Dünenhai | offen |
-| 053 | Zitterling | offen |
-| 054 | Aalstrom | offen |
-| 055 | Dämmerfux | offen |
-| 056 | Finstervulp | offen |
-| 057 | Nyxarok | offen |
-| 058 | Aeonir | offen |
-| 059 | Wuschel | offen |
-| 060 | Wollbock | offen |
-| 061 | Widderon | offen |
-| 062 | Knospi | offen |
-| 063 | Blütana | offen |
-| 064 | Florabella | offen |
-| 065 | Zündel | offen |
-| 066 | Lohkatz | offen |
-| 067 | Infernox | offen |
-| 068 | Quappel | offen |
-| 069 | Lurchon | offen |
-| 070 | Tidalurch | offen |
-| 071 | Summsel | offen |
-| 072 | Stromkäfer | offen |
-| 073 | Donnerhorn | offen |
-| 074 | Bröckel | offen |
-| 075 | Klippox | offen |
-| 076 | Gebirgon | offen |
-| 077 | Flöckli | offen |
-| 078 | Eisluchs | offen |
-| 079 | Gletschar | offen |
-| 080 | Piepsi | offen |
-| 081 | Schwingel | offen |
-| 082 | Orkanis | offen |
-| 083 | Schemchen | offen |
-| 084 | Dunkelwicht | offen |
-| 085 | Nachtmahr | offen |
-| 086 | Kitzel | offen |
-| 087 | Lichthirsch | offen |
-| 088 | Solcervus | offen |
-| 089 | Schleimi | offen |
-| 090 | Glibbor | offen |
-| 091 | Morastus | offen |
+| 028 | Schlackor | geprüft |
+| 029 | Nebelin | geprüft |
+| 030 | Spukat | geprüft |
+| 031 | Umbrazar | geprüft |
+| 032 | Frostel | geprüft |
+| 033 | Glazior | geprüft |
+| 034 | Schneehupf | geprüft |
+| 035 | Firnbock | geprüft |
+| 036 | Lumi | geprüft |
+| 037 | Lumina | geprüft |
+| 038 | Auroriel | geprüft |
+| 039 | Dornigel | geprüft |
+| 040 | Stachelord | geprüft |
+| 041 | Zischel | geprüft |
+| 042 | Vipernox | geprüft |
+| 043 | Wolkuu | geprüft |
+| 044 | Zyklonar | geprüft |
+| 045 | Erzling | geprüft |
+| 046 | Magnetitan | geprüft |
+| 047 | Korallin | geprüft |
+| 048 | Riffgard | geprüft |
+| 049 | Irrwisch | geprüft |
+| 050 | Phantoglut | geprüft |
+| 051 | Sandwühl | geprüft |
+| 052 | Dünenhai | geprüft |
+| 053 | Zitterling | geprüft |
+| 054 | Aalstrom | geprüft |
+| 055 | Dämmerfux | geprüft |
+| 056 | Finstervulp | geprüft |
+| 057 | Nyxarok | geprüft |
+| 058 | Aeonir | geprüft |
+| 059 | Wuschel | geprüft |
+| 060 | Wollbock | geprüft |
+| 061 | Widderon | geprüft |
+| 062 | Knospi | geprüft |
+| 063 | Blütana | geprüft |
+| 064 | Florabella | geprüft |
+| 065 | Zündel | geprüft |
+| 066 | Lohkatz | geprüft |
+| 067 | Infernox | geprüft |
+| 068 | Quappel | geprüft |
+| 069 | Lurchon | geprüft |
+| 070 | Tidalurch | geprüft |
+| 071 | Summsel | geprüft |
+| 072 | Stromkäfer | geprüft |
+| 073 | Donnerhorn | geprüft |
+| 074 | Bröckel | geprüft |
+| 075 | Klippox | geprüft |
+| 076 | Gebirgon | geprüft |
+| 077 | Flöckli | geprüft |
+| 078 | Eisluchs | geprüft |
+| 079 | Gletschar | geprüft |
+| 080 | Piepsi | geprüft |
+| 081 | Schwingel | geprüft |
+| 082 | Orkanis | geprüft |
+| 083 | Schemchen | geprüft |
+| 084 | Dunkelwicht | geprüft |
+| 085 | Nachtmahr | geprüft |
+| 086 | Kitzel | geprüft |
+| 087 | Lichthirsch | geprüft |
+| 088 | Solcervus | geprüft |
+| 089 | Schleimi | geprüft |
+| 090 | Glibbor | geprüft |
+| 091 | Morastus | geprüft |
 | 092 | Schuppi | geprüft |
 | 093 | Drakon | geprüft |
 | 094 | Urdrako | geprüft |
-| 095 | Welpino | offen |
-| 096 | Rudelwolf | offen |
-| 097 | Alphor | offen |
-| 098 | Kaktini | offen |
-| 099 | Stachelkakt | offen |
-| 100 | Kaktoross | offen |
-| 101 | Flossi | offen |
-| 102 | Schwarmfin | offen |
-| 103 | Leviafin | offen |
-| 104 | Hoppel | offen |
-| 105 | Sprungor | offen |
-| 106 | Glühwurm | offen |
-| 107 | Laternox | offen |
-| 108 | Fledri | offen |
-| 109 | Nachtschwinge | offen |
-| 110 | Schlängli | offen |
-| 111 | Kobrax | offen |
-| 112 | Eiszapf | offen |
-| 113 | Frostwyrm | offen |
-| 114 | Kohlchen | offen |
-| 115 | Glutgolem | offen |
-| 116 | Funkspatz | offen |
-| 117 | Donnervogel | offen |
-| 118 | Pustel | offen |
-| 119 | Sturmpuster | offen |
-| 120 | Krabbli | offen |
-| 121 | Scherenfürst | offen |
-| 122 | Sternchen | offen |
-| 123 | Astralux | offen |
-| 124 | Wurzli | offen |
-| 125 | Altholz | offen |
-| 126 | Skorpi | offen |
-| 127 | Stachelkönig | offen |
-| 128 | Tintli | offen |
-| 129 | Krakenox | offen |
-| 130 | Lunaris | offen |
-| 131 | Eisenhauer | offen |
-| 132 | Aschenschwinge | offen |
-| 133 | Abyssal | offen |
-| 134 | Moorwisp | offen |
-| 135 | Prismion | offen |
+| 095 | Welpino | geprüft |
+| 096 | Rudelwolf | geprüft |
+| 097 | Alphor | geprüft |
+| 098 | Kaktini | geprüft |
+| 099 | Stachelkakt | geprüft |
+| 100 | Kaktoross | geprüft |
+| 101 | Flossi | geprüft |
+| 102 | Schwarmfin | geprüft |
+| 103 | Leviafin | geprüft |
+| 104 | Hoppel | geprüft |
+| 105 | Sprungor | geprüft |
+| 106 | Glühwurm | geprüft |
+| 107 | Laternox | geprüft |
+| 108 | Fledri | geprüft |
+| 109 | Nachtschwinge | geprüft |
+| 110 | Schlängli | geprüft |
+| 111 | Kobrax | geprüft |
+| 112 | Eiszapf | geprüft |
+| 113 | Frostwyrm | geprüft |
+| 114 | Kohlchen | geprüft |
+| 115 | Glutgolem | geprüft |
+| 116 | Funkspatz | geprüft |
+| 117 | Donnervogel | geprüft |
+| 118 | Pustel | geprüft |
+| 119 | Sturmpuster | geprüft |
+| 120 | Krabbli | geprüft |
+| 121 | Scherenfürst | geprüft |
+| 122 | Sternchen | geprüft |
+| 123 | Astralux | geprüft |
+| 124 | Wurzli | geprüft |
+| 125 | Altholz | geprüft |
+| 126 | Skorpi | geprüft |
+| 127 | Stachelkönig | geprüft |
+| 128 | Tintli | geprüft |
+| 129 | Krakenox | geprüft |
+| 130 | Lunaris | geprüft |
+| 131 | Eisenhauer | geprüft |
+| 132 | Aschenschwinge | geprüft |
+| 133 | Abyssal | geprüft |
+| 134 | Moorwisp | geprüft |
+| 135 | Prismion | geprüft |
 
 ## Gebiete
 
-Figuren, hohes Gras sowie Laub- und Nadelbäume sind in 3D. Häuser (außer Labor), Hallen (außer Farnstadt) und übrige Pflanzen sind noch im alten Stil.
-
 | Nr. | Gebiet | Stand |
 |---|---|---|
-| 1 | Lindhain | in Arbeit (Labor, Linde, Steine, Blumenbeet fertig) |
-| 2 | Wiesenpfad | in Arbeit (3D-Gras und Bäume fertig) |
-| 3 | Farnstadt | in Arbeit (Wurzelhalle, Farne, Bäume fertig) |
-| 4 | Flüsterwald | offen |
-| 5 | Kieselhafen | offen |
-| 6 | Salzküste | offen |
-| 7 | Echogrotte | offen |
-| 8 | Glutfels | offen |
-| 9 | Aschenpfad | offen |
-| 10 | Dünenmark | offen |
-| 11 | Sonnenwüste | offen |
-| 12 | Nebelmoor | offen |
-| 13 | Irrlichtsumpf | offen |
-| 14 | Sturmhöh | offen |
-| 15 | Donnerpass | offen |
-| 16 | Frostheim | offen |
-| 17 | Firnfeld | offen |
-| 18 | Kristallhöhle | offen |
-| 19 | Dämmerstadt | offen |
-| 20 | Sternenpfad | offen |
-| 21 | Himmelsspitze | offen |
-| 22 | Wächterhalle | offen |
+| 1 | Lindhain | geprüft |
+| 2 | Wiesenpfad | geprüft |
+| 3 | Farnstadt | geprüft |
+| 4 | Flüsterwald | geprüft |
+| 5 | Kieselhafen | geprüft |
+| 6 | Salzküste | geprüft |
+| 7 | Echogrotte | geprüft |
+| 8 | Glutfels | geprüft |
+| 9 | Aschenpfad | geprüft |
+| 10 | Dünenmark | geprüft |
+| 11 | Sonnenwüste | geprüft |
+| 12 | Nebelmoor | geprüft |
+| 13 | Irrlichtsumpf | geprüft |
+| 14 | Sturmhöh | geprüft |
+| 15 | Donnerpass | geprüft |
+| 16 | Frostheim | geprüft |
+| 17 | Firnfeld | geprüft |
+| 18 | Kristallhöhle | geprüft |
+| 19 | Dämmerstadt | geprüft |
+| 20 | Sternenpfad | geprüft |
+| 21 | Himmelsspitze | geprüft |
+| 22 | Wächterhalle | geprüft |
+
+## Hallen
+
+| Nr. | Leitung | Stand |
+|---|---|---|
+| 1 | Maiva | geprüft |
+| 2 | Taro | geprüft |
+| 3 | Brena | geprüft |
+| 4 | Okan | geprüft |
+| 5 | Sibyl | geprüft |
+| 6 | Fenn | geprüft |
+| 7 | Ylva | geprüft |
+| 8 | Corvin | geprüft |
+| 9 | Prof. Linde | geprüft |
