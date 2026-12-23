@@ -28,6 +28,7 @@ function choose(items,o={}){return new Promise(res=>{const p=El('div','pan '+(o.
   if(it.hp){const w=El('span','mh'),hb=El('div','hpb'),d=El('div'),f=Math.max(0,it.hp[0]/it.hp[1]);d.style.width=100*f+'%';d.style.background=hpCol(f);hb.appendChild(d);w.append(hb,El('u',0,Math.max(0,it.hp[0])+' / '+it.hp[1]));s.appendChild(w)}
   b.appendChild(s);if(it.pr!=null){const q=El('span','pr'),i2=uiImg('taler',64);i2&&q.appendChild(i2);q.appendChild(document.createTextNode(it.pr));b.appendChild(q)}if(it.sw!=null)b.appendChild(El('span','sw'+(it.sw?' on':'')));if(it.va)b.appendChild(El('span','va',it.va));
   b.onclick=e=>{e.stopPropagation();ainit();if(it.d)return;fin(it.back?-1:i)};box.appendChild(b);return b});
+ if(its[sel]&&its[sel].d){const j=its.findIndex(i=>!i.d);if(j>=0)sel=j}
  const hl=()=>bts.forEach((b,i)=>{b.classList.toggle('sel',i==sel);if(i==sel){if(b.offsetTop<p.scrollTop)p.scrollTop=i?b.offsetTop-6:0;else if(b.offsetTop+b.offsetHeight>p.scrollTop+p.clientHeight)p.scrollTop=b.offsetTop+b.offsetHeight-p.clientHeight+6}});
  const cols=o.cols||1,h={a:()=>{const it=its[sel];if(it.d)return;fin(it.back?-1:sel)},b:()=>{if(o.cancel!==false)fin(-1)},dir:(dx,dy)=>{const n=sel+(cols>1?dx:0)+dy*cols;if(n>=0&&n<bts.length){sel=n;hl()}}};
  $('menu').appendChild(p);if(o.keep)p.scrollTop=o.keep.y||0;hl();if(o.keep)p.addEventListener('scroll',()=>o.keep.y=p.scrollTop);UI.push(h)})}

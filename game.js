@@ -64,7 +64,7 @@ function healAll(){G.party.forEach(m=>{m.hp=stats(m).hp;m.st=0})}
 function dex(s,v){G.dex[s]=Math.max(G.dex[s]||0,v)}
 async function give(it,n=1){G.bag[it]=(G.bag[it]||0)+n;sfx('heal');await say(`Du erhältst ${n}× ${IT[it].n}!`)}
 async function giveMon(s,l,o={}){const m=Object.assign(mkMon(s,l),{w:ri(0,6),fr:20},o);m.hp=stats(m).hp;dex(m.s,2);if(G.party.length<6)G.party.push(m);else G.box.push(m);sfx('lvl');await say(`${mname(m)} gehört jetzt zu deinem Team!`)}
-function fight(o){return battle({team:o.team.map(([s,l])=>o.wild?wildUp(mkMon(s,l)):mkMon(s,l+lvUp())),tr:o.wild?null:{name:o.name,boss:1},pal:o.pal,norun:o.norun})}
+function fight(o){return battle({team:o.team.map(([s,l,mv])=>{const m=o.wild?wildUp(mkMon(s,l)):mkMon(s,l+(mv?0:lvUp()));if(mv)m.mv=mv;return m}),tr:o.wild?null:{name:o.name,boss:/Vael/.test(o.name)?1:0},pal:o.pal,norun:o.norun})}
 function save(){if(!G)return;G.x=P.x;G.y=P.y;G.dir=P.dir;const s=JSON.stringify(G);mem=s;try{localStorage.setItem('animora1',s)}catch(e){}}
 function loadSave(){try{return localStorage.getItem('animora1')||mem}catch(e){return mem}}
 

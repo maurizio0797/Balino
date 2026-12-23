@@ -20,9 +20,10 @@ Getestet in Chromium mit Software-Grafik. **Auf einem echten Handy wurde nicht g
 | Das erste Animo läuft mit und lässt sich streicheln (Bindung) | geprüft |
 | 9 Städte mit eigenem Grundriss und eigenem Wahrzeichen (grau vor dem Siegel, lebendig danach) | geprüft |
 | 15 komponierte Musikstücke, die mit jedem Siegel voller werden, Rufe je Art, Schritte, Umgebung | Pegel gemessen, **nicht angehört** |
-| Kampf: Akkord (drei verschiedene Attacken), Klang des Ortes, Wesen, 3 Schwierigkeiten | gespielt, Balance nur grob geprüft |
+| Kampf: Akkord (drei verschiedene Attacken), Klang des Ortes, Wesen, 3 Schwierigkeiten | gespielt; erster Kampf mit allen drei Startern geprüft, Hallen und Storykämpfe rechnerisch |
 | Seltene Klangfarbe Gold und Silber | Bild geprüft |
-| 9 Nebenaufträge, 22 Echos | Start aller Aufträge, zwei ganze Abläufe und die Echo-Funktion geprüft; Rest nur im Code |
+| 9 Nebenaufträge | alle 9 mit Test-Läufer von Annahme bis Belohnung durchgespielt (starkes Testteam) |
+| 22 Echos | Funktion geprüft, nicht alle einzeln gelaufen |
 | Rückkämpfe und endloser Klangturm | geprüft (Testteam, mehrere Runden) |
 | Aussehen, Spitznamen, Lager, Attacken erinnern, Hilfe, Spielstand als Text | Menüs angesehen, Fangen, Freilassen, Wesen und Erinnern durchgespielt |
 | Bildqualität passt sich dem Gerät an | nicht auf echtem Gerät geprüft |

@@ -73,8 +73,8 @@ const STORY = {
      'Wir haben uns früher immer um alles gestritten. Weißt du noch? Dann lass uns das richtig machen.',
      'Unser erster Kampf. Ich gebe nicht nach. Du auch nicht, okay?'
     ]);
-    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), 5]] });
-    if (r == 'lose') return;
+    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), G.f.kn0 ? 3 : 4, [0]]] }); // nur Rempler: der erste Kampf muss mit jedem Partner zu gewinnen sein
+    if (r == 'lose') { G.f.kn0 = 1; await talk('Kira', ['He, nicht traurig sein! Wir üben nur.', 'Komm, gleich noch mal. Ich passe diesmal besser auf.']); return; }
     G.f.kira0 = 1;
     await talk('Kira', [
      'Mist! Na gut. Du warst besser. Diesmal.',
@@ -99,10 +99,10 @@ const STORY = {
 
  // ---------- 3 Flüsterwald ----------
  3: () => [
-  { at: 'side:0.4', pal: PAL.ord, name: 'Novize', tr: { key: 's3a', name: 'Novize Alrik', team: [[14, 7], [28, 8]],
+  { at: 'side:0.4', pal: PAL.ord, name: 'Novize', tr: { key: 's3a', name: 'Novize Alrik', team: [[14, 6], [28, 7]],
     pre: ['Psst. Leise. Du störst.', 'Der Wald gibt uns gerade seinen Ton. Er tut nicht weh. Versprochen.'],
     post: 'Du bist laut. Aber laut ist nicht dasselbe wie stark.', gone: true } },
-  { at: 'gate:next', pal: PAL.ord, name: 'Novizin', tr: { key: 's3b', name: 'Novizin Senna', team: [[28, 8], [54, 9]],
+  { at: 'gate:next', pal: PAL.ord, name: 'Novizin', tr: { key: 's3b', name: 'Novizin Senna', team: [[28, 7], [54, 8]],
     pre: ['Der Orden der Stille sammelt nur, was sowieso verklingt.', 'Warum hältst du so fest daran?'],
     post: 'Das war ein schöner Kampf. Ich hasse es, dass er schön war.', gone: true,
     after: async () => {
@@ -189,7 +189,7 @@ const STORY = {
      ]);
      G.f.kira1s = 1;
     } else await say('Du bist zurück. Dann bringen wir es zu Ende.', 'Kira');
-    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), 25], [11, 24], [54, 24]] });
+    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), 24], [11, 23], [54, 23]] });
     if (r == 'lose') return;
     G.f.kira1 = 1;
     await talk('Kira', ['...', 'Das ändert nichts.', 'Geh einfach weiter.']);
@@ -295,7 +295,7 @@ const STORY = {
      ]);
      G.f.kira2s = 1;
     } else await say('Noch einmal. Ich gebe nicht nach.', 'Kira');
-    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), 48], [11, 47], [54, 47], [35, 46]] });
+    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), 46], [11, 45], [54, 44], [35, 44]] });
     if (r == 'lose') return;
     G.f.kira2 = 1;
     await talk('Kira', [

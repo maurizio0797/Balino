@@ -15,7 +15,9 @@ const frei=(x,y)=>!solid(x,y)&&A.o[y*A.w+x]!='D'&&A.o[y*A.w+x]!='X'&&!Object.val
 const gras=(x,y)=>A.cave?A.g[y*A.w+x]!='w':A.o[y*A.w+x]=='g';
 const lead=()=>G&&!G.nof&&G.party.find(m=>m.hp>0);
 // drei Arten je Besuch; eine Kette zieht dieselbe Art an
-function wahl(){const e=A.def.enc.slice(),o=[];while(e.length&&o.length<3){let t=0;e.forEach(q=>t+=q[1]*(G.ch&&chainHas(q[0])?3:1));let r=rnd()*t;for(let i=0;i<e.length;i++){r-=e[i][1]*(G.ch&&chainHas(e[i][0])?3:1);if(r<=0){o.push(e.splice(i,1)[0]);break}}}return o}
+// gesuchte Arten offener Aufträge sind immer dabei
+const such=s=>qst('nebel')==1&&s==28||qst('wind')==1&&SP[s].t1==7||qst('volt')==1&&SP[s].t1==4;
+function wahl(){const e=A.def.enc.slice(),o=[],k=e.findIndex(q=>such(q[0]));if(k>=0)o.push(e.splice(k,1)[0]);while(e.length&&o.length<3){let t=0;e.forEach(q=>t+=q[1]*(G.ch&&chainHas(q[0])?3:1));let r=rnd()*t;for(let i=0;i<e.length;i++){r-=e[i][1]*(G.ch&&chainHas(e[i][0])?3:1);if(r<=0){o.push(e.splice(i,1)[0]);break}}}return o}
 const chainHas=s=>G.ch&&(G.ch.s==s||evoAt(s,A.def.lv[1])==G.ch.s);
 function reset(){L.forEach(weg);L=[];weg(F);F=null;if(grp)GL.scene.remove(grp);grp=new THREE.Group();GL.scene.add(grp);area=A;tS=0;arten=[];lastP='';
  if(A.def.k=='town'&&TAME[A.id]){const c=[];for(let i=0;i<A.w*A.h;i++){const x=i%A.w,y=i/A.w|0;if(A.reach&&A.reach[i]&&A.g[i]=='.'&&frei(x,y)&&y>4&&y<A.h-4)c.push([x,y])}TAME[A.id].concat(A.id==0?[]:TAME[A.id][0]).forEach((s,i)=>{if(!c.length)return;let q=c[ri(0,c.length-1)];for(let n=0;n<30&&L.some(u=>hypot(u.x-q[0],u.y-q[1])<6);n++)q=c[ri(0,c.length-1)];const u=unit(s,0,q[0],q[1],'t');u.mood='zahm';L.push(u)})}

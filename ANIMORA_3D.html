@@ -507,7 +507,7 @@ const GYMS=[
 {n:'Sibyl',ti:'Wächterin des Nebels',t:10,bio:'swamp',team:[[14,29],[40,30],[24,31]],badge:'Nebelsiegel',pre:['Ich habe dich im Nebel kommen sehen.','Gift ist nur eine Frage der Menge. Wie Trauer.'],post:['Hör zu, Kind. Nyxarok ist nicht böse.','Es ist die Pause zwischen den Tönen. Ohne Pause gibt es kein Lied.','Vael will die Pause für immer. Das ist der Fehler.','Nimm das Nebelsiegel.']},
 {n:'Fenn',ti:'Wächter der Stürme',t:7,bio:'mountain',team:[[42,34],[11,35],[17,36]],badge:'Sturmsiegel',pre:['Hier oben hört man alles. Auch das, was fehlt.','Los, bevor der Wind dreht!'],post:['Du stehst fest, auch im Sturm.','Das Sturmsiegel ist deins.']},
 {n:'Ylva',ti:'Wächterin des Frosts',t:6,bio:'snow',team:[[31,39],[33,40],[42,40],[54,41]],badge:'Frostsiegel',pre:['Vael ist mein Bruder.','Er war der sanfteste Mensch, den ich kannte. Genau deshalb ist er gefährlich.','Er glaubt, er rettet uns. Zeig mir, dass du ihn aufhalten kannst.'],post:['Gut. Sehr gut.','Wenn du ihn triffst: Sag ihm, dass Lumi ihn nie verlassen hat.','Nimm das Frostsiegel.']},
-{n:'Corvin',ti:'Wächter der Dämmerung',t:8,bio:'night',team:[[28,44],[48,45],[40,45],[54,46]],badge:'Dämmersiegel',pre:['Ich war früher im Orden. Ich weiß, wie verlockend Stille ist.','Kein Schmerz. Kein Verlust. Kein Lärm im Kopf.','Aber auch kein Lachen. Kämpf!'],post:['Du trägst viel. Und du gehst trotzdem weiter.','Das Dämmersiegel. Der Weg zur Himmelsspitze ist frei.']},
+{n:'Corvin',ti:'Wächter der Dämmerung',t:8,bio:'night',team:[[28,44],[48,45],[40,45],[54,45]],badge:'Dämmersiegel',pre:['Ich war früher im Orden. Ich weiß, wie verlockend Stille ist.','Kein Schmerz. Kein Verlust. Kein Lärm im Kopf.','Aber auch kein Lachen. Kämpf!'],post:['Du trägst viel. Und du gehst trotzdem weiter.','Das Dämmersiegel. Der Weg zur Himmelsspitze ist frei.']},
 {n:'Prof. Linde',ti:'Erste Wächterin',t:9,bio:'sky',team:[[11,55],[19,55],[28,56],[52,56],[24,56],[35,58]],badge:'Krone des Urlieds',pre:['Überrascht? Ich war nicht immer Professorin.','Ich habe dich losgeschickt, weil ich selbst zu feige war.','Jetzt will ich das Lied hören, das du unterwegs gelernt hast.'],post:['Das war das schönste Lied, das ich je gehört habe.','Du bist jetzt Hüter des Urlieds.']}];
 
 const TRN=[['Wanderer','Jonas'],['Forscherin','Mila'],['Camper','Ben'],['Läuferin','Sara'],['Angler','Ole'],['Sammlerin','Ida'],['Kletterer','Timo'],['Zeichnerin','Lea'],['Koch','Emil'],['Tänzerin','Nora'],['Bauer','Karl'],['Pilotin','Ava'],['Mönch','Tashi'],['Sängerin','Rosa']];
@@ -5279,7 +5279,7 @@ function healAll(){G.party.forEach(m=>{m.hp=stats(m).hp;m.st=0})}
 function dex(s,v){G.dex[s]=Math.max(G.dex[s]||0,v)}
 async function give(it,n=1){G.bag[it]=(G.bag[it]||0)+n;sfx('heal');await say(`Du erhältst ${n}× ${IT[it].n}!`)}
 async function giveMon(s,l,o={}){const m=Object.assign(mkMon(s,l),{w:ri(0,6),fr:20},o);m.hp=stats(m).hp;dex(m.s,2);if(G.party.length<6)G.party.push(m);else G.box.push(m);sfx('lvl');await say(`${mname(m)} gehört jetzt zu deinem Team!`)}
-function fight(o){return battle({team:o.team.map(([s,l])=>o.wild?wildUp(mkMon(s,l)):mkMon(s,l+lvUp())),tr:o.wild?null:{name:o.name,boss:1},pal:o.pal,norun:o.norun})}
+function fight(o){return battle({team:o.team.map(([s,l,mv])=>{const m=o.wild?wildUp(mkMon(s,l)):mkMon(s,l+(mv?0:lvUp()));if(mv)m.mv=mv;return m}),tr:o.wild?null:{name:o.name,boss:/Vael/.test(o.name)?1:0},pal:o.pal,norun:o.norun})}
 function save(){if(!G)return;G.x=P.x;G.y=P.y;G.dir=P.dir;const s=JSON.stringify(G);mem=s;try{localStorage.setItem('animora1',s)}catch(e){}}
 function loadSave(){try{return localStorage.getItem('animora1')||mem}catch(e){return mem}}
 
@@ -5732,6 +5732,7 @@ function choose(items,o={}){return new Promise(res=>{const p=El('div','pan '+(o.
   if(it.hp){const w=El('span','mh'),hb=El('div','hpb'),d=El('div'),f=Math.max(0,it.hp[0]/it.hp[1]);d.style.width=100*f+'%';d.style.background=hpCol(f);hb.appendChild(d);w.append(hb,El('u',0,Math.max(0,it.hp[0])+' / '+it.hp[1]));s.appendChild(w)}
   b.appendChild(s);if(it.pr!=null){const q=El('span','pr'),i2=uiImg('taler',64);i2&&q.appendChild(i2);q.appendChild(document.createTextNode(it.pr));b.appendChild(q)}if(it.sw!=null)b.appendChild(El('span','sw'+(it.sw?' on':'')));if(it.va)b.appendChild(El('span','va',it.va));
   b.onclick=e=>{e.stopPropagation();ainit();if(it.d)return;fin(it.back?-1:i)};box.appendChild(b);return b});
+ if(its[sel]&&its[sel].d){const j=its.findIndex(i=>!i.d);if(j>=0)sel=j}
  const hl=()=>bts.forEach((b,i)=>{b.classList.toggle('sel',i==sel);if(i==sel){if(b.offsetTop<p.scrollTop)p.scrollTop=i?b.offsetTop-6:0;else if(b.offsetTop+b.offsetHeight>p.scrollTop+p.clientHeight)p.scrollTop=b.offsetTop+b.offsetHeight-p.clientHeight+6}});
  const cols=o.cols||1,h={a:()=>{const it=its[sel];if(it.d)return;fin(it.back?-1:sel)},b:()=>{if(o.cancel!==false)fin(-1)},dir:(dx,dy)=>{const n=sel+(cols>1?dx:0)+dy*cols;if(n>=0&&n<bts.length){sel=n;hl()}}};
  $('menu').appendChild(p);if(o.keep)p.scrollTop=o.keep.y||0;hl();if(o.keep)p.addEventListener('scroll',()=>o.keep.y=p.scrollTop);UI.push(h)})}
@@ -7479,8 +7480,8 @@ const STORY = {
      'Wir haben uns früher immer um alles gestritten. Weißt du noch? Dann lass uns das richtig machen.',
      'Unser erster Kampf. Ich gebe nicht nach. Du auch nicht, okay?'
     ]);
-    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), 5]] });
-    if (r == 'lose') return;
+    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), G.f.kn0 ? 3 : 4, [0]]] }); // nur Rempler: der erste Kampf muss mit jedem Partner zu gewinnen sein
+    if (r == 'lose') { G.f.kn0 = 1; await talk('Kira', ['He, nicht traurig sein! Wir üben nur.', 'Komm, gleich noch mal. Ich passe diesmal besser auf.']); return; }
     G.f.kira0 = 1;
     await talk('Kira', [
      'Mist! Na gut. Du warst besser. Diesmal.',
@@ -7505,10 +7506,10 @@ const STORY = {
 
  // ---------- 3 Flüsterwald ----------
  3: () => [
-  { at: 'side:0.4', pal: PAL.ord, name: 'Novize', tr: { key: 's3a', name: 'Novize Alrik', team: [[14, 7], [28, 8]],
+  { at: 'side:0.4', pal: PAL.ord, name: 'Novize', tr: { key: 's3a', name: 'Novize Alrik', team: [[14, 6], [28, 7]],
     pre: ['Psst. Leise. Du störst.', 'Der Wald gibt uns gerade seinen Ton. Er tut nicht weh. Versprochen.'],
     post: 'Du bist laut. Aber laut ist nicht dasselbe wie stark.', gone: true } },
-  { at: 'gate:next', pal: PAL.ord, name: 'Novizin', tr: { key: 's3b', name: 'Novizin Senna', team: [[28, 8], [54, 9]],
+  { at: 'gate:next', pal: PAL.ord, name: 'Novizin', tr: { key: 's3b', name: 'Novizin Senna', team: [[28, 7], [54, 8]],
     pre: ['Der Orden der Stille sammelt nur, was sowieso verklingt.', 'Warum hältst du so fest daran?'],
     post: 'Das war ein schöner Kampf. Ich hasse es, dass er schön war.', gone: true,
     after: async () => {
@@ -7595,7 +7596,7 @@ const STORY = {
      ]);
      G.f.kira1s = 1;
     } else await say('Du bist zurück. Dann bringen wir es zu Ende.', 'Kira');
-    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), 25], [11, 24], [54, 24]] });
+    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), 24], [11, 23], [54, 23]] });
     if (r == 'lose') return;
     G.f.kira1 = 1;
     await talk('Kira', ['...', 'Das ändert nichts.', 'Geh einfach weiter.']);
@@ -7701,7 +7702,7 @@ const STORY = {
      ]);
      G.f.kira2s = 1;
     } else await say('Noch einmal. Ich gebe nicht nach.', 'Kira');
-    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), 48], [11, 47], [54, 47], [35, 46]] });
+    const r = await fight({ name: 'Kira', pal: PAL.kira, team: [[stKiraMon(), 46], [11, 45], [54, 44], [35, 44]] });
     if (r == 'lose') return;
     G.f.kira2 = 1;
     await talk('Kira', [
@@ -8006,7 +8007,9 @@ const frei=(x,y)=>!solid(x,y)&&A.o[y*A.w+x]!='D'&&A.o[y*A.w+x]!='X'&&!Object.val
 const gras=(x,y)=>A.cave?A.g[y*A.w+x]!='w':A.o[y*A.w+x]=='g';
 const lead=()=>G&&!G.nof&&G.party.find(m=>m.hp>0);
 // drei Arten je Besuch; eine Kette zieht dieselbe Art an
-function wahl(){const e=A.def.enc.slice(),o=[];while(e.length&&o.length<3){let t=0;e.forEach(q=>t+=q[1]*(G.ch&&chainHas(q[0])?3:1));let r=rnd()*t;for(let i=0;i<e.length;i++){r-=e[i][1]*(G.ch&&chainHas(e[i][0])?3:1);if(r<=0){o.push(e.splice(i,1)[0]);break}}}return o}
+// gesuchte Arten offener Aufträge sind immer dabei
+const such=s=>qst('nebel')==1&&s==28||qst('wind')==1&&SP[s].t1==7||qst('volt')==1&&SP[s].t1==4;
+function wahl(){const e=A.def.enc.slice(),o=[],k=e.findIndex(q=>such(q[0]));if(k>=0)o.push(e.splice(k,1)[0]);while(e.length&&o.length<3){let t=0;e.forEach(q=>t+=q[1]*(G.ch&&chainHas(q[0])?3:1));let r=rnd()*t;for(let i=0;i<e.length;i++){r-=e[i][1]*(G.ch&&chainHas(e[i][0])?3:1);if(r<=0){o.push(e.splice(i,1)[0]);break}}}return o}
 const chainHas=s=>G.ch&&(G.ch.s==s||evoAt(s,A.def.lv[1])==G.ch.s);
 function reset(){L.forEach(weg);L=[];weg(F);F=null;if(grp)GL.scene.remove(grp);grp=new THREE.Group();GL.scene.add(grp);area=A;tS=0;arten=[];lastP='';
  if(A.def.k=='town'&&TAME[A.id]){const c=[];for(let i=0;i<A.w*A.h;i++){const x=i%A.w,y=i/A.w|0;if(A.reach&&A.reach[i]&&A.g[i]=='.'&&frei(x,y)&&y>4&&y<A.h-4)c.push([x,y])}TAME[A.id].concat(A.id==0?[]:TAME[A.id][0]).forEach((s,i)=>{if(!c.length)return;let q=c[ri(0,c.length-1)];for(let n=0;n<30&&L.some(u=>hypot(u.x-q[0],u.y-q[1])<6);n++)q=c[ri(0,c.length-1)];const u=unit(s,0,q[0],q[1],'t');u.mood='zahm';L.push(u)})}
