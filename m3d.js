@@ -31,7 +31,7 @@ const FS=`varying vec4 vM;varying vec3 vN,vP,vV;varying vec2 vU;
 #ifdef VC
 varying vec3 vC;
 #endif
-uniform vec3 c0,c1,c2,c3,c4,fogC;uniform float gl,tx,tf,em,uF,uW,fl,fN,fF,wa,bk;uniform sampler2D map;
+uniform vec3 c0,c1,c2,c3,c4,fogC;uniform float fu,gl,tx,tf,em,uF,uW,fl,fN,fF,wa,bk;uniform sampler2D map;
 float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float ed(float m){float a=max(fwidth(m),.0004);return smoothstep(-a,a,m);}
@@ -44,12 +44,12 @@ vec4 tc=texture2D(map,vec2(vU.x*.5+bk,vU.y));if(tc.a<.02)discard;c=tc.rgb/max(tc
 #else
 c=mix(c,c1,ed(vM.x));c=mix(c,c2,ed(vM.y));c=mix(c,c3,ed(vM.z));c=mix(c,c4,ed(vM.w));
 #endif
-float n=n3(vP*tf)*.6+n3(vP*tf*2.7+3.)*.4;
+float n=n3(vP*tf)*.6+n3(vP*tf*2.7+3.)*.4;if(fu>0.){float q=n3(vec3(vP.x*34.,vP.y*7.+vP.z*9.,vP.z*30.));n=mix(n,q,.62*min(1.,fu));}
 vec3 L=normalize(vec3(-.5,.78,.62));float d=dot(N,L)+(n-.5)*tx*1.1;
 float a=smoothstep(-.34,-.1,d),b=smoothstep(.2,.46,d),top=smoothstep(.72,.98,d);
 vec3 sh=c*c*.42+c*vec3(.22,.2,.34);vec3 li=min(vec3(1.),c*1.1+vec3(.045,.035,.0));
 vec3 o=mix(sh,c*.9,a);o=mix(o,li,b);o+=top*.055;o*=1.+(n-.5)*tx;
-float fr=1.-max(0.,dot(N,E));o+=vec3(.45,.62,.8)*pow(fr,3.)*smoothstep(-.1,.7,dot(N,normalize(vec3(.8,.25,-.35))))*.5*(.35+c);
+o+=vec3(.05,.07,.1)*smoothstep(-.2,-.9,N.y)*(.4+c);float fr=1.-max(0.,dot(N,E));o+=vec3(.45,.62,.8)*pow(fr,3.)*smoothstep(-.1,.7,dot(N,normalize(vec3(.8,.25,-.35))))*.5*(.35+c);
 if(wa>0.){o=mix(o,min(vec3(1.),c*1.25+.16),smoothstep(.35,.95,fr)*.55*wa);o+=vec3(.25,.4,.45)*smoothstep(.1,-.75,N.y+N.x*.4)*.42*wa;}
 if(gl>0.){float s=dot(N,normalize(L+E));o+=smoothstep(1.-.05*gl-.012,1.-.05*gl+.012,s)*vec3(.8*min(1.,gl*1.4));float s2=dot(N,normalize(vec3(.62,-.35,.6)));o+=smoothstep(.93,.99,s2)*.13*gl;}
 if(uF>0.){float k=pow(1.-fr,1.5)-vU.y*.55;o=mix(c1,c0,smoothstep(.0,.24,k));o=mix(o,c2,smoothstep(.3,.42,k));o=mix(o,vec3(1.,.98,.8),smoothstep(.62,.8,k));}
@@ -68,7 +68,7 @@ c=mix(c,c1,step(0.,vM.x));c=mix(c,c2,step(0.,vM.y));c=mix(c,c3,step(0.,vM.z));c=
 #endif
 vec3 o=mix(c*c*.26+vec3(.03,.015,.03),oc,ok);o=mix(o,vec3(1.),fl);o=mix(o,fogC,smoothstep(fN,fF,vV.z));gl_FragColor=vec4(o,1.);}`;
 const C=c=>new THREE.Color(c||'#000');
-function mat(o={}){const un={uT:U.t,uO:U.o,fl:U.fl,fogC:U.fogC,fN:U.fN,fF:U.fF,uF:{value:o.flame||0},uS:{value:o.sway||0},uW:{value:o.op||1},gl:{value:o.gloss||0},tx:{value:o.tex==null?.1:o.tex},tf:{value:o.tf||9},em:{value:o.em||0},wa:{value:o.water||0},bk:{value:0},map:{value:o.map||null},oc:{value:C(o.ol)},ok:{value:o.ol?1:0}};
+function mat(o={}){const un={uT:U.t,uO:U.o,fl:U.fl,fogC:U.fogC,fN:U.fN,fF:U.fF,uF:{value:o.flame||0},uS:{value:o.sway||0},uW:{value:o.op||1},gl:{value:o.gloss||0},fu:{value:o.fur||0},tx:{value:o.tex==null?.1:o.tex},tf:{value:o.tf||9},em:{value:o.em||0},wa:{value:o.water||0},bk:{value:0},map:{value:o.map||null},oc:{value:C(o.ol)},ok:{value:o.ol?1:0}};
  const cs=[o.c||'#fff',...(o.cs||[])];for(let i=0;i<5;i++)un['c'+i]={value:C(cs[i])};const df={};if(o.map)df.MAP=1;if(o.vc)df.VC=1;const sk=!!o.skin,ex={derivatives:true};
  const m=new THREE.ShaderMaterial({uniforms:un,vertexShader:VS(0),fragmentShader:FS,defines:df,skinning:sk,extensions:ex,transparent:!!o.map||o.op<1,depthWrite:!o.map&&!(o.op<1),side:o.ds?THREE.DoubleSide:THREE.FrontSide,polygonOffset:!!o.map,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
  m.ol=o.noOl||o.map||o.flame?null:new THREE.ShaderMaterial({uniforms:un,vertexShader:VS(1),fragmentShader:OFS,defines:df,skinning:sk,side:THREE.BackSide});return m}
@@ -121,13 +121,13 @@ class Mod{constructor(){this.g=new THREE.Group();this.B={};this.rp={};this.list=
  // verschmolzener Körper; paint=[[Farbe,Feldfunktion>0]]
  body(ps,o={}){ps=ps.flat(9);const F0=field(ps),F=o.disp?(x,y,z)=>F0(x,y,z)-o.disp(x,y,z):F0,lo=[9,9,9],hi=[-9,-9,-9];for(const p of ps){if(p.sub)continue;for(let i=0;i<p.bb.length;i+=2)for(let a=0;a<3;a++){lo[a]=min(lo[a],p.bb[i][a]-p.bb[i+1]-.05);hi[a]=max(hi[a],p.bb[i][a]+p.bb[i+1]+.05)}}
   const sp=max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]),{P,N,T}=mesh(F,lo,hi,sp/(o.res||64)),g=new THREE.BufferGeometry();attr(g,'position',P,3);attr(g,'normal',N,3);g.setIndex(T);
-  const bn=[...new Set(ps.filter(p=>!p.sub).map(p=>p.b))],ix=bn.map(n=>this.list.indexOf(this.B[n])),SI=[],SW=[],wk=o.wk||22;for(let i=0;i<P.length;i+=3){const w=bn.map(()=>0);for(const p of ps)if(!p.sub)w[bn.indexOf(p.b)]+=exp(-max(-.04,p.f(P[i],P[i+1],P[i+2]))*wk);const s=w.map((v,k)=>[v,ix[k]]).sort((a,b)=>b[0]-a[0]).slice(0,4);while(s.length<4)s.push([0,0]);const t=s.reduce((a,b)=>a+b[0],0)||1;s.forEach(q=>{SW.push(q[0]/t);SI.push(q[1])})}
+  const bn=[...new Set(ps.filter(p=>!p.sub).map(p=>p.b))],ix=bn.map(n=>this.list.indexOf(this.B[n])),SI=[],SW=[],wk=o.wk||22;for(let i=0;i<P.length;i+=3){if(o.wf){const s=o.wf(P[i],P[i+1],P[i+2]).map(([n,v])=>[v,this.list.indexOf(this.B[n])]).sort((a,b)=>b[0]-a[0]).slice(0,4);while(s.length<4)s.push([0,0]);const t=s.reduce((a,b)=>a+b[0],0)||1;s.forEach(q=>{SW.push(q[0]/t);SI.push(q[1])});continue}const w=bn.map(()=>0);for(const p of ps)if(!p.sub)w[bn.indexOf(p.b)]+=exp(-max(-.04,p.f(P[i],P[i+1],P[i+2]))*wk);const s=w.map((v,k)=>[v,ix[k]]).sort((a,b)=>b[0]-a[0]).slice(0,4);while(s.length<4)s.push([0,0]);const t=s.reduce((a,b)=>a+b[0],0)||1;s.forEach(q=>{SW.push(q[0]/t);SI.push(q[1])})}
   g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(SI,4));attr(g,'skinWeight',SW,4);const pt=o.paint||[];finish(g,pt.map(p=>p[1]));
-  const M=mat({c:o.c,cs:pt.map(p=>p[0]),gloss:o.gloss,tex:o.tex,tf:o.tf,water:o.water,em:o.em,op:o.op,skin:1});(this.sk||(this.sk=[])).push([g,M]);for(const m of[M,M.ol])if(m){const s=new THREE.SkinnedMesh(g,m);s.frustumCulled=false;this.g.add(s);(this.sm||(this.sm=[])).push(s)}return F}
+  const M=mat({c:o.c,cs:pt.map(p=>p[0]),gloss:o.gloss,tex:o.tex,tf:o.tf,water:o.water,em:o.em,op:o.op,fur:o.fur,skin:1});(this.sk||(this.sk=[])).push([g,M]);for(const m of[M,M.ol])if(m){const s=new THREE.SkinnedMesh(g,m);s.frustumCulled=false;this.g.add(s);(this.sm||(this.sm=[])).push(s)}return F}
  // starres Teil an einem Gelenk (Koordinaten in Ruhelage)
  add(bn,g,o={}){if(Array.isArray(g))g=merge(g);const r=this.rp[bn];g=g.clone();g.translate(-r.x,-r.y,-r.z);const pt=o.paint||[],U_=g.attributes.uv;finish(g,pt.map(p=>(x,y,z,i)=>p[1](x+r.x,y+r.y,z+r.z,U_?U_.getX(i):0,U_?U_.getY(i):0)),o.flat);const M=mat({...o,cs:pt.length?pt.map(p=>p[0]):o.cs});const m=new THREE.Mesh(g,M);m.frustumCulled=false;if(o.map)m.renderOrder=o.ro||2;this.B[bn].add(m);if(M.ol){const l=new THREE.Mesh(g,M.ol);l.frustumCulled=false;this.B[bn].add(l)}return m}
  // aufgemaltes Detail, legt sich auf die Körperoberfläche
- decal(bn,F,c,dir,w,h,cv,o={}){const d=V(...dir).normalize(),up=V(...(o.up||[0,1,0])),rt=V().crossVectors(d,up).normalize(),u2=V().crossVectors(rt,d).normalize(),n=12,P=[],UV=[],T=[],a=o.rot||0,ca=cos(a),sa=sin(a);let last=0;for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){const x=(i/n-.5)*w,y=(j/n-.5)*h,X=x*ca-y*sa,Y=x*sa+y*ca,p=V(...c).addScaledVector(rt,X).addScaledVector(u2,Y).addScaledVector(d,-.4);let t=0,k=0;for(;k<50;k++){const e=F(p.x+d.x*t,p.y+d.y*t,p.z+d.z*t);if(e<.0015)break;t+=e*.85;if(t>.95)break}if(t>.95)t=last||.4;last=t;p.addScaledVector(d,t-(o.off||.006));P.push(p.x,p.y,p.z);UV.push(i/n,j/n)}
+ decal(bn,F,c,dir,w,h,cv,o={}){const d=V(...dir).normalize(),up=V(...(o.up||[0,1,0])),rt=V().crossVectors(d,up).normalize(),u2=V().crossVectors(rt,d).normalize(),n=12,P=[],UV=[],T=[],a=o.rot||0,ca=cos(a),sa=sin(a);let last=0;for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){const x=(i/n-.5)*w,y=(j/n-.5)*h,X=x*ca-y*sa,Y=x*sa+y*ca,p=V(...c).addScaledVector(rt,X).addScaledVector(u2,Y).addScaledVector(d,-.4);let t=0,k=0;for(;k<50;k++){const e=F(p.x+d.x*t,p.y+d.y*t,p.z+d.z*t);if(e<.0015)break;t+=e*.85;if(t>(o.far||.95))break}if(t>(o.far||.95))t=last||.4;last=t;p.addScaledVector(d,t-(o.off||.006));P.push(p.x,p.y,p.z);UV.push(i/n,j/n)}
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){const q=j*(n+1)+i;T.push(q,q+1,q+n+1,q+1,q+n+2,q+n+1)}const g=new THREE.BufferGeometry();attr(g,'position',P,3);attr(g,'uv',UV,2);g.setIndex(T);g.computeVertexNormals();const tx=new THREE.CanvasTexture(cv);tx.anisotropy=4;tx.premultiplyAlpha=true;const m=this.add(bn,g,{map:tx,em:o.em==null?.75:o.em,tex:0,ds:1,ro:o.ro});if(o.eye)this.eyes.push(m);return m}
  done(){this.g.updateMatrixWorld(true);const s=new THREE.Skeleton(this.list);(this.sm||[]).forEach(m=>m.bind(s,new THREE.Matrix4()));return this}
  rest(){for(const b of this.list){b.position.copy(b.userData.p);b.rotation.set(0,0,0);b.scale.setScalar(b.userData.s||1)}}

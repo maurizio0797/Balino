@@ -4,8 +4,10 @@ if(M3.ok)(()=>{const D=M3.D,T=M3.T,{E,R,chain,ball,blade,tube,web,shard,pic,eye,
 const atk=p=>p<.28?-sin(p/.28*PI/2):p<.5?-1+2*sin((p-.28)/.22*PI/2):1-sin((p-.5)/.5*PI/2);
 // Vierbeiner-Gelenke: h Hüfthöhe, L halbe Länge, w Beinabstand, hd Kopf, nk Hals
 function qb(m,o){const{h,L,w}=o;m.b('hip','root',[0,h,-L]).b('ch','hip',[0,h,L*.5]).b('nk','ch',o.nk).b('hd','nk',o.hd).b('l1','ch',[w,h-.06,L]).b('l2','l1',[w,h*.47,L]).b('r1','ch',[-w,h-.06,L]).b('r2','r1',[-w,h*.47,L]).b('hl','hip',[w,h-.05,-L]).b('hl2','hl',[w,h*.45,-L-.08]).b('hr','hip',[-w,h-.05,-L]).b('hr2','hr',[-w,h*.45,-L-.08])}
-function qlegs(o){const{h,L,w,r,f=1}=o;return mir(s=>{const a=s>0?'l1':'r1',b=s>0?'l2':'r2',c=s>0?'hl':'hr',d=s>0?'hl2':'hr2',x=s*w;return[R(a,[x*.86,h-.04,L],[x,h*.48,L-.01],r*1.35,r*.86,.06),R(b,[x,h*.48,L-.01],[x,.07,L+.01],r*.86,r*.8,.03),E(b,[x,.05*f,L+.045*f],[r*1.18*f,.055*f,r*1.6*f],.03),
- E(c,[x*.85,h-.08,-L],[r*1.45,h*.27,r*1.95],.06),R(c,[x*.95,h*.68,-L+.02],[x,h*.43,-L-.09],r*1.15,r*.8,.05),R(d,[x,h*.43,-L-.09],[x,.08,-L-.02],r*.78,r*.78,.03),E(d,[x,.05*f,-L+.03*f],[r*1.18*f,.055*f,r*1.6*f],.03)]}).flat()}
+// Beine mit Schulter, Ellbogen, Handgelenk bzw. Keule, Knie, Sprunggelenk; Pfote mit Zehen oder Huf
+function qlegs(o){const{h,L,w,r,f=1,hoof}=o,mh=h*.48;return mir(s=>{const a=s>0?'l1':'r1',b=s>0?'l2':'r2',c=s>0?'hl':'hr',d=s>0?'hl2':'hr2',x=s*w,toe=(B,z)=>hoof?[R(B,[x,.115*f,z-.01],[x,.035*f,z+.012],r*.72,r*.98,.012)]:[E(B,[x,.052*f,z+.035*f],[r*1.2*f,.056*f,r*1.55*f],.03),...[-1,0,1].map(i=>E(B,[x+i*r*.68*f,.04*f,z+.035*f+r*(1.28-abs(i)*.22)*f],[r*.42*f,.04*f,r*.56*f],.012))];return[
+ E(a,[x*.82,h-.03,L-.03],[r*1.5,h*.23,r*2.15],.07,[.25,0,0]),R(a,[x*.92,h*.78,L],[x*1.02,mh+.02,L-.035],r*1.28,r*.92,.05),R(b,[x*1.02,mh+.02,L-.035],[x,h*.2,L+.005],r*.92,r*.64,.03),R(b,[x,h*.2,L+.005],[x,.07,L+.02],r*.66,r*.72,.03),...toe(b,L),
+ E(c,[x*.84,h*.8,-L],[r*1.6,h*.27,r*2.7],.07,[-.3,0,0]),R(c,[x*.95,h*.66,-L+.03],[x*1.03,mh-.02,-L+.045],r*1.5,r*.98,.05),R(d,[x*1.03,mh-.02,-L+.04],[x,h*.25,-L-.105],r*.92,r*.58,.035),R(d,[x,h*.25,-L-.105],[x,.08,-L-.03],r*.6,r*.68,.03),...toe(d,-L-.03)]}).flat()}
 function qa(B,t,a,p,o={}){const w=o.w||1.9,s=sin(t*w);B.ch.position.y+=s*.006;B.nk.rotation.x=.025*sin(t*w-.5);B.hd.rotation.y=.13*sin(t*.6);if(a=='look'){B.nk.rotation.x-=.16;B.hd.rotation.z=.08*sin(t*1.4)}
  if(a=='atk'){const k=atk(p),f=max(0,k),b=max(0,-k),q=o.q||1;B.root.position.z+=f*.4*q-b*.06;B.root.position.y+=sin(max(0,min(1,(p-.25)/.42))*PI)*.17*q;B.hip.rotation.x=b*.13-f*.13;B.l1.rotation.x=-f*.95*q+b*.25;B.r1.rotation.x=-f*.7*q+b*.12;B.l2.rotation.x=B.r2.rotation.x=f*.4*q;B.hl.rotation.x=f*.7*q-b*.2;B.hr.rotation.x=f*.55*q-b*.2;B.nk.rotation.x=f*.32-b*.2;B.hd.rotation.x=f*.05}}
 const eyes=(m,F,c,d,w,h,o)=>mir(s=>m.decal('hd',F,[s*c[0],c[1],c[2]],[-s*d[0],d[1],-1],w,h,eye({s,look:-.12,...o}),{eye:1}));
@@ -126,5 +128,5 @@ D[93]={v:3.6,s:1.2,w:.95,build(m){qb(m,{h:.86,L:.46,w:.33,nk:[0,1.16,.6],hd:[0,1
  const kb=[flat0(new THREE.IcosahedronGeometry(.2,0),[0,1.36,-1.52])];for(let i=0;i<14;i++){const y=1-i/13*2,a=i*2.4,r=Math.sqrt(1-y*y),d=[cos(a)*r,y,sin(a)*r];kb.push(...shard([d[0]*.13,1.36+d[1]*.13,-1.52+d[2]*.13],[d[0]*.34,1.36+d[1]*.34,-1.52+d[2]*.34],.09,4))}m.add('t3',kb,{c:'#8a6a4a',flat:1,tex:.22})},
  anim(B,t,a,p){qa(B,t,a,p,{w:1,q:.55});const s=sin(t*1.0);B.w1.rotation.z=.12-s*.045;B.w2.rotation.z=-.12+s*.045;B.w1.rotation.y=.42;B.w2.rotation.y=-.42;B.t1.rotation.y=.14*sin(t*.9);B.t2.rotation.y=.16*sin(t*.9-.7);B.jw.rotation.x=.02+(a=='look'?.25:0);if(a=='atk'){const k=atk(p),f=max(0,k);B.w1.rotation.z-=k*.4;B.w2.rotation.z+=k*.4;B.jw.rotation.x=f*.5;B.t1.rotation.x=f*.3}}};
 function flat0(g,c){const q=T.flat(g);q.translate(...c);return q}
-M3.Q={qb,qlegs,qa,ears,smile,fl,FL};
+M3.Q={snake,wingD,dhead,claws,qb,qlegs,qa,ears,smile,fl,FL};
 })();

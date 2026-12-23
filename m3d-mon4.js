@@ -100,4 +100,5 @@ D[26]={v:1.35,s:.86,w:.56,build(m){m.b('body','root',[0,.03,0]).b('top','body',[
  for(const[x,z,r,i]of[[.55,.22,.05,1],[-.53,.28,.06,2]])m.body([rock('root',[x,r*.7,z],[r,r*.75,r],.02,i,12)],{c:DK,res:14,tex:.25})},
  anim(B,t,a,p){const c=(t%3.2)/3.2,k=sin(c*PI);B.body.scale.set(1+.025*k,1+.05*k,1+.025*k);B.top.rotation.z=.05*sin(t*1.3);B.fla.scale.setScalar(.75+.45*k+.05*sin(t*12));for(let i=0;i<3;i++){const u=(t*.35+i/3)%1;B['s'+i].position.y+=u*.22-.08;B['s'+i].scale.setScalar(max(.01,sin(u*PI)))}if(a=='look')B.body.rotation.z=.1*sin(t*4);
   if(a=='atk'){const k=atk(p),q=max(0,k),b=max(0,-k);B.root.position.z+=q*.4;B.root.position.y+=jump(p)*.16;B.body.scale.set(1+b*.16-q*.08,1-b*.26+q*.18,1+b*.16-q*.08);B.body.rotation.x=q*.4;B.fla.scale.setScalar(.6+b*.3+q*1.5)}if(a=='faint')B.fla.scale.setScalar(max(.01,1-p*1.3))}};
+M3.G={rock,cracks,mth,cap,rockG};
 })();
