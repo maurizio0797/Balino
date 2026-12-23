@@ -28,6 +28,18 @@ Getestet in Chromium mit Software-Grafik. **Auf einem echten Handy wurde nicht g
 | Aussehen, Spitznamen, Lager, Attacken erinnern, Hilfe, Spielstand als Text | Menüs angesehen, Fangen, Freilassen, Wesen und Erinnern durchgespielt |
 | Bildqualität passt sich dem Gerät an | nicht auf echtem Gerät geprüft |
 
+## Vierte Runde: erwachsener und genauer
+
+| Neu | Stand |
+|---|---|
+| Alle 135 Arten überarbeitet: Fell, Federn, Schuppen, Stein, Rinde, neue Augen und Lider, Krallen; viele Körper neu gebaut | alle in Ruhe, Blick, Treffer und Umfallen angesehen; Angriff und Rückseite nur bei 12 Arten |
+| Menschen mit neuen Körpermaßen und neuen Gesichtern | 18 Figuren angesehen |
+| Weltkarte neu: Kontinent, Gebirge, Flüsse, Seen, Wälder, Inseln | geprüft |
+| Begehbare Welt: dichtere, größere Bäume, Laub, Farne, Zweige, Wolkenschatten, ruhigere Farben | alle 22 Gebiete je an einer Stelle angesehen |
+| Ein Trainerkampf von Anfang bis Ende, eine Halle, ein Gespräch | geprüft |
+
+Kosten: Eine Art zu bauen dauert im Test im Schnitt rund 220 statt 140 Tausendstelsekunden. Pro Bild werden bis zu 35 % mehr Dreiecke gezeichnet.
+
 ## Offen
 
 - Ohne WebGL (oder wenn three.js fehlt) bleibt die Welt in 2D. Startbild, Menüs, Zeichen und Kampf nutzen dort Ersatzbilder.

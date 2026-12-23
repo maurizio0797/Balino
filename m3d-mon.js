@@ -19,7 +19,7 @@ D[0]={v:1.42,s:1,build(m,T){const{E,R,ball,blade,tube,pic,eye}=T;m.b('body','roo
  m.decal('body',F,[.2,.345,.6],[0,0,-1],.27,.27,ey(1),{eye:1});m.decal('body',F,[-.2,.345,.6],[0,0,-1],.27,.27,ey(-1),{eye:1});
  m.add('body',ball([0,.3,.462],[.062,.045,.04]),{c:'#3f7a2a',gloss:.7});
  m.decal('body',F,[0,.215,.6],[0,0,-1],.24,.12,pic(128,64,g=>{g.strokeStyle='#33561c';g.lineWidth=6;g.beginPath();g.moveTo(-34,-6);g.quadraticCurveTo(0,20,34,-8);g.stroke()}));
- mir(s=>m.decal('body',F,[s*.36,.24,.55],[-s*.25,0,-1],.12,.08,pic(64,48,g=>{g.fillStyle='rgba(240,140,90,.6)';g.beginPath();g.ellipse(0,0,24,14,0,0,7);g.fill()})))},
+ mir(s=>m.decal('body',F,[s*.36,.24,.55],[-s*.25,0,-1],.12,.08,pic(64,48,g=>{g.fillStyle='rgba(240,140,90,0)';g.beginPath();g.ellipse(0,0,24,14,0,0,7);g.fill()})))},
  anim(B,t,a,p){const s=sin(t*1.35);B.body.scale.set(1+s*.012,1-s*.018,1+s*.012);B.lf.rotation.z=-.1-.07*sin(t*1.35-.7)-.22*pls(t,6.4,.14);B.lf2.rotation.z=.06*sin(t*1.1-1.2);
   if(a=='look'){B.body.rotation.y=.18*sin(t*.9);B.body.rotation.x=-.06}
   if(a=='atk'){const k=atk(p);B.body.scale.set(1-k*.13,1+k*.17,1-k*.1);B.root.position.z+=max(0,k)*.34;B.root.position.y+=max(0,sin(max(0,min(1,(p-.25)/.4))*PI))*.17;B.body.rotation.x=k*.2;B.lf.rotation.x=k*.7;B.lf2.rotation.x=k*.5}}};

@@ -37,7 +37,7 @@ const bleg=(m,n,par,p,k,f,r,c)=>{m.b(n,par,p).b(n+'2',n,k);m.add(n,[tube([p,[(p[
 const dec=(m,b,F,c,w,h,f,o={})=>(o.far=o.far||1.7,m.decal(b,F,c,o.d||[0,0,-1],w,h,pic(o.W||128,o.H||Math.round((o.W||128)*h/w),f),o));
 // offener Mund: Breite/Höhe des Bildes, Farben, Zähne
 const maw=(m,b,F,c,w,h,o={})=>dec(m,b,F,c,w,h,g=>{const H=64*h/w,q=o.sm==null?.45:o.sm;g.beginPath();g.moveTo(-56,-H*.7);g.quadraticCurveTo(0,-H*.7+H*q*1.1,56,-H*.7);g.quadraticCurveTo(44,H*.78,0,H*.82);g.quadraticCurveTo(-44,H*.78,-56,-H*.7);g.fillStyle=o.c||'#5a1a2c';g.fill();g.save();g.clip();if(o.t!==0){g.fillStyle=o.t||'#ff8090';g.beginPath();g.ellipse(0,H*.8,34,H*.5,0,0,7);g.fill()}if(o.z){g.fillStyle='#fffaf0';for(const x of o.z){g.beginPath();g.moveTo(x-9,-H);g.lineTo(x-7,-H*.25);g.lineTo(x,H*.25);g.lineTo(x+7,-H*.25);g.lineTo(x+9,-H);g.fill()}}if(o.zu){g.fillStyle='#fffaf0';for(const x of o.zu){g.beginPath();g.moveTo(x-9,H);g.lineTo(x,H*.05);g.lineTo(x+9,H);g.fill()}}g.restore();g.lineWidth=6;g.strokeStyle=o.ln||'#2a141c';g.stroke()},o);
-const cheek=(m,b,F,x,y,w,c='rgba(240,120,130,.55)')=>mir(s=>dec(m,b,F,[s*x,y,.95],w,w*.6,g=>{g.fillStyle=c;g.beginPath();g.ellipse(0,0,54,32,0,0,7);g.fill()}));
+const cheek=()=>{};// keine Rosenwangen mehr
 const float=(B,t,a=.05,w=1.8)=>B.root.position.y+=a*sin(t*w);
 // Grundangriff: Ausholen, Sprung, Rückkehr
 const lunge=(B,b,p,o={})=>{const k=atk(p),f=max(0,k),q=max(0,-k);B.root.position.z+=f*(o.z||.4)-q*.06;B.root.position.y+=jump(p)*(o.y==null?.18:o.y);B[b].rotation.x+=f*(o.r==null?.35:o.r)-q*(o.b==null?.2:o.b);if(o.s!==0){const s=o.s||.12;B[b].scale.set(1+q*s-f*s*.4,1-q*s*1.2+f*s*.8,1+q*s)}return[k,f,q]};
@@ -47,11 +47,11 @@ const glow=(m,b,F,c,w,h,col,o={})=>mir(s=>dec(m,b,F,[s*c[0],c[1],c[2]],w,h,g=>{g
 const ice=(p,q,r)=>shard(p,q,r,6);
 const ICE={c:'#c9edf9',flat:1,gloss:.9,tex:.06,paint:[]};
 // Flosse/Fächer aus Strahlen: root, Spitzen
-const fin=(m,b,root,tips,o)=>{const fs=tips.map(t=>[root,root.map((v,i)=>v+(t[i]-v)*.5+(o.bend?o.bend[i]:0)),t]);m.add(b,web(fs,o.sag==null?.12:o.sag),{c:o.c,ds:1,gloss:.35,tex:.08,em:o.em,paint:o.tip?[[o.tip,(x,y,z,u,v)=>v-(o.ta||.76)]]:[]});m.add(b,fs.map(f=>tube(f,t=>(o.r||.016)*(1-t*.75),{n:8,m:6})),{c:o.rc||o.c})};
+const fin=(m,b,root,tips,o)=>{const fs=tips.map(t=>[root,root.map((v,i)=>v+(t[i]-v)*.5+(o.bend?o.bend[i]:0)),t]);m.add(b,web(fs,o.sag==null?.12:o.sag),{c:o.c,ds:1,gloss:.35,tex:.08,em:o.em,paint:o.tip?[[o.tip,(x,y,z,u,v)=>v-(o.ta||.76)]]:[]});m.add(b,fs.map(f=>tube(f,t=>(o.r||.016)*(1-t*.75),{n:8,m:6})),{c:o.rc||o.c,noOl:1})};
 // Wolle: Kugeln über ein Ellipsoid verteilt
 const wool=(b,c,r,n,s,k=.02)=>Array.from({length:n},(_,i)=>{const y=1-(i+.5)/n*2,a=i*2.39996,q=Math.sqrt(1-y*y),w=s*(.88+.24*abs(sin(i*5.7)));return E(b,[c[0]+cos(a)*q*r[0],c[1]+y*r[1],c[2]+sin(a)*q*r[2]],[w,w*.95,w],k)});
 // Hufeisenmagnet
-const magnet=(m,b,c,s,rot,col)=>{const g=tube([[-.5,.62,0],[-.5,.1,0],[-.34,-.32,0],[0,-.48,0],[.34,-.32,0],[.5,.1,0],[.5,.62,0]].map(p=>p.map(v=>v*s)),t=>.17*s,{n:40,m:14,up:[0,0,1]});for(const x of[-.5,.5])g.index&&0;const caps=[-.5,.5].map(x=>{const q=new THREE.CylinderGeometry(.172*s,.172*s,.24*s,16);q.translate(x*s,.68*s,0);return q}),M=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot));for(const q of[g,...caps]){q.applyMatrix4(M);q.translate(...c)}m.add(b,g,{c:col,gloss:.8,tex:.08});m.add(b,caps,{c:'#eef2f6',gloss:.9,tex:.05})};
+const magnet=(m,b,c,s,rot,col)=>{const M=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)),A=[],B=[];for(const x of[-1,1]){A.push(tube([[0,-.5,0],[x*.36,-.4,0],[x*.56,-.02,0],[x*.5,.46,.05],[x*.3,.86,.14]].map(p=>p.map(v=>v*s)),t=>s*(.2-.17*t),{n:22,m:9}));B.push(tube([[x*.46,.56,.075],[x*.38,.74,.11],[x*.27,.92,.155]].map(p=>p.map(v=>v*s)),t=>s*(.085-.075*t),{n:6,m:7}))}for(const q of[...A,...B]){q.applyMatrix4(M);q.translate(...c)}m.add(b,A,{c:'#4a4c55',gloss:.7,mt:7});m.add(b,B,{c:col,em:.8,noOl:1})};
 // Buschiger Schweif
 const brush=(m,b,P,c,o={})=>m.body(chain(b,P,.07),{c,res:o.res||54,tex:.14,fur:1,paint:o.paint,disp:(x,y,z)=>.012*sin(x*38+y*9)*sin(y*30+z*34)});
 M3.K={fin,wool,magnet,brush,glow,ice,ICE,quad,head,tuft,bib,cloth,hem,serp,serpA,serpAtk,batw,bleg,dec,maw,cheek,float,lunge};
