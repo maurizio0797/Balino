@@ -6,6 +6,7 @@ Stufen: offen / in Arbeit / umgesetzt / geprüft
 - **22 von 22 Gebieten**, **9 Hallen** und die Innenräume sind in 3D gebaut.
 - **66 Attacken** haben einen eigenen Ablauf.
 - Startbild, Menüs, Weltkarte und Steuerung sind neu.
+- Zweite Runde: 25 Arten haben eigene Einzelheiten bekommen, Häuser haben unterschiedliche Formen, die Himmelsspitze hat echten Fels.
 
 „Geprüft“ heißt: am Bildschirm angesehen, ohne Fehlermeldung. Bei den Arten: vorne, hinten, Angriff, Treffer, Umfallen und Kampfbild.
 
@@ -40,13 +41,13 @@ Alle Werte mit Software-Grafik (ohne Grafikkarte), 390×844. Ein echtes Gerät m
 
 | Messung | vor dem Umbau | jetzt |
 |---|---|---|
-| Startseite bedienbar | 0,2 s | 4,6 s |
-| Gebiet öffnen | nicht gemessen | 0,7 s |
-| Erster Kampf | 0,1 s | 4,7 s |
-| Bild im Kampf (Mitte / 95 %) | 16 / 16 ms | 98 / 115 ms |
-| Bild in der Welt (Mitte / 95 %) | 16 / 34 ms | 395 / 402 ms |
-| Speicher (JS) vor und nach zehn Gebietswechseln | nicht gemessen | 103 / 103 MB |
-| Dateigröße ANIMORA_3D.html | – | 5,5 MB |
+| Startseite bedienbar | 0,3 s | 5,7 s |
+| Gebiet öffnen | nicht gemessen | 1,2 s |
+| Erster Kampf | 0,2 s | 6,8 s |
+| Bild im Kampf (Mitte / 95 %) | 16 / 17 ms | 129 / 175 ms |
+| Bild in der Welt (Mitte / 95 %) | 16 / 43 ms | 541 / 704 ms |
+| Speicher (JS) vor und nach zehn Gebietswechseln | nicht gemessen | 148 / 148 MB |
+| Dateigröße ANIMORA_3D.html | – | 5,6 MB |
 
 Die alte Fassung lädt three.js aus dem Netz. Im Test war das gesperrt, darum lief sie dort nur in 2D. Der Vergleich ist also nicht ganz fair.
 

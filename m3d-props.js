@@ -5,7 +5,7 @@ if(typeof W3!='undefined'&&W3)(()=>{const{Kit,extr,arch,moved,crown,REG,SHD}=W3,
 const gr=(a,b,y0,y1,up=0)=>{const A=C3(a),B=C3(b),o=C3('#fff');return(x,y,z,nx,ny)=>o.copy(A).lerp(B,min(1,max(0,(y-y0)/(y1-y0)+(ny||0)*up)))};
 const jit=(c,r,a)=>sh(c,(r()-.5)*a);
 // Stein: verformte Kugel mit glatten Flächen
-function rock(x,y,z,rx,ry,rz,r,d=1){const g=new THREE.IcosahedronGeometry(1,d),p=g.attributes.position,s=r()*99,F=(a,b,c)=>{const q=sin(a*12.9+b*78.2+c*37.7+s)*43758.5;return q-Math.floor(q)};for(let i=0;i<p.count;i++){const a=p.getX(i),b=p.getY(i),c=p.getZ(i),k=.78+.34*F(Math.round(a*50),Math.round(b*50),Math.round(c*50));p.setXYZ(i,a*k*rx+x,max(-.05,b*k*ry+y),c*k*rz+z)}return flat(g)}
+function rock(x,y,z,rx,ry,rz,r,d=1,lo=-.05){const g=new THREE.IcosahedronGeometry(1,d),p=g.attributes.position,s=r()*99,F=(a,b,c)=>{const q=sin(a*12.9+b*78.2+c*37.7+s)*43758.5;return q-Math.floor(q)};for(let i=0;i<p.count;i++){const a=p.getX(i),b=p.getY(i),c=p.getZ(i),k=.78+.34*F(Math.round(a*50),Math.round(b*50),Math.round(c*50));p.setXYZ(i,a*k*rx+x,max(lo,b*k*ry+y),c*k*rz+z)}return flat(g)}
 // Kristall mit sechs Kanten
 function cry(x,y,z,dx,dy,dz,L,R,s=6){const g=new THREE.CylinderGeometry(R*.86,R,L*.7,s,1),t=new THREE.ConeGeometry(R*.86,L*.3,s,1);g.translate(0,L*.35,0);t.translate(0,L*.85,0);const q=new THREE.Quaternion().setFromUnitVectors(V(0,1,0),V(dx,dy,dz).normalize());const M=new THREE.Matrix4().makeRotationFromQuaternion(q);M.setPosition(x,y,z);return[g,t].map(m=>flat(m.applyMatrix4(M)))}
 const lathe=(pts,n=16)=>new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(...p)),n);

@@ -33,7 +33,7 @@ function choose(items,o={}){return new Promise(res=>{const p=El('div','pan '+(o.
  $('menu').appendChild(p);if(o.keep)p.scrollTop=o.keep.y||0;hl();if(o.keep)p.addEventListener('scroll',()=>o.keep.y=p.scrollTop);UI.push(h)})}
 const mcV=(s)=>{const v=El('div','mc-v'),c=El('canvas');c.width=c.height=96*S*2;c.getContext('2d').drawImage(monImg(s),0,0,c.width,c.width);v.appendChild(c);return v};
 // Artansicht: Modell, Typen, Werte, Attacken. m = eigenes Tier, sonst Animodex
-function showMon(s,txt,m){return new Promise(res=>{const sp=SP[s],p=El('div','pan full mc');p.style.setProperty('--c',TC[sp.t1]);
+function showMon(s,txt,m){return new Promise(res=>{const sp=SP[s],p=El('div','pan full mc'+(m?' own':''));p.style.setProperty('--c',TC[sp.t1]);
  const top=El('div','mc-top'),id=El('div','mc-id');id.append(El('b',0,sp.n),El('span','mc-no','Nr. '+String(s+1).padStart(3,'0')+(m?' · Level '+m.l:'')));
  const tg=El('div','tgs');[sp.t1,sp.t2].forEach(t=>t>=0&&tg.appendChild(tyTag(t)));id.appendChild(tg);
  const bar=(lab,v,max,col,val)=>{const r=El('div','mc-r');r.appendChild(El('i',0,lab));const b=El('div','mc-b'),d=El('div');d.style.width=Math.max(2,Math.min(100,100*v/max))+'%';d.style.background=col;b.appendChild(d);r.append(b,El('u',0,val));return r},st=El('div','mc-st');
